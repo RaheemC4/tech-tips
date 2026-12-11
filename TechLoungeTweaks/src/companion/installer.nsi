@@ -40,7 +40,7 @@ Function CheckCancellation
 FunctionEnd
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "Tech Lounge Tweaks requires 64-bit Windows."
+    MessageBox MB_ICONSTOP "Tech Lounge Tweaks requires 64-bit Windows." /SD IDOK
     Abort
   ${EndIf}
   ReadEnvStr $0 "TLT_SETUP_ROOT"
@@ -115,12 +115,16 @@ Section "Install"
   CreateShortcut "$SMPROGRAMS\Tech Lounge Tweaks.lnk" "$INSTDIR\TechLounge.exe"
   Push "4|95"
   Call ReportProgress
-  ExecWait '"$INSTDIR\TechLounge.exe" --install' $0
+  ${If} $UpdateMode == "1"
+    ExecWait '"$INSTDIR\TechLounge.exe" --install /UPDATE' $0
+  ${Else}
+    ExecWait '"$INSTDIR\TechLounge.exe" --install' $0
+  ${EndIf}
   ${If} $0 != 0
-    DetailPrint "Installed. Windows could not register delayed startup. Enable Open on startup in companion settings."
+    DetailPrint "Installed. Windows could not register delayed startup. Try running setup again."
     StrCmp $StatusPath "" no_warning_file
     FileOpen $R1 "$StatusPath.warning" w
-    FileWrite $R1 "Windows could not register delayed startup. Enable Open on startup in app settings."
+    FileWrite $R1 "Windows could not register delayed startup. Run setup again to retry."
     FileClose $R1
     no_warning_file:
   ${EndIf}
@@ -130,6 +134,24 @@ Section "Install"
   Push "4|98"
   Call ReportProgress
 SectionEnd
+Function un.onInit
+  ReadRegStr $0 HKCU "Software\TechLoungeTweaks" "InstallRoot"
+  StrCmp $0 $INSTDIR 0 invalid_target
+  IfFileExists "$INSTDIR\current.txt" 0 invalid_target
+  IfFileExists "$INSTDIR\TechLounge.exe" 0 invalid_target
+  IfSilent ready
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\Remove.exe "${REMOVAL}"
+  ClearErrors
+  ExecWait '"$PLUGINSDIR\Remove.exe" "$INSTDIR"' $0
+  IfErrors invalid_target
+  SetErrorLevel $0
+  Quit
+  invalid_target:
+    SetErrorLevel 1
+    Abort
+  ready:
+FunctionEnd
 Section "Uninstall"
   SetShellVarContext current
   ExecWait '"$INSTDIR\TechLounge.exe" --uninstall' $0

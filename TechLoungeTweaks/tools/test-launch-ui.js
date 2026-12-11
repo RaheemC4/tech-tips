@@ -33,7 +33,7 @@ const assert = require('assert');
       await page.waitForFunction(() => window.nativeReveal);
       assert.deepStrictEqual(await page.evaluate(() => nativeReveal), {loader:'none', title:'Overview'});
       assert(!(await page.locator('#bootlayer').isVisible()));
-      assert.strictEqual(await page.locator('[data-nav]').count(), 23);
+      assert.strictEqual(await page.locator('[data-nav]').count(), 24);
       assert.strictEqual(await page.locator('#ptitle').innerText(), 'Overview');
       if (reducedMotion === 'reduce') await page.waitForFunction(() => document.getElementById('updatesPanel')?.hidden === false);
       else assert(!(await page.locator('#updatesPanel').isVisible()));

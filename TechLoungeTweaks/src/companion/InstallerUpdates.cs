@@ -69,7 +69,7 @@ static class InstallerUpdates {
         var release=Metadata("https://api.github.com/repos/RaheemC4/tech-tips/releases/latest");bool verified=false;
         foreach(var raw in (System.Collections.IEnumerable)release["assets"]){var asset=(Dictionary<string,object>)raw;if(Convert.ToString(asset["browser_download_url"])==url && asset.ContainsKey("digest") && Convert.ToString(asset["digest"])=="sha256:"+expected)verified=true;}
         if(!verified)throw new IOException("Release metadata is not consistent yet.");
-        tray.Post(()=>tray.SetUpdateAvailable(true));
+        if(manual)tray.Post(()=>tray.SetUpdateAvailable(true));
 
         string cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TechLoungeTweaks","UpdateCache",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(cache);
         try {

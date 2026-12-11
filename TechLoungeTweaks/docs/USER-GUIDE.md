@@ -93,9 +93,7 @@ Available driver updates use amber and show the latest version separately.
 Tray menus share the selected theme with rounded surfaces, compact line icons,
 soft selection highlights and a separated exit action. Their dimensions are
 measured at the monitor DPI so labels and icon padding remain visible at 150%.
-The tray uses the full app's Segoe UI Variable Text family with a clearer regular
-and bold hierarchy,
-with a Segoe UI fallback on older Windows versions. Secondary screens use compact
+The native tray uses Segoe UI Variable with a Segoe UI fallback. The desktop interface uses Inter. Secondary screens use compact
 rounded cleanup rows with file sizes aligned on the right and themed checkboxes.
 Cleanup expands vertically within the monitor work area to show more options,
 while its Clean selected action stays in the fixed footer. Short result messages
@@ -104,7 +102,6 @@ keyboard focus scrolls options into view, and opening a page resets its scroll
 position so its heading is visible. Long result messages expand above their action.
 
 ![Tray GPU drivers with preview data](tray-drivers.png)
-![Tray available-update indicator with preview data](tray-update-indicator.png)
 ![Tray menu](tray-menu.png)
 ![Tray cleanup layout with preview data](tray-cleanup.png)
 ![Tray cleanup result with preview data](tray-result.png)
@@ -118,30 +115,11 @@ layout, lighter secondary text and theme-matched power and tray menus. Its
 frosted-style gradient remains available with Windows transparency disabled;
 it does not capture or refract the desktop. Clicking the tray icon or opening
 its menu reloads the full app's saved theme and uses it for the active icon.
-The idle glyph continues to blend with the Windows taskbar.
-Tray pages and Back use a 300 ms spring entrance, with forward/back direction
-and smooth reversal from the current position on rapid navigation. The popup keeps one height across pages, with the footer stationary throughout navigation. Controls
-remain live during the motion. Header and footer controls retain their native
-windows across navigation; only page content is replaced. Each animation frame
-repaints the complete popup instead of relying on cached child-window composition.
-Popup resizing and moving page/footer controls discard old Windows client pixels,
-reducing stale native drawings. Page navigation keeps the window and footer at fixed positions, eliminating the cleanup height-change path.
-Native checks verify stationary window/footer geometry throughout transitions as well as rendered layouts.
-Native redraws are batched while replacing content so intermediate empty frames
-are not exposed. Tests compare on-screen footer and page pixels with a clean
-render during rapid menu changes, including late background results. Background progress does
-not restart the transition, and reduced-motion preferences switch immediately.
-
-The tray popup opens with a restrained 320 ms spring settle and fades down on
-close over 150 ms. Reopening during dismissal continues from the current pose;
-reduced motion remains instant. The power menu settles its anchor before opening,
-and clicking the selector again closes it without reopening on the same click.
-The active tray icon is updated before activation, unchanged icons are reused,
-and updates use complete buffered repainting with persistent header/footer controls.
+The slider icon remains visible in the notification area. A short fade opens the popup where it is anchored. Detail pages slide in from the right and Back returns from the left. The footer stays anchored as the page height changes. Reopening mid-close continues from the current opacity. Reduced motion turns off the transitions.
 
 Each release serves its interface from a content-versioned local address, so
 WebView cannot show a previous release's cached design after an update. Saved
-themes are retained. Installed releases update quietly through the tray companion when the app and quick actions are idle.
+themes are retained. Installed releases update quietly through the tray companion while the desktop app stays open. Active tray actions defer the check.
 Overview keeps one restore-point shortcut above the tweak controls.
 The Overview connection shortcut starts testing immediately. Tests continue when
 you visit another tab; returning to Networking restores progress and results for
@@ -168,7 +146,7 @@ server-owned category IDs and skips symbolic links/junctions and protected app f
 
 [![Tech Lounge Tweaks video preview](https://raw.githubusercontent.com/RaheemC4/tech-tips/main/docs/techlounge-feature-tour-poster.png)](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
 
-[Watch the 59-second feature tour](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4) in 4K at 60 fps. It shows the refreshed app and tray companion, tweak actions, connection testing, utilities and setup, using representative demonstration data. The logo appears immediately, with quiet background music and animation effects.
+[Watch the 30-second 4K tour](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4) to see the Recommended checklist, individual switches, progress, tray, setup and removal. It uses example data and a short original soundtrack.
 
 Rapid floating-tool drags retain movements that arrive while the host is catching up.
 
@@ -216,20 +194,16 @@ preset, and individual pages explain the scope and undo options for their change
 2. Setup installs for your Windows account and adds a Start menu shortcut and an uninstaller in Windows Settings.
 3. Open **Tech Lounge Tweaks** from Start, or click its tray icon for quick actions.
 
-Setup now has a native frosted-style interface matching the saved app theme.
-It shows real stages for preparation, app files, bundled tools, tray setup and
-verification. Progress follows extracted bytes, with short button reactions and
-smooth minimise/close transitions. Windows reduced-motion preferences disable
-these animations. There is no browser runtime, animated wallpaper or extra download.
-New installations enable delayed tray startup by default; existing disabled
-startup preferences are preserved. Change this later in app settings.
+Setup and removal use the same moonlit header as the app. Installation shows preparation, file extraction, shortcut creation and verification. The tray starts automatically after sign-in. Background upgrades keep an existing startup opt-out.
 Cancellation stops before the new version becomes current. Once setup reaches
 its final registration step it finishes that step instead of interrupting it.
 Automatic app updates use the same installer with the entire interface bypassed.
 
 ![Native installer](installer.png)
 
-![Real installation progress](installer-progress.jpg)
+![Uninstaller](uninstaller.png)
+
+Uninstall through Windows Settings. This removes the app, its shortcuts and the tray companion. Windows tweaks and your saved preferences remain.
 
 The existing download URL is unchanged. The ZIP now contains a setup program,
 not a portable app folder. Existing portable users run setup once to migrate;
@@ -238,7 +212,7 @@ the old portable copy can be kept until the installed version is verified.
 ### Installed app and tray companion
 
 The native tray companion runs without administrator rights. It opens a compact
-frosted-style popup using the full app's saved theme, with real power-plan selection
+moonlit popup using the saved accent colour, with real power-plan selection
 (including creating and selecting Ultimate Performance when absent), disk cleanup,
 a connection test, a restore point and GPU driver checks. Actions run inside the
 popup; **Open app** opens the full interface directly. Work continues when the
@@ -250,15 +224,7 @@ The screenshot below is rendered by the native companion using demonstration dat
 Windows asks for elevation only for actions that need it. Cleanup scans first;
 **Clean selected** immediately cleans the selected categories.
 
-**Open on startup** schedules the tray for three minutes after sign-in. It does
-not launch the full app at sign-in. Automatic update checks begin fifteen minutes
-after the companion starts, then repeat every twelve hours. They validate release
-metadata and SHA-256 against GitHub's asset digest, and install quietly only while
-the full app and quick actions are idle. Offline or failed checks defer to the next
-check. Busy or failed checks retry after fifteen minutes. The tray has no Updates page or permanent Updates button. A compact indicator
-appears on Quick actions only for a verified newer release and opens the full
-app's update panel. Version details and update controls remain in the full app. Third-party tools retain their
-existing explicit update controls.
+The tray starts about 30 seconds after sign-in and checks for releases about 30 seconds later, then every 15 minutes. An active quick action or open popup defers the next automatic check. The tray validates the installer archive against both the repository manifest and GitHub release digest, then installs quietly alongside the running version. An open desktop app can finish its work. The next launch uses the updated version. Earlier portable and legacy-feed installations need a one-time installation from GitHub.
 
 Setup installs under `%LOCALAPPDATA%\Programs\TechLoungeTweaks` by default.
 Versioned payloads preserve the previous version during installation; older
@@ -314,7 +280,7 @@ with a yellow warning in the app, but to be explicit:
 - **Disable CPU Mitigations** - weakens Spectre/Meltdown protection.
 
 Read each option before applying it. App removal and clearing Start pins are
-not reversed by the dashboard's Restore Session Changes button.
+not reversed by **Presets → Restore Session Changes**.
 
 ---
 
@@ -341,12 +307,15 @@ currently applied, and the toggle works both ways.
 
 ### One-click setup
 
-Four buttons on the dashboard, for when you do not want to work through nine
-categories by hand:
+On **Overview**, select **Apply Recommended** for a short checklist. **Review tweaks** opens the preset in **Presets**. Use a switch to skip a group, or open a group to choose individual changes. Only **Apply changes** runs your choices. A skipped setting keeps its current value. These choices apply to this run only. Regular switches in the tweak categories respond immediately and verify the result with Windows.
+
+![Review Recommended](review.png)
+
+The **Presets** tab also contains the other batch actions.
 
 | Button | What it does |
 |---|---|
-| **Apply Recommended** | Curated privacy settings, Windows Updates paused until 31 December 2051, optional bundled-app removal and the customization choices listed below. Leaves gaming tweaks, Xbox, Game Bar, NVIDIA settings, Defender and virtualization alone. |
+| **Apply Recommended** | Curated privacy settings, built-in app removal and the customization choices listed below. Leaves Windows Update, gaming tweaks, Xbox, Game Bar, NVIDIA settings, Defender and virtualization alone. |
 | **Apply All** | Asks for confirmation, then applies the legacy tweaks (including Windows Updates paused until 2051 and risky ones), NVIDIA profile, Defender off and the curated Debloat & Customization options. |
 | **Restore Session Changes** | Restores values captured before this session changed a tweak, including original registry types and missing values. Leaves untouched tweaks alone. Does not undo other tools, app removals or Start pins. |
 | **Windows Defaults** | Turns legacy tweaks off, restores NVIDIA settings and enables Defender. Does not undo the new debloat actions. |
@@ -359,7 +328,7 @@ uses the same preset from the dashboard and the Debloat & Customization page.
 **System → Pause Windows Updates** pauses feature and security updates until
 31 December 2051 using the pause-date settings from
 [Aetherinox/pause-windows-updates](https://github.com/Aetherinox/pause-windows-updates#registry-scripts).
-Both **Apply Recommended** and **Apply All** include it. The toggle reads the
+**Apply All** includes this pause. **Recommended** leaves the existing update schedule unchanged. The toggle reads the
 current registry pause dates/status; Windows can override them after servicing
 or organization policy changes. Turn the toggle off, use Windows Defaults or
 choose Resume updates in Windows Settings to resume updates.
@@ -593,7 +562,7 @@ are retained, with a first settings backup. Launch checks the bundled executable
 hash and refuses a different running copy, preventing a locally installed Free
 version from intercepting the Open action.
 Driver changes and disk cleanup are choices made inside each tool, never automatic
-actions of opening a tool or applying the dashboard's presets.
+actions of opening a tool or applying the presets.
 
 The third-party portable launchers, website shortcuts, registry-import wrappers,
 and the encrypted `thanks4dl.rar` payload are excluded. These two supplied builds

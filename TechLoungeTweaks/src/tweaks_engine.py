@@ -869,7 +869,7 @@ def build_tweaks():
         T[-1].undo = undo
 
     add("pause_windows_updates", "Pause Windows Updates",
-        "Pause feature and security updates until 31 December 2051. Included in Apply All and Apply Recommended. Turn off to resume updates.",
+        "Pause feature and security updates until 31 December 2051. Included in Apply All only. Turn off to resume updates.",
         "System", t_pause_windows_updates(),
         warning="Security fixes are paused too. Resume updates here or in Windows Settings when you want to install them.", icon="Ⅱ")
 

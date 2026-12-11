@@ -31,7 +31,7 @@ const assert=require('assert');
  assert.match(await page.locator('#bulkStatus').innerText(),/failures or unverified/);
  assert(!(await page.evaluate(()=>calls.some(c=>c[0]==='nvprofile_set'))));
  const names=await page.locator('[data-nav]').evaluateAll(es=>es.map(e=>e.dataset.nav));
- assert.strictEqual(names.length,23);
+ assert.strictEqual(names.length,24);
  for(const group of ['TWEAKS','SYSTEM','TOOLS']) {
   await page.evaluate(group=>setNavGroup(group,true),group);
   assert.strictEqual(await page.locator('[data-navgroup="'+group+'"] .navsec').getAttribute('aria-expanded'),'true');

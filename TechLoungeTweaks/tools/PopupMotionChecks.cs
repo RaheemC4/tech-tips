@@ -91,7 +91,7 @@ static class PopupMotionChecks {
                 var viewport=(TrayBodyPanel)typeof(Popup).GetField("body",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(popup);
                 Require(!viewport.AutoScroll,"Native scrollbar chrome remained enabled");
                 int rows=0;foreach(Control c in viewport.Controls)if(c is CheckBox&&c.Visible&&c.Bottom<=viewport.Height)rows++;
-                Require(rows==12,"Cleanup did not show every complete row together");
+                Require(rows==12,"Cleanup did not show every complete row together");Capture(popup,"tray-cleanup.png");
                 Button clean=null;foreach(Control c in popup.Controls)if(c is Button&&c.Text.StartsWith("Clean selected"))clean=(Button)c;
                 Require(clean!=null&&clean.Bottom<=popup.ClientSize.Height,"Cleanup action did not stay in the footer");
                 if(Array.Exists(FontFamily.Families,f=>f.Name=="Segoe UI Variable Text"))Require(Popup.FontFor(10,false).Name=="Segoe UI Variable Text","Tray did not match the app font family");
@@ -147,7 +147,7 @@ static class PopupMotionChecks {
             typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(popup,"connection");popup.Render();popup.Show();Pump(420);
             var back=FindButton(popup,"‹");Require(back!=null,"Connection screen lacked Back");
             for(int i=0;i<100;i++){job.Message="Testing download "+i;popup.JobChanged("connection");Require(!back.IsDisposed,"Progress replaced the navigation controls");}
-            back.PerformClick();var connection=FindButton(popup,"Connection");Require(connection!=null&&job.Running,"Back did not leave the running test");
+            back.PerformClick();var connection=FindButton(popup,"Speed test");Require(connection!=null&&job.Running,"Back did not leave the running test");
             for(int i=0;i<100;i++){job.Message="Testing upload "+i;popup.JobChanged("connection");Require(!connection.IsDisposed,"Background progress rebuilt the home screen");}
             connection.PerformClick();Require(object.ReferenceEquals(tray.Jobs["connection"],job),"Reopening started a second connection test");
             Require(FindButton(popup,"‹")!=null,"Could not return to the running test");
@@ -241,7 +241,7 @@ static class PopupMotionChecks {
             foreach(string route in new[]{"scan","home","connection","scan","settings","drivers","scan","home"}){
                 page.SetValue(popup,route);popup.Render();Pump(340,()=>{Require(popup.Left==stableBounds.Left&&popup.Width==stableBounds.Width&&Math.Abs(popup.Bottom-stableBounds.Bottom)<=1&&Math.Abs(original.PointToScreen(Point.Empty).Y-stableFooterTop)<=1,"Navigation moved the anchored footer during "+route+": "+stableBounds+" to "+popup.Bounds+", footer "+stableFooterTop+" to "+original.PointToScreen(Point.Empty).Y);});
                 Require(object.ReferenceEquals(original,FindButton(popup,"Open app"))&&original.Handle==handle,"Navigation recreated the footer HWND");
-                Require(popup.Controls.Count==5,"Navigation duplicated native header/footer controls");
+                Require(popup.Controls.Count==6,"Navigation duplicated native header/footer controls");
                 using(var actual=new Bitmap(popup.Width,popup.Height,System.Drawing.Imaging.PixelFormat.Format24bppRgb))
                 using(var expected=new Bitmap(popup.Width,popup.Height,System.Drawing.Imaging.PixelFormat.Format24bppRgb)){
                     using(var graphics=Graphics.FromImage(actual))graphics.CopyFromScreen(popup.Location,Point.Empty,popup.Size);
@@ -276,7 +276,7 @@ static class PopupMotionChecks {
             typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(popup,"connection");popup.Render();popup.Show();Pump(420);
             var body=(TrayBodyPanel)typeof(Popup).GetField("body",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(popup);int cards=0;
             foreach(Control control in body.Controls){Require(control.Bottom<=body.Height,"Connection results require scrolling");var card=control as TrayMetricCard;if(card==null)continue;cards++;if(card.AccessibleName.StartsWith("Download"))Require(card.Caption=="Not measured","Zero download shown as success");if(card.AccessibleName.StartsWith("Bufferbloat"))Require(card.Value=="A+"&&card.StatusColor==Color.FromArgb(61,220,151),"A+ lost green status");}
-            Require(cards==4&&FindButton(popup,"Test again")!=null,"Connection metrics/retry missing");
+            Require(cards==4&&FindButton(popup,"Test again")!=null,"Connection metrics/retry missing");Capture(popup,"tray-connection.png");
             var before=new List<TrayMetricCard>();foreach(Control control in body.Controls)if(control is TrayMetricCard)before.Add((TrayMetricCard)control);
             var running=new Job{Running=true,Message="Measuring idle latency"};tray.Jobs["connection"]=running;popup.JobChanged("connection");Require(before.TrueForAll(card=>card.Value=="…"),"Retry retained old results instead of placeholders");Capture(popup,"tray-connection-testing.png");
             tray.ApplyProgress("connection",running,new Dictionary<string,object>{{"label","Testing download"},{"res",new Dictionary<string,object>{{"idle_ms",7.43}}}});

@@ -37,8 +37,8 @@ sealed class PopupMotion:IDisposable {
         if(!closing)Start(true);
     }
     void Tick(){
-        double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/(closing?85:110));
-        double progress=1-(1-t)*(1-t);
+        double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/(closing?105:165));
+        double progress=closing?t*(2-t):1-(1-t)*(1-t)*(1-t);
         window.Opacity=startOpacity+((closing?0:1)-startOpacity)*progress;
         if(t<1)return;
         frames.Stop();clock.Stop();

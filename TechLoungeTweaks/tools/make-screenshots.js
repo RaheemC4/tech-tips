@@ -93,10 +93,14 @@ const TW={Performance:[['Disable GameDVR','Turns off Xbox Game Bar background re
   const out=[];for(const c of cats){const[on,tot]=cnt[c];const rows=TW[c];
    for(let i=0;i<tot;i++){const r=rows&&rows[i];
     out.push({key:c+i,name:r?r[0]:c+' tweak '+(i+1),desc:r?r[1]:'Adjusts a Windows setting in the '+c+' group.',category:c,applied:r?!!r[2]:i<on,icon:{Performance:'bolt',Graphics:'gpu',GPU:'gpu',Networking:'net',Power:'bolt',Advanced:'cpu',System:'wrench',Privacy:'shield','Explorer & UI':'folder'}[c],warning:r?r[3]:null});}}
-  out.unshift({key:'pause_windows_updates',name:'Pause Windows Updates',desc:'Pause feature and security updates until 31 December 2051. Included in Apply All and Apply Recommended. Turn off to resume updates.',category:'System',applied:true,icon:'wrench',warning:'Security fixes are paused too. Resume updates here or in Windows Settings when you want to install them.'});
+  out.unshift({key:'pause_windows_updates',name:'Pause Windows Updates',desc:'Pause feature and security updates until 31 December 2051. Included in Apply All only. Turn off to resume updates.',category:'System',applied:true,icon:'wrench',warning:'Security fixes are paused too. Resume updates here or in Windows Settings when you want to install them.'});
   STATE.cats=cats;STATE.tweaks=out;STATE.snapshot=Object.fromEntries(out.map(t=>[t.key,t.applied]));
   renderSpecs(SPECS);buildNav();show('Home');refreshCounts();buildQuick();wireBulk();},{SPECS,TW});
  await p.waitForTimeout(1100);await p.screenshot({path:D+'home.png'});
+ await p.locator('#bulkRow .recommended').click();
+ await p.waitForTimeout(350);await p.screenshot({path:D+'recommended.png'});
+ await p.locator('#recommendDialog .review-link').click();
+ await p.waitForTimeout(350);await p.screenshot({path:D+'review.png'});
  await p.evaluate(()=>show('Debloat & Customization'));await p.waitForTimeout(500);await p.screenshot({path:D+'debloat.png'});
  await p.evaluate(()=>show('System'));await p.waitForTimeout(300);await p.locator('.card.tweak[data-key="pause_windows_updates"]').screenshot({path:D+'pause-windows-updates.png'});
  await p.evaluate(()=>show('Performance'));await p.waitForTimeout(700);await p.screenshot({path:D+'tweaks.png'});
@@ -188,7 +192,7 @@ const TW={Performance:[['Disable GameDVR','Turns off Xbox Game Bar background re
     virtualbox:true,virtualbox_version:'7.1.4',mode:'gaming',blockers:[],reboot_required:false};
    if(n==='active_jobs')return[];return null;};
   const cats=['Performance','Graphics'];const out=[];for(const c of cats)for(let i=0;i<4;i++)out.push({key:c+i,name:c+i,desc:'x',category:c,applied:i<2,icon:'cpu'});
-  out.unshift({key:'pause_windows_updates',name:'Pause Windows Updates',desc:'Pause feature and security updates until 31 December 2051. Included in Apply All and Apply Recommended. Turn off to resume updates.',category:'System',applied:true,icon:'wrench',warning:'Security fixes are paused too. Resume updates here or in Windows Settings when you want to install them.'});
+  out.unshift({key:'pause_windows_updates',name:'Pause Windows Updates',desc:'Pause feature and security updates until 31 December 2051. Included in Apply All only. Turn off to resume updates.',category:'System',applied:true,icon:'wrench',warning:'Security fixes are paused too. Resume updates here or in Windows Settings when you want to install them.'});
   STATE.cats=cats;STATE.tweaks=out;buildNav();show('Home');refreshCounts();});
  await p.waitForTimeout(400);
  await p.evaluate(()=>show('Virtual Machines'));await p.waitForTimeout(1200);
@@ -202,7 +206,7 @@ const TW={Performance:[['Disable GameDVR','Turns off Xbox Game Bar background re
   const cnt={Performance:[5,8],Graphics:[3,4],GPU:[2,4],Networking:[3,4],Power:[2,4],Advanced:[1,3],System:[3,5],Privacy:[9,11],'Explorer & UI':[6,7]};
   const out=[];for(const c of cats){const[on,tot]=cnt[c];for(let i=0;i<tot;i++)
     out.push({key:c+i,name:c+' tweak '+(i+1),desc:'Adjusts a Windows setting in the '+c+' group.',category:c,applied:i<on,icon:'cpu'});}
-  out.unshift({key:'pause_windows_updates',name:'Pause Windows Updates',desc:'Pause feature and security updates until 31 December 2051. Included in Apply All and Apply Recommended. Turn off to resume updates.',category:'System',applied:true,icon:'wrench',warning:'Security fixes are paused too. Resume updates here or in Windows Settings when you want to install them.'});
+  out.unshift({key:'pause_windows_updates',name:'Pause Windows Updates',desc:'Pause feature and security updates until 31 December 2051. Included in Apply All only. Turn off to resume updates.',category:'System',applied:true,icon:'wrench',warning:'Security fixes are paused too. Resume updates here or in Windows Settings when you want to install them.'});
   STATE.cats=cats;STATE.tweaks=out;renderSpecs(SPECS);buildNav();show('Home');refreshCounts();buildQuick();wireBulk();wireTheme();},{SPECS});
  await p.waitForTimeout(700);
 

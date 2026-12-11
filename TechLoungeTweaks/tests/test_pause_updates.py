@@ -21,7 +21,7 @@ class PauseUpdatesTests(unittest.TestCase):
             self.assertFalse(check());apply();resume();self.assertFalse(check())
             self.assertFalse(any('Time' in n for p,n in values))
 
-    def test_both_dashboard_presets_apply_pause(self):
+    def test_only_apply_all_pauses_updates(self):
         for mode in ('all','recommended'):
             with self.subTest(mode=mode):
                 values={}
@@ -34,6 +34,14 @@ class PauseUpdatesTests(unittest.TestCase):
                     self.assertFalse(check())
                     result=main.Api.bulk_tweaks.__wrapped__(api,mode,True)
                     self.assertTrue(result['ok'])
+                    if mode == 'recommended':
+                        pause.apply.assert_not_called()
+                        self.assertFalse(check())
+                        self.assertIn('pause_windows_updates',result['skipped'])
+                        self.assertFalse(main.Api.bulk_tweaks.__wrapped__(
+                            api,mode,False,1,['pause_windows_updates'])['ok'])
+                        pause.apply.assert_not_called()
+                        continue
                     pause.apply.assert_called_once()
                     self.assertIs(result['applied']['pause_windows_updates'],True)
                     self.assertNotIn('pause_windows_updates',result['skipped'])

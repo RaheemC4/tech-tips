@@ -51,7 +51,7 @@ static class Program {
             PopupDpi.Enable();
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             string mode=args.Length==0?"--open":args[0];
-            if(mode=="--install") {if(Setting("Startup","1")=="1")Startup(true);PruneVersions();return 0;}
+            if(mode=="--install") {if(args.Length==1 || Setting("Startup","1")=="1")Startup(true);PruneVersions();return 0;}
             if(mode=="--prepare-install") {if(InstallerUpdates.FullAppRunning())return 1;Stop();return 0;}
             if(mode=="--uninstall") {
                 if(InstallerUpdates.FullAppRunning())throw new IOException("Close Tech Lounge Tweaks and finish quick actions before uninstalling.");
@@ -229,6 +229,7 @@ sealed class Tray : ApplicationContext {
     public void SetUpdateAvailable(bool available){if(UpdateAvailable==available)return;UpdateAvailable=available;RefreshJob("updates");}
     public void CheckUpdates(bool manual){Post(()=>{
         // App versions use separate directories. The running UI retains its original files.
+        if(!manual&&Window!=null&&!Window.IsDisposed){ScheduleUpdate(true);return;}
         if(Busy){if(!Updating){Jobs["updates"]=new Job{Message="Updates will check after the current action finishes."};RefreshJob("updates");ScheduleUpdate(true);}return;}
         Updating=true;Jobs["updates"]=new Job{Running=true,Message="Checking for updates…"};RefreshJob("updates");
         Task.Run(()=>{string status;bool retry;try{status=InstallerUpdates.Run(this,manual,out retry);}catch(Exception ex){retry=false;status="Update check unavailable. Will retry later. "+ex.Message;}
@@ -240,6 +241,31 @@ sealed class Tray : ApplicationContext {
 
 sealed class GlassButton:Button {
     public Color Tint; public bool Primary;public string Symbol;
+    System.Windows.Forms.Timer feedback;
+    float light,from,target;
+    long startTime;
+    bool over,pressed;
+    void Retarget(){
+        float next=pressed?1:over?.53f:0;
+        if(next==target)return;
+        target=next;
+        if(!PopupMotion.Enabled()||!Visible){if(feedback!=null)feedback.Stop();light=target;Invalidate();return;}
+        if(feedback==null){
+            feedback=new System.Windows.Forms.Timer{Interval=15};
+            feedback.Tick+=(s,e)=>{
+                float t=Math.Min(1,(float)((Stopwatch.GetTimestamp()-startTime)*1000.0/Stopwatch.Frequency)/(target==1?65:145));
+                light=target+(from-target)*(1-t)*(1-t)*(1-t);
+                if(t==1||!Visible){light=target;feedback.Stop();}
+                Invalidate();
+            };
+        }
+        from=light;startTime=Stopwatch.GetTimestamp();feedback.Start();
+    }
+    protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);over=true;Retarget();}
+    protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);over=pressed=false;Retarget();}
+    protected override void OnMouseDown(MouseEventArgs e){if(e.Button==MouseButtons.Left){pressed=true;Retarget();}base.OnMouseDown(e);}
+    protected override void OnMouseUp(MouseEventArgs e){pressed=false;Retarget();base.OnMouseUp(e);}
+    protected override void Dispose(bool disposing){if(disposing&&feedback!=null)feedback.Dispose();base.Dispose(disposing);}
     protected override void WndProc(ref Message message){TrayGeometry.DiscardCopiedPixels(ref message,true);base.WndProc(ref message);}
     public GlassButton(){FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;ForeColor=Color.FromArgb(232,238,248);Font=Popup.FontFor(10,true);Cursor=PopupDpi.HandCursor();SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);}
     protected override void OnPaint(PaintEventArgs e){
@@ -252,10 +278,20 @@ sealed class GlassButton:Button {
         }else using(var fill=new SolidBrush(BackColor))e.Graphics.FillRectangle(fill,ClientRectangle);
         e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
         var box=new Rectangle(0,0,Width-1,Height-1);
-        int radius=popup==null?6:popup.Pixels(6);
+        int radius=popup==null?6:popup.Pixels(10);
+        bool shortcut=Symbol!=null&&Symbol!="power";
         using(var shape=Popup.Round(box,radius)){
-            using(var fill=new SolidBrush(Primary?Color.FromArgb(185,Tint):Color.FromArgb(Focused||ClientRectangle.Contains(PointToClient(Cursor.Position))?44:18,190,200,215)))e.Graphics.FillPath(fill,shape);
-            using(var rim=new Pen(Color.FromArgb(18,255,255,255)))e.Graphics.DrawPath(rim,shape);
+            if(Primary){
+                var blue=Tint==ColorTranslator.FromHtml("#2f7dff")?Color.FromArgb(43,102,241):Tint;
+                using(var fill=new LinearGradientBrush(Rectangle.Inflate(box,2,2),ControlPaint.Light(blue,.13f+.15f*light),blue,90f))
+                    e.Graphics.FillPath(fill,shape);
+            }else{
+                int alpha=(shortcut?0:Symbol=="power"?10:18)+(int)(light*32);
+                using(var fill=new SolidBrush(Text=="⚙"?Color.FromArgb((int)(158-light*40),6,10,32):Color.FromArgb(alpha,190,200,215)))e.Graphics.FillPath(fill,shape);
+            }
+            bool focus=Focused&&ShowFocusCues;
+            if(!shortcut||focus)using(var rim=new Pen(focus?Color.FromArgb(112,192,255):Color.FromArgb(33,255,255,255),focus?2:1))
+                e.Graphics.DrawPath(rim,shape);
         }
         if(Text=="⚙"&&popup!=null){
             var teeth=new PointF[32];float cx=Width/2f,cy=Height/2f;
@@ -264,7 +300,7 @@ sealed class GlassButton:Button {
                 float gearRadius=popup.Pixels(j==1||j==2?9:7);
                 teeth[i*4+j]=new PointF(cx+(float)Math.Cos(angle)*gearRadius,cy+(float)Math.Sin(angle)*gearRadius);
             }
-            using(var pen=new Pen(ForeColor,Math.Max(1,popup.Pixels(1)))){
+            using(var pen=new Pen(Color.White,Math.Max(2,popup.Pixels(1)))){
                 pen.LineJoin=LineJoin.Round;e.Graphics.DrawPolygon(pen,teeth);
                 int hole=popup.Pixels(3);e.Graphics.DrawEllipse(pen,cx-hole,cy-hole,hole*2,hole*2);
             }
@@ -273,10 +309,41 @@ sealed class GlassButton:Button {
         }
         var flags=TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.PreserveGraphicsTranslateTransform;
         if(Symbol!=null&&popup!=null){
-            int inset=popup.Pixels(12),size=popup.Pixels(18);
-            TraySymbols.Draw(e.Graphics,Symbol,new Rectangle(inset,(Height-size)/2,size,size),Tint);
-            TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle(popup.Pixels(42),0,Width-popup.Pixels(70),Height),ForeColor,(flags&~TextFormatFlags.HorizontalCenter)|TextFormatFlags.Left|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(e.Graphics,"›",Font,new Rectangle(Width-popup.Pixels(28),0,popup.Pixels(20),Height),Color.FromArgb(176,191,212),flags);return;
+            int size=popup.Pixels(18),cy=Height/2;
+            var left=(flags&~(TextFormatFlags.HorizontalCenter|TextFormatFlags.WordBreak))|TextFormatFlags.Left|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
+            var dim=Color.FromArgb(168,186,214);
+            bool plan=Symbol=="power";
+            Color tint=plan?Color.FromArgb(110,177,255):Symbol=="clean"?Color.FromArgb(64,222,182):Symbol=="network"?Color.FromArgb(255,179,77):Symbol=="gpu"?Color.FromArgb(182,147,255):Color.FromArgb(107,164,255);
+            if(!plan){
+                var tile=new Rectangle(popup.Pixels(10),cy-popup.Pixels(16),popup.Pixels(32),popup.Pixels(32));
+                using(var shape=Popup.Round(tile,popup.Pixels(9)))
+                using(var fill=new SolidBrush(Color.FromArgb(30+(int)(light*22),tint)))
+                using(var edge=new Pen(Color.FromArgb(43,tint))){
+                    e.Graphics.FillPath(fill,shape);e.Graphics.DrawPath(edge,shape);
+                }
+            }
+            TraySymbols.Draw(e.Graphics,Symbol,new Rectangle(popup.Pixels(plan?12:17),cy-size/2,size,size),tint);
+            int x=popup.Pixels(plan?36:52);
+            var textColor=Text.StartsWith("GPU drivers ·")?Tint:ForeColor;
+            TextRenderer.DrawText(e.Graphics,plan?"Power plan":Text,Font,new Rectangle(x,0,Width-x-popup.Pixels(32),Height),textColor,left);
+            if(plan){
+                int offset=popup.Pixels(126);
+                TextRenderer.DrawText(e.Graphics,Text.Replace("Ultimate Performance plan","Ultimate performance"),popup.FontAt(9,true),new Rectangle(offset,0,Width-offset-popup.Pixels(33),Height),tint,left|TextFormatFlags.Right);
+            }
+            int arrow=Width-popup.Pixels(19)+(plan?0:(int)(light*popup.Pixels(4))),d=popup.Pixels(4);
+            using(var pen=new Pen(plan?ForeColor:dim,Math.Max(1,popup.Pixels(1)))){
+                e.Graphics.DrawLines(pen,plan?new[]{new Point(arrow-d,cy-d/2),new Point(arrow,cy+d/2),new Point(arrow+d,cy-d/2)}:new[]{new Point(arrow-d/2,cy-d),new Point(arrow+d/2,cy),new Point(arrow-d/2,cy+d)});
+            }
+            return;
+        }
+        if(Text=="Open app"&&popup!=null){
+            var textBox=box;textBox.Width-=popup.Pixels(18);
+            TextRenderer.DrawText(e.Graphics,Text,Font,textBox,Color.White,flags);
+            int x=Width/2+TextRenderer.MeasureText(Text,Font).Width/2-popup.Pixels(1),y=Height/2,d=popup.Pixels(4);
+            using(var pen=new Pen(Color.White,Math.Max(1,popup.Pixels(1)))){
+                e.Graphics.DrawLine(pen,x-d,y+d,x+d,y-d);e.Graphics.DrawLines(pen,new[]{new Point(x-d,y-d),new Point(x+d,y-d),new Point(x+d,y+d)});
+            }
+            return;
         }
         var lines=Text.Split('\n');
         if(lines.Length==2&&popup!=null){
@@ -291,6 +358,7 @@ sealed class Popup:Form {
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmFlush();
     static readonly Dictionary<string,Font> fonts=new Dictionary<string,Font>();
     internal static Font FontFor(int size,bool bold,float scale=0){if(scale==0)scale=PopupDpi.PointerScale();string key=size+":"+bold+":"+scale;Font font;if(!fonts.TryGetValue(key,out font)){float points=size==9?9.5f:size==10?10.5f:size;string family=bold?"Segoe UI Variable Text Semibold":"Segoe UI Variable Text";font=new Font(family,points*4f/3f*scale,FontStyle.Regular,GraphicsUnit.Pixel);if(!font.Name.StartsWith("Segoe UI Variable",StringComparison.Ordinal)){font.Dispose();font=new Font("Segoe UI",points*4f/3f*scale,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);}fonts[key]=font;}return font;}
+    readonly MountainArt art=new MountainArt();
     readonly Tray tray; readonly TrayBodyPanel body=new TrayBodyPanel();string page="home";
     readonly PopupMotion motion;
     readonly GlassButton secondaryFooter,openFooter,settingsButton;bool splitFooter;
@@ -308,13 +376,13 @@ sealed class Popup:Form {
         Job job;
         if(page=="scan"&&tray.Jobs.TryGetValue("scan",out job)&&job.Result!=null&&job.Result.ContainsKey("items")){
             int count=0;foreach(var item in (System.Collections.IEnumerable)job.Result["items"])count++;
-            return Math.Max(252,182+count*32);
+            return Math.Max(314,244+count*32);
         }
         if(page=="drivers"&&tray.Jobs.TryGetValue("drivers",out job)&&job.Result!=null&&job.Result.ContainsKey("gpus")){
             int height=44;foreach(var raw in (System.Collections.IEnumerable)job.Result["gpus"]){var gpu=(Dictionary<string,object>)raw;height+=TrayGpuCard.HeightFor(gpu,this,LayoutWidth-40)+12;if(DriverLinks.UpdateUrl(gpu)!=null)height+=44;}
-            return Math.Max(252,height+128);
+            return Math.Max(314,height+190);
         }
-        return page=="home"?366:page=="connection"?428:page=="settings"?350:380;
+        return page=="home"?462:page=="connection"?490:page=="settings"?402:442;
     }}
     int BodyHeight {get{return (int)Math.Floor(body.ClientSize.Height/uiScale);}}
     int BodyWidth {get{return (int)Math.Round(body.ClientSize.Width/uiScale);}}
@@ -323,12 +391,12 @@ sealed class Popup:Form {
             motion.Settle();pageMotion.Pause();float next=(message.WParam.ToInt64()&0xffff)/96f;
             if(next>0&&Math.Abs(next-uiScale)>.001f){
                 float ratio=next/uiScale;uiScale=next;
-                foreach(Control c in Controls)if(c!=body){c.Bounds=new Rectangle((int)Math.Round(c.Left*ratio),(int)Math.Round(c.Top*ratio),(int)Math.Round(c.Width*ratio),(int)Math.Round(c.Height*ratio));if(c is Label)c.Font=FontAt(14,true);}
+                foreach(Control c in Controls)if(c!=body){c.Bounds=new Rectangle((int)Math.Round(c.Left*ratio),(int)Math.Round(c.Top*ratio),(int)Math.Round(c.Width*ratio),(int)Math.Round(c.Height*ratio));if(c is Label)c.Font=c.Tag==null?FontAt(14,true):FontAt(9,false);}
                 var work=Screen.FromHandle(Handle).WorkingArea;
-                ClientSize=new Size(Math.Min(Pixels(380),work.Width-Pixels(28)),Math.Min(Pixels(PopupHeight),work.Height-Pixels(28)));
+                ClientSize=new Size(Math.Min(Pixels(390),work.Width-Pixels(28)),Math.Min(Pixels(PopupHeight),work.Height-Pixels(28)));
                 Location=new Point(work.Right-Width-Pixels(14),work.Bottom-Height-Pixels(14));
                 openFooter.Font=FontAt(10,true);settingsButton.Font=FontAt(10,true);
-                body.Top=Pixels(64);body.Left=Pixels(20);pageMotion.SetBaseLeft(Pixels(20));Render();
+                body.Top=Pixels(120);body.Left=Pixels(20);pageMotion.SetBaseLeft(Pixels(20));Render();
             }else{LayoutPageChrome();}
             message.Result=IntPtr.Zero;return;
         }
@@ -336,13 +404,15 @@ sealed class Popup:Form {
     }
     public Popup(Tray owner){
         tray=owner;Text="Tech Lounge quick actions";FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;StartPosition=FormStartPosition.Manual;
-        uiScale=PopupDpi.PointerScale();AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;SetStyle(ControlStyles.ResizeRedraw|ControlStyles.AllPaintingInWmPaint,true);BackColor=Color.FromArgb(24,27,33);ForeColor=Color.FromArgb(242,244,248);Font=FontAt(10,false);KeyPreview=true;
+        uiScale=PopupDpi.PointerScale();AutoScaleMode=AutoScaleMode.None;DoubleBuffered=true;SetStyle(ControlStyles.ResizeRedraw|ControlStyles.AllPaintingInWmPaint,true);BackColor=Color.FromArgb(20,25,36);ForeColor=Color.FromArgb(242,244,248);Font=FontAt(10,false);KeyPreview=true;
         KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Escape)Close();};
-        var area=Screen.FromPoint(Cursor.Position).WorkingArea;ClientSize=new Size(Math.Min(Pixels(380),area.Width-Pixels(28)),Math.Min(Pixels(PopupHeight),area.Height-Pixels(28)));Location=new Point(area.Right-Width-Pixels(14),area.Bottom-Height-Pixels(14));
-        body.SetBounds(Pixels(20),Pixels(64),ClientSize.Width-Pixels(40),ClientSize.Height-Pixels(128));body.BackColor=Color.Transparent;body.AutoScroll=false;Controls.Add(body);
+        var area=Screen.FromPoint(Cursor.Position).WorkingArea;ClientSize=new Size(Math.Min(Pixels(390),area.Width-Pixels(28)),Math.Min(Pixels(PopupHeight),area.Height-Pixels(28)));Location=new Point(area.Right-Width-Pixels(14),area.Bottom-Height-Pixels(14));
+        body.SetBounds(Pixels(20),Pixels(120),ClientSize.Width-Pixels(40),ClientSize.Height-Pixels(190));body.BackColor=Color.Transparent;body.AutoScroll=false;Controls.Add(body);
         // Keep native chrome handles alive across page changes. Only the content changes.
-        Label("Tech Lounge",20,17,LayoutWidth-88,26,14,true,this);
-        settingsButton=Button("⚙",LayoutWidth-56,14,36,36,()=>{page="settings";Render();},this);settingsButton.AccessibleName="Companion settings";
+        Label("Tech Lounge",70,30,LayoutWidth-132,26,14,true,this);
+        var count=Label(tray.Preview?"37 of 52 tweaks applied":Program.Setting("TweakCount","Quick actions"),70,58,LayoutWidth-132,22,9,false,this);
+        count.ForeColor=Color.FromArgb(202,213,241);count.Tag="count";
+        settingsButton=Button("⚙",LayoutWidth-54,24,34,34,()=>{page="settings";Render();},this);settingsButton.AccessibleName="Companion settings";
         secondaryFooter=Button("",20,LayoutHeight-52,180,36,()=>{if(page=="scan")CleanSelected();else if(page=="connection")tray.Run("connection",null,false);else if(page=="home"&&tray.UpdateAvailable)tray.OpenApp(true);},this);secondaryFooter.Visible=false;
         openFooter=Button("Open app",20,LayoutHeight-52,LayoutWidth-40,36,()=>tray.OpenApp(),this,true);
         motion=new PopupMotion(this,PopupMotion.Enabled());
@@ -368,39 +438,37 @@ sealed class Popup:Form {
         foreach(Control c in body.Controls)if(c.ContextMenuStrip!=null&&c.ContextMenuStrip.Visible)return;
         Close();
     }));}
-    const int FrameRadius=8;
+    const int FrameRadius=20;
     public static GraphicsPath Round(Rectangle r,int radius){var p=new GraphicsPath();int d=radius*2;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;}
     protected override void OnPaint(PaintEventArgs e){
         base.OnPaint(e);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-        // A stroke on the window region boundary loses its antialias coverage.
-        // Leave a small gutter and keep the curve concentric with the clip.
-        int inset=Pixels(2);
-        var bounds=Rectangle.Inflate(new Rectangle(0,0,Width-1,Height-1),-inset,-inset);
-        using(var border=new Pen(Color.FromArgb(58,64,74))){
-            if(bounds.Width>0&&bounds.Height>0)
-                using(var outline=Round(bounds,Math.Max(1,Pixels(FrameRadius)-inset)))e.Graphics.DrawPath(border,outline);
-            e.Graphics.DrawLine(border,Pixels(20),Pixels(56),Width-Pixels(20),Pixels(56));
-        }
+        PaintBackdrop(e.Graphics,ClientRectangle);
     }
     internal void PaintBackdrop(Graphics graphics,Rectangle bounds){
-        using(var b=new SolidBrush(BackColor))graphics.FillRectangle(b,bounds);
+        var panel=Color.FromArgb(22,29,44);
+        using(var b=new LinearGradientBrush(Rectangle.Inflate(bounds,2,2),panel,Color.FromArgb(18,21,29),90f))graphics.FillRectangle(b,bounds);
+        if(art!=null)art.Paint(graphics,new Rectangle(bounds.X,bounds.Y,bounds.Width,Pixels(108)),
+            new Rectangle(bounds.X+Pixels(20),bounds.Y+Pixels(35),Pixels(38),Pixels(38)),panel);
+        using(var pen=new Pen(Color.FromArgb(24,Color.White)))
+            graphics.DrawLine(pen,bounds.X+Pixels(20),bounds.Bottom-Pixels(72),bounds.Right-Pixels(20),bounds.Bottom-Pixels(72));
     }
+    protected override void Dispose(bool disposing){if(disposing&&art!=null)art.Dispose();base.Dispose(disposing);}
     protected override void OnResize(EventArgs e){base.OnResize(e);if(Width>0&&Height>0)using(var p=Round(ClientRectangle,Math.Max(1,Pixels(FrameRadius)))){var old=Region;Region=new Region(p);if(old!=null)old.Dispose();}}
     Label Label(string text,int x,int y,int width,int height,int size,bool bold,Control parent){var l=new Label{Text=text,BackColor=Color.Transparent,ForeColor=ForeColor,Font=FontAt(size,bold),UseCompatibleTextRendering=false};l.SetBounds(Pixels(x),Pixels(y),Pixels(width),Pixels(height));parent.Controls.Add(l);return l;}
     GlassButton Button(string text,int x,int y,int w,int h,Action click,Control parent,bool primary=false){var b=new GlassButton{Text=text,Tint=tray.Accent,Primary=primary,BackColor=BackColor,Font=FontAt(10,true)};b.SetBounds(Pixels(x),Pixels(y),Pixels(w),Pixels(h));b.Click+=(s,e)=>click();parent.Controls.Add(b);return b;}
     void LayoutPageChrome(){
-        int margin=Pixels(20),gap=Pixels(12),top=ClientSize.Height-Pixels(52);
+        int margin=Pixels(20),gap=Pixels(12),top=ClientSize.Height-Pixels(58);
         body.Width=Math.Max(1,ClientSize.Width-margin*2);
         body.Height=Math.Max(1,top-Pixels(12)-body.Top);
         if(openFooter!=null&&!openFooter.IsDisposed){
             if(secondaryFooter!=null&&!secondaryFooter.IsDisposed&&splitFooter){
                 int width=(ClientSize.Width-margin*2-gap)/2;
-                secondaryFooter.SetBounds(margin,top+(Pixels(36)-secondaryFooter.Height)/2,width,secondaryFooter.Height);
-                openFooter.SetBounds(margin+width+gap,top,ClientSize.Width-margin*2-gap-width,Pixels(36));
-            }else openFooter.SetBounds(margin,top,ClientSize.Width-margin*2,Pixels(36));
+                secondaryFooter.SetBounds(margin,top+(Pixels(41)-secondaryFooter.Height)/2,width,secondaryFooter.Height);
+                openFooter.SetBounds(margin+width+gap,top,ClientSize.Width-margin*2-gap-width,Pixels(41));
+            }else openFooter.SetBounds(margin,top,ClientSize.Width-margin*2,Pixels(41));
         }
         settingsButton.Left=ClientSize.Width-Pixels(56);
-        foreach(Control chrome in Controls)if(chrome is Label)chrome.Width=Math.Max(1,ClientSize.Width-Pixels(88));
+        foreach(Control chrome in Controls)if(chrome is Label)chrome.Width=Math.Max(1,settingsButton.Left-chrome.Left-Pixels(10));
         // Clear the previous footer backing when the animated window changes height.
         Invalidate();
     }
@@ -427,14 +495,14 @@ sealed class Popup:Form {
         var work=Screen.FromPoint(new Point(Left+Width/2,Top+Height/2)).WorkingArea;
         int height=Math.Min(Pixels(PopupHeight),work.Height-Pixels(28));
         if(ClientSize.Height!=height){int bottom=Bottom;Bounds=new Rectangle(Left,Math.Max(work.Top+Pixels(14),bottom-height),Width,height);}
-        body.Height=ClientSize.Height-Pixels(128);
+        body.Height=ClientSize.Height-Pixels(190);
         bool hadCleanup=false;foreach(Control c in body.Controls)if(c is CheckBox&&c.Tag is string){if(!hadCleanup){cleanupSelected.Clear();hadCleanup=true;}if(((CheckBox)c).Checked)cleanupSelected.Add((string)c.Tag);}
         foreach(Control c in Children(body))c.Dispose();body.Controls.Clear();detailMessage=null;homeStatus=null;connectionCards.Clear();connectionRetry=null;
         splitFooter=page=="scan"||page=="connection"||(page=="home"&&tray.UpdateAvailable);
         settingsButton.Tint=tray.Accent;secondaryFooter.Tint=tray.Accent;openFooter.Tint=tray.Accent;
         secondaryFooter.Visible=splitFooter;secondaryFooter.Enabled=false;
         secondaryFooter.Text=page=="scan"?"Clean selected":page=="connection"?"Test again":splitFooter?"● Update available":"";
-        secondaryFooter.Primary=page=="scan";secondaryFooter.Height=Pixels(page=="home"?28:36);
+        secondaryFooter.Primary=page=="scan";secondaryFooter.Height=Pixels(page=="home"?28:41);
         secondaryFooter.Font=FontAt(page=="home"?9:10,page!="home");
         secondaryFooter.AccessibleName=page=="scan"?"Clean selected":page=="connection"?"Test again":"Update available. Open full app update details";
         if(page=="home"&&splitFooter)secondaryFooter.Enabled=true;
@@ -442,14 +510,13 @@ sealed class Popup:Form {
         LayoutPageChrome();
         if(page=="home")Home();else if(page=="settings")Settings();else Detail();
         var destination=Bounds;
-        pageMotion.Start(previous.Size==destination.Size?previous:destination,destination,continuing?offset:Pixels(page=="home"?-4:4),animate);
+        pageMotion.Start(previous,destination,continuing?offset:Pixels(page=="home"?-8:8),animate);
         renderedPage=page;Invalidate();
         }finally{ResumeLayout();}
         }
     }
     static List<Control> Children(Control parent){var result=new List<Control>();foreach(Control c in parent.Controls)result.Add(c);return result;}
     void Home(){
-        AddSymbol("power",0,0,22,tray.Accent);Label("Power plan",28,0,BodyWidth-28,22,10,true,body);
         var choices=tray.CreateMenu();
         string active="Loading plans…";bool ultimate=false;Job planJob;
         if(tray.Jobs.TryGetValue("plans",out planJob)&&planJob.Result!=null&&planJob.Result.ContainsKey("plans"))foreach(var raw in (System.Collections.IEnumerable)planJob.Result["plans"]){
@@ -462,7 +529,7 @@ sealed class Popup:Form {
         bool ready=planJob!=null&&planJob.Result!=null&&planJob.Result.ContainsKey("plans");
         if(!ready&&planJob!=null&&!planJob.Running)active="Refresh power plans";
         long dismissedFromSelector=0;
-        GlassButton plans=null;plans=Button(active+"   ▾",0,26,BodyWidth,36,()=>{
+        GlassButton plans=null;plans=Button(active,0,0,BodyWidth,44,()=>{
             bool sameClick=dismissedFromSelector!=0&&(Stopwatch.GetTimestamp()-dismissedFromSelector)*1000.0/Stopwatch.Frequency<500;
             dismissedFromSelector=0;
             if(sameClick)return;
@@ -474,25 +541,27 @@ sealed class Popup:Form {
             }else tray.Run("plans",null,false);
         },body);
         choices.Closing+=(s,e)=>{if(e.CloseReason==ToolStripDropDownCloseReason.AppClicked&&plans.ClientRectangle.Contains(plans.PointToClient(Cursor.Position)))dismissedFromSelector=Stopwatch.GetTimestamp();};
-        plans.AccessibleName="Power plan";plans.ContextMenuStrip=choices;choices.Closed+=(s,e)=>QueueDismiss();plans.Disposed+=(s,e)=>choices.Dispose();Job powerJob;bool switching=tray.Jobs.TryGetValue("power",out powerJob)&&powerJob.Running;plans.Enabled=!tray.Updating&&!switching;
-        Button("Disk cleanup",0,68,BodyWidth,32,()=>Open("scan"),body).Symbol="clean";
-        Button("Connection",0,104,BodyWidth,32,()=>Open("connection"),body).Symbol="network";
-        Button("Restore point",0,140,BodyWidth,32,()=>Open("restore"),body).Symbol="restore";
-        var gpuButton=Button("GPU drivers",0,176,BodyWidth,32,()=>Open("drivers"),body);gpuButton.Symbol="gpu";
+        plans.Symbol="power";plans.AccessibleName="Power plan";plans.AccessibleDescription=plans.Text;plans.ContextMenuStrip=choices;choices.Closed+=(s,e)=>QueueDismiss();plans.Disposed+=(s,e)=>choices.Dispose();Job powerJob;bool switching=tray.Jobs.TryGetValue("power",out powerJob)&&powerJob.Running;plans.Enabled=!tray.Updating&&!switching;
+        bool showError=powerJob!=null&&!powerJob.Running&&(powerJob.Result==null||powerJob.Result.ContainsKey("error")||powerJob.Result.ContainsKey("__error__"));
+        int step=Math.Max(32,Math.Min(51,(BodyHeight-52-(showError?36:0))/4));
+        Button("Disk cleanup",0,52,BodyWidth,step,()=>Open("scan"),body).Symbol="clean";
+        Button("Speed test",0,52+step,BodyWidth,step,()=>Open("connection"),body).Symbol="network";
+        Button("Restore point",0,52+step*2,BodyWidth,step,()=>Open("restore"),body).Symbol="restore";
+        var gpuButton=Button("GPU drivers",0,52+step*3,BodyWidth,step,()=>Open("drivers"),body);gpuButton.Symbol="gpu";
         Job driverJob;if(tray.Jobs.TryGetValue("drivers",out driverJob)&&!driverJob.Running&&driverJob.Result!=null&&driverJob.Result.ContainsKey("gpus")){
             bool outdated=false,verified=true;int count=0;
             foreach(var raw in (System.Collections.IEnumerable)driverJob.Result["gpus"]){var gpu=(Dictionary<string,object>)raw;string status=Convert.ToString(gpu["status"]);outdated|=status=="update";verified&=status=="current"||status=="ahead";count++;}
             if(outdated){gpuButton.Text="GPU drivers · Out of date";gpuButton.Tint=Color.FromArgb(255,190,61);}
             else if(verified&&count>0){gpuButton.Text="GPU drivers · Up to date";gpuButton.Tint=Color.FromArgb(61,220,151);}
         }
-        homeStatus=Label("",0,210,BodyWidth,28,9,false,body);homeStatus.Visible=false;UpdateHomeStatus();
+        homeStatus=Label("",0,52+step*4,BodyWidth,36,9,false,body);homeStatus.AutoEllipsis=true;homeStatus.Visible=false;UpdateHomeStatus();
     }
     void UpdateHomeStatus(){
         if(homeStatus==null||homeStatus.IsDisposed)return;
         Job powerJob;tray.Jobs.TryGetValue("power",out powerJob);
         bool failed=powerJob!=null&&!powerJob.Running&&(powerJob.Result==null||powerJob.Result.ContainsKey("error")||powerJob.Result.ContainsKey("__error__"));
-        homeStatus.Text=failed?powerJob.Message:tray.Busy?"An action is running in the background.":"";
-        homeStatus.Visible=homeStatus.Text!="";if(homeStatus.Visible)FitMessage(homeStatus);body.PerformLayout();
+        homeStatus.Text=failed?powerJob.Message:"";
+        homeStatus.Visible=homeStatus.Text!="";body.PerformLayout();
         homeStatus.ForeColor=failed?Color.FromArgb(255,185,178):Color.FromArgb(176,191,212);
     }
     internal void JobChanged(string action){
@@ -511,8 +580,9 @@ sealed class Popup:Form {
     void Open(string action){page=action;if(!tray.Jobs.ContainsKey(action)){tray.Run(action,null,action=="restore");return;}Render();}
     void Back(){Button("‹",0,0,28,30,()=>{page="home";Render();},body).AccessibleName="Back to Quick actions";}
     void Settings(){Back();PageTitle("Companion settings","startup",0);
-        var check=new TrayCheckBox{Tint=tray.Accent,Font=FontAt(10,false),Text="Open on startup",Checked=Program.Setting("Startup","1")=="1",AutoSize=false,BackColor=Color.Transparent,ForeColor=ForeColor};check.SetBounds(0,Pixels(54),Pixels(BodyWidth-14),Pixels(44));check.CheckedChanged+=(s,e)=>{try{if(!tray.Preview)Program.Startup(check.Checked);}catch(Exception ex){MessageBox.Show(ex.Message,"Startup setting");}};body.Controls.Add(check);
-        AddSymbol("restore",0,120,28,tray.Accent);Label("Automatic updates",40,114,BodyWidth-40,30,12,true,body);Label("The app and supported tools update quietly. The app restarts when jobs and tools are idle.",40,150,BodyWidth-40,66,10,false,body);
+        AddSymbol("startup",0,55,24,tray.Accent);Label(Program.Setting("Startup","1")=="1"?"Starts in the tray after sign-in":"Opens with the desktop app",36,56,BodyWidth-36,44,10,true,body);
+        AddSymbol("restore",0,110,24,tray.Accent);Label("Automatic updates",36,110,BodyWidth-36,30,11,true,body);
+        Label("Updates install quietly. Open windows keep working until you close them.",36,144,BodyWidth-36,72,10,false,body);
     }
     void AddSymbol(string symbol,int x,int y,int size,Color tint){var badge=new TraySymbolBadge(symbol,tint);badge.SetBounds(Pixels(x),Pixels(y),Pixels(size),Pixels(size));body.Controls.Add(badge);}
     void PageTitle(string title,string symbol,int y){AddSymbol(symbol,40,y+2,24,tray.Accent);Label(title,76,y,BodyWidth-112,32,15,true,body);}

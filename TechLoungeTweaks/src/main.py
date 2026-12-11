@@ -346,7 +346,20 @@ class Api:
         payload = [self._payload(t) for t in self._tweaks().values()]
         self._scan_complete = True
         startup_summary.save_tweaks(payload)
+        self._save_tray_count()
         return payload
+
+    def _save_tray_count(self):
+        # The tray reads a verified count on open. It never launches a scan of its own.
+        if not getattr(self, '_scan_complete', False):
+            return
+        try:
+            import winreg
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\TechLoungeTweaks') as key:
+                winreg.SetValueEx(key, 'TweakCount', 0, winreg.REG_SZ,
+                                  f'{len(self._applied)} of {len(self._tweaks())} tweaks applied')
+        except OSError:
+            pass
 
     @traced
     def reveal(self):
@@ -589,6 +602,7 @@ class Api:
                 self._applied.add(key)
             else:
                 self._applied.discard(key)
+            self._save_tray_count()
             if error or verified is None or verified != want:
                 return {'ok': False, 'applied': verified, 'message': error or
                         ('Could not verify the current setting.' if verified is None else
@@ -616,6 +630,7 @@ class Api:
             applied = {key: self._read_tweak(self._tweaks()[key]) for key in targets}
             self._applied.difference_update(targets)
             self._applied.update(key for key, value in applied.items() if value is True)
+            self._save_tray_count()
             for key, want in targets.items():
                 if applied.get(key) is None or applied[key] != want:
                     failures.setdefault(key, 'The final state could not be verified.')
@@ -628,7 +643,7 @@ class Api:
     RECOMMENDED_KEYS = debloat.RECOMMENDED_EXISTING
 
     @traced
-    def bulk_tweaks(self, mode, confirmed=False, operation_id=None):
+    def bulk_tweaks(self, mode, confirmed=False, operation_id=None, selected=None):
         """Apply presets, explicit off defaults, or undo only this session's changes."""
         tweaks = self._tweaks()
         if mode == 'all' and confirmed is not True:
@@ -641,12 +656,19 @@ class Api:
                     failures.update(session.restore())
                 applied = {key: self._read_tweak(t) for key, t in tweaks.items()}
                 self._applied = {key for key, value in applied.items() if value is True}
+                self._save_tray_count()
                 return {'ok': not failures, 'mode': mode, 'applied': applied,
                         'failed': list(failures), 'errors': failures}
         if mode not in ('all', 'recommended', 'defaults'):
             return {'ok': False, 'message': 'Unknown bulk mode.'}
+        allowed = self.RECOMMENDED_KEYS
+        if selected is not None:
+            if (mode != 'recommended' or not isinstance(selected, list) or
+                    any(not isinstance(key, str) or key not in allowed for key in selected)):
+                return {'ok': False, 'message': 'Invalid preset selection.'}
+            allowed = frozenset(selected)
         targets = {key: mode != 'defaults' for key in tweaks
-                   if mode != 'recommended' or key in self.RECOMMENDED_KEYS}
+                   if mode != 'recommended' or key in allowed}
         result = self._bulk_targets(targets, mode, operation_id)
         result['skipped'] = sorted(set(tweaks) - set(targets))
         return result

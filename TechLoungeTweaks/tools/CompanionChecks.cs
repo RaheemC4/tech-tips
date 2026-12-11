@@ -51,14 +51,14 @@ static class CompanionChecks {
             foreach(int dpi in new[]{96,144,192,240}){
                 var message=Message.Create(popup.Handle,0x02E0,new IntPtr(dpi|(dpi<<16)),IntPtr.Zero);
                 typeof(Popup).GetMethod("WndProc",flags).Invoke(popup,new object[]{message});
-                int expected=Math.Min((int)Math.Round(380*dpi/96.0),Screen.FromHandle(popup.Handle).WorkingArea.Width-(int)Math.Round(28*dpi/96.0));
+                int expected=Math.Min((int)Math.Round(390*dpi/96.0),Screen.FromHandle(popup.Handle).WorkingArea.Width-(int)Math.Round(28*dpi/96.0));
                 if(popup.ClientSize.Width!=expected)throw new Exception("DPI width mismatch at "+dpi);
                 var footer=(Control)typeof(Popup).GetField("openFooter",flags).GetValue(popup);
                 if(footer.Bottom>popup.ClientSize.Height||footer.Top<0)throw new Exception("Footer outside viewport at "+dpi);
                 var settings=(Control)typeof(Popup).GetField("settingsButton",flags).GetValue(popup);
                 foreach(Control chrome in popup.Controls)if(chrome is Label&&chrome.Bounds.IntersectsWith(settings.Bounds))throw new Exception("Header overlaps settings at "+dpi);
                 var content=(Control)typeof(Popup).GetField("body",flags).GetValue(popup);
-                foreach(Control action in content.Controls)if(action.Text=="Connection"&&action.Width!=content.ClientSize.Width)throw new Exception("Action width not rebuilt at "+dpi);
+                foreach(Control action in content.Controls)if(action.Text=="Speed test"&&action.Width!=content.ClientSize.Width)throw new Exception("Action width not rebuilt at "+dpi);
                 using(var bitmap=new Bitmap(popup.Width,popup.Height)){popup.DrawToBitmap(bitmap,popup.ClientRectangle);}
             }
             var gpu=new Dictionary<string,object>{{"name","NVIDIA GeForce RTX 5090"},{"vendor","NVIDIA"},{"installed","581.80"},{"latest","581.94"},{"status","update"},{"url","https://us.download.nvidia.com/Windows/test.exe"}};
@@ -109,7 +109,7 @@ static class CompanionChecks {
             }
         }
         using(var tray=new Tray(true))using(var popup=new Popup(tray)){
-            int expectedWidth=Math.Min((int)Math.Round(380*PopupDpi.PointerScale()),Screen.FromPoint(Cursor.Position).WorkingArea.Width-(int)Math.Round(28*PopupDpi.PointerScale()));
+            int expectedWidth=Math.Min((int)Math.Round(390*PopupDpi.PointerScale()),Screen.FromPoint(Cursor.Position).WorkingArea.Width-(int)Math.Round(28*PopupDpi.PointerScale()));
             if(popup.ClientSize.Width!=expectedWidth)throw new Exception("Popup physical width does not match the pointer monitor DPI");
             if(popup.AutoScaleMode!=AutoScaleMode.None)throw new Exception("Manual popup dimensions must not be scaled twice");
         }

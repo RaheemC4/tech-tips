@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 import subprocess
 import tempfile
-from build_companion import APP, REFERENCES
+from build_companion import APP, REFERENCES, ART, SHARED
 
 # Compile disposable GUI checks outside cloud-synced build folders, which can
 # lock or evict executables while Windows is loading them.
@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix='TechLounge-popup-checks-') as folder:
     subprocess.run([str(compiler), '/nologo', '/target:winexe', '/platform:x64',
                     '/main:TechLounge.PopupMotionChecks', '/out:' + str(target),
                     *['/reference:' + name for name in REFERENCES],
-                    *map(str, sorted((APP / 'src/companion').glob('*.cs'))),
+                    *ART, str(SHARED), *map(str, sorted((APP / 'src/companion').glob('*.cs'))),
                     str(APP / 'tools/PopupMotionChecks.cs')], check=True)
     result = subprocess.run([str(target), str(report), *sys.argv[1:]], timeout=45)
     print(report.read_text(), flush=True)

@@ -1,10 +1,10 @@
-https://github.com/user-attachments/assets/7c0ee593-4087-4d2e-9131-30cf8c78519e
+https://github.com/user-attachments/assets/95c3645e-94c7-4f7f-b9dc-c1413583f846
 
 # Tech Lounge Tweaks
 
-Windows tweaks, useful tools and quick actions for The Tech Lounge.
+Choose what changes on your Windows PC. Review a preset, apply individual tweaks or open quick tools from the system tray.
 
-**[Download the latest ZIP](https://github.com/RaheemC4/tech-tips/releases/latest/download/TechLoungeTweaks.zip)** | [Full guide](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) | [Release notes](https://github.com/RaheemC4/tech-tips/blob/main/RELEASE-NOTES.md) | [4K video](https://github.com/RaheemC4/tech-tips/blob/main/docs/techlounge-feature-tour.mp4)
+**[Download the latest ZIP](https://github.com/RaheemC4/tech-tips/releases/latest/download/TechLoungeTweaks.zip)** | [Full guide](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) | [Release notes](https://github.com/RaheemC4/tech-tips/blob/main/RELEASE-NOTES.md) | [Watch the 4K tour](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
 
 ## Get started
 
@@ -12,27 +12,37 @@ Windows tweaks, useful tools and quick actions for The Tech Lounge.
 2. Run **TechLoungeTweaks-Setup.exe** and follow setup.
 3. Create a restore point, then choose the changes you want.
 
-Windows 11 recommended. Windows 10 requires [Microsoft WebView2](https://developer.microsoft.com/microsoft-edge/webview2/). NVIDIA hardware is only needed for NVIDIA-specific features.
+Designed for Windows 11 x64. NVIDIA hardware is only needed for NVIDIA-specific features.
 
-## What it does
+![Overview with the moonlit tweak score and quick actions](docs/home.png)
 
-- **Tweaks:** performance, graphics, networking, power, privacy and Windows customisation.
-- **System tools:** hardware information, disk cleanup, GPU driver checks and an NVIDIA profile.
-- **Setup:** recommended presets, debloat, app installation, boot optimisation and restore points.
-- **Tray companion:** compact flat action rows for power plans, connection tests, cleanup, restore points and GPU drivers. Amber **Out of date** and green **Up to date** identify driver status; unavailable checks stay neutral. **Download update** opens the official vendor download in your browser; installation remains your choice.
-- **Appearance:** six themes, keyboard navigation and reduced-motion support.
+## Choose what to change
+
+**Apply Recommended** opens a short checklist. Choose **Review tweaks** to switch off a whole group or expand it and skip individual changes. Switching something off here leaves it alone. **Apply changes** runs your selection once. The standard preset includes removing 11 built-in apps for all users and clearing existing Start pins once per profile. You can skip either action.
+
+**Recommended leaves Windows Update alone.** If updates are already paused, resume them in Windows Settings or switch off **System → Pause Windows Updates**. The separate **Apply All** preset still includes a pause and other high-impact changes. Read its confirmation carefully.
+
+![Review the recommended changes in Presets](docs/review.png)
+
+The score counts individual tweaks. As it changes, the moon moves over the mountains. **Recommended applied** means all supported recommendations were detected, even with extra tweaks switched on. You can stop there. A score of 100 is optional.
+
+## Quick actions
+
+Pick a power plan, check drivers, run a speed test, scan for files to clean up or create a restore point from the tray. **Open app** takes you to the full toolkit. The header shows the last count verified by the desktop app.
+
+![Quick actions in the system tray](docs/companion.png)
 
 ## Automatic updates
 
-**Existing installations:** install the latest GitHub ZIP once to switch to the new update feed. After that, the standard-user tray checks for future releases automatically while the app is open.
+Setup registers the tray companion to start quietly about 30 seconds after sign-in. It checks for releases after another 30 seconds and normally every 15 minutes after that. An existing opt-out is preserved during a background upgrade.
 
-With **Open on startup** enabled, the tray starts about 30 seconds after sign-in and begins its first update check about 30 seconds later. It checks again every 15 minutes. Opening the full app also starts background checks and updates.
+On the current update feed, the standard-user tray checks the GitHub release digest and the downloaded ZIP against the manifest before installing. It installs alongside the running version without opening setup. An open desktop window keeps working. The next launch uses the new files. Offline checks retry later.
 
-New published app releases download without a confirmation prompt. The standard-user tray installs new versions alongside the open app. The running window keeps its existing version until it is reopened. If the full app is closed, the tray applies app updates quietly in the background. Failed or offline checks retry later; the app cannot stay current while publishers are unreachable.
+**Older installations and portable copies** still on the legacy feed need the latest GitHub setup once to move to automatic updates.
 
 DLSS Swapper, Bulk Crap Uninstaller and NVIDIA Profile Inspector update from their supported official stable release feeds. **Update all** in the top-right update panel runs all available app and tool updates together; downloads remain cancellable. A tool that is running is deferred. Driver Booster, TreeSize and the reviewed Windows integrations are refreshed with complete app releases rather than downloading unreviewed replacements separately.
 
-Downloads retain the existing official-source and checksum checks, and tool updates keep previous files for rollback. These updates manage the app’s own toolbox, not every program installed on Windows. Install this build once to receive its new update behaviour; future app releases must be published to GitHub before they can be detected.
+Downloads retain the existing official-source and checksum checks, and tool updates keep previous files for rollback. These updates manage the app’s own toolbox, not every program installed on Windows.
 
 The packaged connection worker is checked with real HTTPS data and normal certificate verification during release preparation. Incomplete download or upload tests remain clearly labelled rather than receiving a misleading grade.
 
@@ -46,7 +56,9 @@ During a batch, cards show queued, applying and verified results as each setting
 
 ## Help
 
-Resize the main window from any edge or corner. Its initial size fits the current monitor’s available area at Windows display scaling, with a smaller minimum size and responsive content. The tray rescales when its monitor’s DPI changes. The tray uses the main app’s font, shows all cleanup items and detected GPUs together, and has no scrollbars or pagination. The home panel measures 380 × 366 logical pixels. Detail pages fit their content and keep the Open app footer anchored. The popup fades in at its tray position and page transitions use a short slide. Both respect Windows animation settings. Windows supplies the pointer shapes.
+Resize the main window from any edge or corner. The tray follows Windows display scaling and keeps the footer anchored as you move between pages. The appearance menu offers six colour themes. Windows reduced motion turns off decorative animation.
+
+To uninstall, open **Settings → Apps → Installed apps → Tech Lounge Tweaks → Uninstall**. Removing the app and tray keeps your Windows changes and saved preferences.
 
 The custom window controls preserve Windows animations and restore the original window size and position, including after rapidly minimising and maximising.
 

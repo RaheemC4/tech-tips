@@ -17,6 +17,8 @@ async function confirmAction(title, message, yes = 'Continue') {
   });
 }
 function paintDebloatJob(job) {
+  if (job?.state === 'running' && BULK_BUSY) Lunar.progress(job.line, job.progress);
+  if (job && job.state !== 'running') Lunar.invalidate();
   const status = H('debloatStatus'); if (!status || !job) return;
   status.hidden = false;
   const running = job.state === 'running';

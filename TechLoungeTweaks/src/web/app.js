@@ -221,7 +221,7 @@ let STATE = { tweaks: [], cats: [], page: 'Home', specs: {}, admin: true };
 
 /* ---------- nav ---------- */
 const NAV = [
-  ['sec','GENERAL'], ['page','Home','home'],
+  ['sec','GENERAL'], ['page','Home','home'], ['page','Presets','box'],
   ['sec','TWEAKS'],
   ['cat','Performance','bolt'], ['cat','Graphics','gpu'], ['cat','GPU','gpu'],
   ['cat','Networking','net'], ['cat','Power','bolt'], ['cat','Advanced','cpu'],
@@ -331,6 +331,7 @@ function show(name, recordHistory = true) {
   }
   if (typeof closeUpdates === 'function') closeUpdates();
   STATE.page = name;
+  Lunar.onPage(name);
   revealNav(name);
   document.querySelectorAll('[data-nav]').forEach(n => {
     const active = n.dataset.nav === name;
@@ -351,6 +352,14 @@ function show(name, recordHistory = true) {
   if (routes[name]) { routes[name](); return; }
   document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
 
+  if (name === 'Presets') {
+    H('ptitle').textContent = 'Presets';
+    H('crumb').textContent = 'General › Presets';
+    H('psub').textContent = '';
+    H('page-presets').classList.add('show');
+    H('scroll').scrollTop = 0;
+    return;
+  }
   if (isCat) {
     document.getElementById('crumb').textContent = 'Tweaks › ' + name;
     document.getElementById('ptitle').textContent = name;
@@ -382,9 +391,9 @@ const INFLIGHT = {};
 let activeTweakBatch = null;
 let tweakBatchSequence = 0;
 
-function beginTweakBatch(keys) {
+function beginTweakBatch(keys, mode) {
   const id = tweakBatchSequence = tweakBatchSequence % 2147483647 + 1;
-  activeTweakBatch = {id, keys:new Set(keys), phases:new Map(keys.map(key => [key, 'queued'])), observed:new Set(), completed:0};
+  activeTweakBatch = {id, mode, keys:new Set(keys), phases:new Map(keys.map(key => [key, 'queued'])), observed:new Set(), completed:0};
   STATE.tweaks.forEach(paintCard);
   return id;
 }
@@ -408,10 +417,10 @@ window.py_tweak_progress = data => {
     tweak.applied = typeof data.applied === 'boolean' ? data.applied : null;
     if (typeof data.applied === 'boolean') batch.observed.add(data.key);
   }
-  paintCard(tweak); refreshCounts(); updateCounts();
+  paintCard(tweak); refreshCounts();
   const caption = `${data.phase === 'working' ? 'Applying' : data.phase === 'failed' ? 'Needs attention:' : 'Checked'} ${tweak.name} · ${data.completed} of ${data.total} checked`;
-  const status = H('bulkStatus') || H('debloatStatus');
-  if (status) { status.hidden = false; status.textContent = caption; }
+  const stage=batch.mode==='recommended' && data.phase!=='failed' && Lunar.stage(data.key);
+  Lunar.message(stage ? `${stage} · ${data.completed} of ${data.total}` : caption);
   if (STATE.page === tweak.category && H('psub')) H('psub').textContent = caption;
 };
 
@@ -441,8 +450,8 @@ function setToggle(key) {
   const want = !t.applied;
   const intent = t._intent = (t._intent || 0) + 1;
   t.applied = want;
-  paintCard(t); updateCounts();
   const run = async () => {
+    if (intent !== t._intent) return;
     let r;
     try { r = await api('toggle', key, want); }
     catch (e) { r = {ok:false, message:e.message}; }
@@ -453,7 +462,8 @@ function setToggle(key) {
   };
   const pending = (INFLIGHT[key] || Promise.resolve()).then(run, run);
   INFLIGHT[key] = pending;
-  const finished = () => { if (INFLIGHT[key] === pending) delete INFLIGHT[key]; };
+  paintCard(t); updateCounts();
+  const finished = () => { if (INFLIGHT[key] === pending) {delete INFLIGHT[key];Lunar.status();} };
   pending.then(finished, finished);
 }
 
@@ -463,7 +473,7 @@ function reconcileTweaks(result, affected = STATE.tweaks) {
     else if (affected.includes(t) && !activeTweakBatch?.observed.has(t.key)) t.applied = null;
     paintCard(t);
   });
-  refreshCounts(); updateCounts();
+  refreshCounts();
 }
 
 async function applyCategory(category, on) {
@@ -478,32 +488,16 @@ async function applyCategory(category, on) {
     reconcileTweaks(result, STATE.tweaks.filter(t => t.category === category));
     if (!result?.ok) banner('Some changes could not be verified. ' + (result?.message || Object.values(result?.errors || {}).join(' ')));
   } catch (error) { reconcileTweaks(null, STATE.tweaks.filter(t => t.category === category)); banner('Could not finish: ' + error.message); }
-  finally { BULK_BUSY = false; finishTweakBatch(); }
+  finally { BULK_BUSY = false; finishTweakBatch(); Lunar.status(); H('bulkStatus').hidden=true; }
 }
 
 function updateCounts() {
-  let total = 0, applied = 0;
-  STATE.cats.forEach(c => {
-    const items = STATE.tweaks.filter(t => t.category === c);
-    const on = items.filter(t => t.applied).length;
-    total += items.length; applied += on;
-    const chip = document.querySelector(`[data-chip="${CSS.escape(c)}"]`);
-    if (chip) { chip.textContent = `${on}/${items.length}`;
-      chip.style.color = on ? 'var(--good)' : 'var(--faint)'; }
-  });
+  refreshCounts();
   const cc = H('catCount');
   if (cc && STATE.cats.includes(STATE.page)) {
     const items = STATE.tweaks.filter(t => t.category === STATE.page);
     cc.textContent = `${items.filter(t => t.applied).length}/${items.length} applied`;
   }
-  H('footCount').textContent = `${applied} tweak${applied === 1 ? '' : 's'} applied`;
-  const pct = total ? applied / total * 100 : 0;
-  const ring = H('ring');
-  if (ring) ring.style.strokeDashoffset = 490 - 490 * pct / 100;
-  // The score number lives on the dashboard; keep it matching the ring so a
-  // toggle never leaves "90" frozen next to a moved ring.
-  const sn = H('scoreNum');
-  if (sn) sn.textContent = Math.round(pct);
 }
 
 /* ---------- tweak cards ---------- */
@@ -538,9 +532,7 @@ async function applyAll(on) {
 }
 
 /* ---------- dashboard one-click setup ---------- */
-// Tweaks "Apply recommended" leaves off - kept in sync with the server's
-// RECOMMENDED_SKIP: the two risky ones plus GameDVR and Fullscreen Optimizations.
-const RECOMMENDED_KEYS = ['bing_search','cdm_ads','telemetry','ceip','feedback','activity_history','ad_id','typing_insights','speech_data','ink_collection','pause_windows_updates'];
+const RECOMMENDED_KEYS = Lunar.keys;
 
 function wireBulk() {
   document.querySelectorAll('[data-bulk]').forEach(b => {
@@ -549,19 +541,22 @@ function wireBulk() {
 }
 
 let BULK_BUSY = false;
-async function runBulk(mode) {
+async function runBulk(mode, picks = null) {
   if (BULK_BUSY) return;
+  if (mode === 'recommended' && !picks) return Lunar.confirm();
   if (mode === 'all' && !await confirmAction('Apply every tweak?', 'This includes the legacy gaming tweaks, NVIDIA profile, Defender changes, a Windows Update pause until 31 December 2051 and all curated Debloat & Customization options. Apps will be removed and Start pins cleared once. Use Recommended for the preset that preserves gaming and core Windows features.', 'Apply All')) return;
   BULK_BUSY = true;
   try {
   const btns = document.querySelectorAll('[data-bulk]');
   btns.forEach(b => b.disabled = true);
-  const status = H('debloatStatus') || H('bulkStatus');
+  const status = H('bulkStatus');
 
   await Promise.all(Object.values(INFLIGHT));
 
+  let complete = false;
   const setStatus = (txt, spin) => {
     if (!status) return;
+    if (!spin) return Lunar.message(txt, complete ? 3400 : 12000);
     status.hidden = false;
     status.replaceChildren();
     if (spin) { const icon = document.createElement('span'); icon.className = 'spin'; status.append(icon); }
@@ -572,21 +567,29 @@ async function runBulk(mode) {
   setStatus(LABEL + '...', true);
 
   // 2) Write the tweaks.
-  const keys = STATE.tweaks.filter(t => mode !== 'recommended' || RECOMMENDED_KEYS.includes(t.key)).map(t => t.key);
-  const operation = beginTweakBatch(keys);
-  const r = await api('bulk_tweaks', mode, mode === 'all', operation);
+  const keys = STATE.tweaks.filter(t => mode !== 'recommended' || (RECOMMENDED_KEYS.includes(t.key) && picks.has(t.key))).map(t => t.key);
+  const operation = beginTweakBatch(keys, mode);
+  const r = mode === 'recommended'
+    ? await api('bulk_tweaks', mode, false, operation, RECOMMENDED_KEYS.filter(key=>picks.has(key)))
+    : await api('bulk_tweaks', mode, mode === 'all', operation);
   reconcileTweaks(r, STATE.tweaks.filter(t => keys.includes(t.key)));
 
   // 3) Defender + NVIDIA, per mode.
   const extras = [];
-  let complete = r?.ok === true;
+  complete = r?.ok === true;
   if (!complete) extras.push(r?.message || 'Some tweaks failed or could not be verified. ' + Object.values(r?.errors || {}).join(' '));
-  if (mode === 'all' || mode === 'recommended') {
-    setStatus('Applying debloat and customization...', true);
-    const started = await api('debloat_apply', mode, [], mode === 'all');
+  const options = mode === 'recommended' ? Lunar.options.filter(key=>picks.has(key)) : [];
+  if (mode === 'all' || (complete && options.length)) {
+    setStatus('Updating Windows settings and apps…', true);
+    const started = await api('debloat_apply', mode === 'recommended' ? 'selected' : mode, options, mode === 'all');
     const dr = started?.ok ? await waitForDebloat() : started;
     complete = complete && dr?.ok === true;
     extras.push(dr?.message || 'Debloat could not start. Check its tab.');
+  }
+  if (mode === 'recommended') {
+    setStatus(complete ? 'Your selected changes are complete.' : 'Some changes need attention. ' + extras.join(' '), false);
+    Lunar.invalidate();
+    return;
   }
   const wantDefenderOff = (mode === 'all');
   const wantDefenderOn  = (mode === 'defaults');
@@ -647,19 +650,20 @@ async function runBulk(mode) {
   setStatus((complete ? done : 'Finished with failures or unverified changes.') + (extras.length ? '  •  ' + extras.join('  •  ') : ''), false);
 
   } catch (error) {
-    reconcileTweaks(null);
-    const target = H('debloatStatus') || H('bulkStatus');
-    if (target) { target.hidden = false; target.textContent = 'Could not finish: ' + error.message; }
+    reconcileTweaks(null,STATE.tweaks.filter(t=>activeTweakBatch?.keys.has(t.key)));
+    Lunar.message('Could not finish: ' + error.message,12000);
   } finally {
     document.querySelectorAll('[data-bulk]').forEach(b => b.disabled = false);
     BULK_BUSY = false;
     finishTweakBatch();
+    Lunar.status();
   }
 }
 
 async function rescan() {
+  if (BULK_BUSY || Object.keys(INFLIGHT).length) return;
   const res = await api('scan');
-  if (res) { STATE.tweaks = res; renderTweaks(STATE.page); refreshCounts(); }
+  if (Array.isArray(res)) window.py_scanned({tweaks:res});
 }
 
 /* ---------- home ---------- */
@@ -673,14 +677,7 @@ function refreshCounts() {
     if (chip) { chip.textContent = `${on}/${items.length}`;
       chip.style.color = on ? 'var(--good)' : 'var(--faint)'; }
   });
-  const pct = total ? applied / total * 100 : 0;
-  document.getElementById('ring').style.strokeDashoffset = 490 - 490 * pct / 100;
-  animateNum(document.getElementById('scoreNum'), pct);
-  document.getElementById('scoreNote').textContent =
-    pct >= 90 ? 'Just about everything is applied.' :
-    pct >= 60 ? `Well tuned. ${total - applied} tweak(s) still available.` :
-    pct >= 25 ? `Partly tuned - ${total - applied} tweak(s) not applied yet.` :
-    'Mostly untouched. Make a restore point, then work through the categories.';
+  Lunar.score(applied,total);
   document.getElementById('footCount').textContent =
     `${applied} tweak${applied === 1 ? '' : 's'} applied`;
 
@@ -695,30 +692,13 @@ function refreshCounts() {
   }).join('');
 }
 
-function animateNum(el, to) {
-  if (document.body.classList.contains('booting') || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    el.textContent = Math.round(to);
-    return;
-  }
-  const from = parseFloat(el.textContent) || 0;
-  const t0 = performance.now();
-  (function step(now) {
-    const k = Math.min(1, (now - t0) / 900);
-    const e = 1 - Math.pow(1 - k, 3);
-    el.textContent = Math.round(from + (to - from) * e);
-    if (k < 1) requestAnimationFrame(step);
-  })(t0);
-}
-
 function buildQuick() {
   const acts = [
-                ['Run Boot Optimizer','Boot Optimizer'],
-                ['Test Connection','Networking'],
-                ['Clean Up Disk','Disk Cleanup'],
-                ['Check Drivers','Drivers'],
-                ['Create a restore point','System Restore']];
-  document.getElementById('quickRow').innerHTML = acts.map(
-    ([l, t]) => `<button class="btn ghost" onclick="${t === 'Networking' ? 'openConnectionTest()' : `show('${t}')`}">${l}</button>`).join('');
+    ['restore','Restore point','System Restore'],['disk','Disk cleanup','Disk Cleanup'],
+    ['driver','Drivers','Drivers'],['net','Speed test','Networking'],['bolt','Boot tools','Boot Optimizer']
+  ];
+  H('quickRow').innerHTML = acts.map(([icon,label,target]) =>
+    `<button class="shortcut" onclick="${target==='Networking'?'openConnectionTest()':`show('${target}')`}">${svg(icon)}<span>${label}</span></button>`).join('');
 }
 function openConnectionTest() {
   show('Networking');
@@ -729,7 +709,7 @@ function renderSpecs(s) {
   if (!s || typeof s !== 'object') return;
   STATE.specs = s;
   document.getElementById('specs').innerHTML = Object.entries(s).map(
-    ([k, v]) => `<div class="specrow"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('');
+    ([k, v]) => `<div class="specrow"><span class="k">${textEscape(k)}</span><span class="v">${textEscape(v)}</span></div>`).join('');
 }
 
 /* ---------- tooltips ---------- */
@@ -794,6 +774,7 @@ let boot = async function boot() {
   // is the first frame it can reveal. Browser previews retain the same entrance.
   await new Promise(resolve => setTimeout(resolve, 0));
   await api('reveal');
+  Lunar.status();
   if (typeof startUpdateMonitor === 'function') startUpdateMonitor();
   if (info?.open_updates && typeof openUpdates === 'function') openUpdates();
   if (info && info.scanning) {
@@ -865,7 +846,7 @@ boot = async function () {
   window.__booted = true;
   return _origBoot();
 };
-startWhenReady();
+document.addEventListener('DOMContentLoaded',startWhenReady,{once:true});
 
 /* =====================================================================
    Additional pages - system info, cleanup, drivers, tools, networking
@@ -873,12 +854,13 @@ startWhenReady();
 
 window.py_scanned = d => {
   if (!d || !d.tweaks) return;
+  Lunar.invalidate();
   const busy = new Set(Object.keys(INFLIGHT));
   if (activeTweakBatch) activeTweakBatch.keys.forEach(key => busy.add(key));
-  const prev = new Map(STATE.tweaks.map(t => [t.key, t.applied]));
+  const prev = new Map(STATE.tweaks.map(t => [t.key, t]));
   const hadNone = STATE.tweaks.length === 0;
   STATE.tweaks = d.tweaks.map(t =>
-    busy.has(t.key) ? { ...t, applied: prev.get(t.key) } : t);
+    busy.has(t.key) && prev.has(t.key) ? prev.get(t.key) : t);
 
   // init() now returns an empty list so it can answer instantly, so this is
   // where the real tweaks (and the categories that actually have any) land.

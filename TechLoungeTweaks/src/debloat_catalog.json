@@ -384,7 +384,6 @@
     "ad_id",
     "typing_insights",
     "speech_data",
-    "ink_collection",
-    "pause_windows_updates"
+    "ink_collection"
   ]
 }

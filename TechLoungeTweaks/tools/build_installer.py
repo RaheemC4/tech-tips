@@ -49,7 +49,17 @@ def build(payload, output):
             lines += [f'Push "{stage}|{percent}"', 'Call ReportProgress']
             reported = percent
     filelist.write_text('\n'.join(lines), encoding='utf-8-sig')
-    subprocess.run([compiler, '/WX', '/V2', '/DVERSION=' + info['version'],
+    csc = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    common = [str(csc), '/nologo', '/target:winexe', '/platform:x64', '/optimize+',
+              '/win32icon:' + str(APP / 'src/app.ico'),
+              '/resource:' + str(APP / 'src/installer/alpine.jpg') + ',Alpine',
+              '/resource:' + str(APP / 'src/installer/mark.png') + ',Mark',
+              '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Drawing.dll',
+              '/reference:System.Windows.Forms.dll']
+    shared = [str(APP / 'src/installer/SetupWindow.cs'), str(APP / 'src/installer/MountainArt.cs')]
+    removal = work / 'Remove.exe'
+    subprocess.run([*common, '/out:' + str(removal), *shared, str(APP / 'src/installer/Removal.cs')], check=True)
+    subprocess.run([compiler, '/WX', '/DREMOVAL=' + str(removal), '/V2', '/DVERSION=' + info['version'],
                     '/DPAYLOAD=' + str(Path(payload).resolve()),
                     '/DFILELIST=' + str(filelist), '/DOUTPUT=' + str(engine),
                     str(APP / 'src/companion/installer.nsi')], check=True)
@@ -60,12 +70,7 @@ def build(payload, output):
                         '"; public const string CoreHash="' + sha('TechLoungeTweaks.exe') +
                         '"; public const string TrayHash="' + sha('TechLounge.exe') +
                         '"; public const string EngineHash="' + hashlib.sha256(engine.read_bytes()).hexdigest() + '"; } }', encoding='utf-8')
-    csc = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-    subprocess.run([str(csc), '/nologo', '/target:winexe', '/platform:x64', '/optimize+',
-                    '/out:' + str(Path(output).resolve()),
-                    '/win32icon:' + str(APP / 'src/app.ico'),
-                    '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Drawing.dll',
-                    '/reference:System.Windows.Forms.dll', str(metadata),
+    subprocess.run([*common, '/out:' + str(Path(output).resolve()), *shared, str(metadata),
                     str(APP / 'src/installer/Setup.cs')], check=True)
     # An overlay is streamed through ordinary file I/O. A managed resource would
     # keep hundreds of MB of payload pages mapped into the setup process.
@@ -91,3 +96,5 @@ def check(setup, screenshot=None):
                         '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll',
                         str(APP / 'tools/InstallerScreenshot.cs')], check=True)
         subprocess.run([str(capture), str(setup), str(screenshot)], check=True)
+        subprocess.run([str(capture), str(work / 'Remove.exe'),
+                        str(Path(screenshot).with_name('uninstaller.png'))], check=True)

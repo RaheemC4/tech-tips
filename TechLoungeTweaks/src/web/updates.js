@@ -14,11 +14,15 @@ const UPDATE_ICON = '<svg class="update-sync" viewBox="0 0 24 24" fill="none" st
 function startUpdateMonitor() {
   if (updateTimer || !window.pywebview) return;
   const poll = async () => {
+    if(document.hidden){updateTimer=null;return;}
     try {
       const state = await api('updates_status');
       if (state?.items) { updateLast = state; paintUpdates(state); }
     } finally { updateTimer = setTimeout(poll, updateLast?.busy ? 750 : 5000); }
   };
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&!updateTimer)updateTimer=setTimeout(poll,150);
+  });
   updateTimer = setTimeout(poll, 1500);
 }
 

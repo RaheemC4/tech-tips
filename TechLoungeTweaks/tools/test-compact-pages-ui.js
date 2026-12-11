@@ -58,6 +58,8 @@ const assert=require('assert');
   await page.locator('[data-nav="Home"]').focus();
   assert.strictEqual(await page.locator('[data-nav="Home"]').evaluate(e=>getComputedStyle(e).outlineOffset),'-3px');
   await page.keyboard.press('Tab');
+  assert.strictEqual(await page.evaluate(()=>document.activeElement.dataset.nav),'Presets');
+  await page.keyboard.press('Tab');
   assert.strictEqual(await page.evaluate(()=>document.activeElement.dataset.navgroupToggle),'TWEAKS');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');

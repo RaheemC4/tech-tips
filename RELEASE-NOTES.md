@@ -1,3 +1,13 @@
+## Moonlit redesign
+
+- Review Recommended in a short checklist. Expand any group to choose individual settings. Skipped items keep their existing values, and Recommended leaves Windows Update unchanged.
+- Follow progress as settings are verified. The score moves the moon, and Recommended stays marked as applied when extra tweaks are on.
+- Switch tweaks quickly. The latest choice wins while Windows finishes earlier work.
+- Open the redesigned tray for one-line power selection, coloured shortcuts and the last verified tweak count. Page changes can reverse mid-motion and respect reduced motion.
+- Setup and removal share the new artwork. Current installations update quietly through the standard-user tray while the desktop app stays open. Legacy installations need the current setup once.
+
+## Earlier releases
+
 - Smooth the tray outline by painting the rounded stroke inside the native window clip. Scale its inset and corner radius with display DPI so the clip preserves antialias coverage.
 
 - Refine the tray companion with a 380 × 366 logical-pixel home panel, compact result pages, squared controls and a subtle frame. Use a stationary 110 ms entrance fade and short page transitions without bounce. Start refreshing power plans before opening the popup, use one activation on launch and keep keyboard focus inside the popup while rebuilding a page. Preserve reduced motion, the anchored footer and a scroll-free cleanup list.

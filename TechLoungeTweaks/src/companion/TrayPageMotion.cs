@@ -30,8 +30,8 @@ sealed class TrayPageMotion:IDisposable {
     internal void Resume(){if(!pausedForClose||disposed)return;pausedForClose=false;from=window.Bounds;startOffset=Offset;waiting=true;clock.Restart();frames.Start();}
     void Tick(){
         if(waiting){if(windowMoving())return;waiting=false;from=window.Bounds;startOffset=Offset;clock.Restart();}
-        double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/110.0);
-        Apply(1-(1-t)*(1-t));
+        double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/190.0);
+        Apply(1-(1-t)*(1-t)*(1-t));
         if(t==1){frames.Stop();clock.Stop();}
     }
     void Apply(double progress){

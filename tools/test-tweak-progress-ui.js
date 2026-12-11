@@ -25,7 +25,7 @@ const cards = new Map(tweaks.map(t => {
 }));
 const status=element(); let request, finish;
 const context={window:{},STATE:{tweaks,cats:['Privacy','Graphics'],page:'Privacy'},
-  CSS:{escape:s=>s}, H:()=>status, RECOMMENDED_KEYS:['first','second'],
+  CSS:{escape:s=>s}, H:()=>status, Lunar:{keys:['first','second'],status(){},message(text){status.textContent=text;status.hidden=false;},stage(){},invalidate(){}},
   confirmAction:async()=>true, banner:()=>{},
   document:{querySelector:selector=>cards.get(selector.match(/data-key="(.*?)"/)[1]),querySelectorAll:()=>[]},
   api:async(...args)=>{request=args;return await new Promise(resolve=>{finish=resolve;});}};

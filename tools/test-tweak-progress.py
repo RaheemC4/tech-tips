@@ -10,7 +10,7 @@ tree = ast.parse((ROOT / 'TechLoungeTweaks/src/main.py').read_text(encoding='utf
 api = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'Api')
 methods = []
 for method in api.body:
-    if isinstance(method, ast.FunctionDef) and method.name in ('_bulk_targets', 'bulk', 'bulk_tweaks', '_read_tweak'):
+    if isinstance(method, ast.FunctionDef) and method.name in ('_bulk_targets', 'bulk', 'bulk_tweaks', '_read_tweak', '_save_tray_count'):
         if method.name != '_read_tweak':
             method.decorator_list = []
         methods.append(method)
@@ -36,6 +36,15 @@ class ProgressTests(unittest.TestCase):
             self.values[key] = want
             return {'ok': True, 'applied': want}
         self.api.toggle = toggle
+
+    def test_review_respects_skipped_choices(self):
+        self.values['other'] = True
+        result = self.api.bulk_tweaks('recommended', False, 4, ['first'])
+        self.assertTrue(result['ok'])
+        self.assertEqual(self.values, {'first': True, 'second': False, 'other': True})
+        self.assertEqual(result['skipped'], ['other', 'second'])
+        self.assertFalse(self.api.bulk_tweaks('recommended', False, 5, ['other'])['ok'])
+        self.assertFalse(self.api.bulk_tweaks('recommended', False, 5, [[]])['ok'])
 
     def test_each_readback_arrives_before_next_write(self):
         result = self.api.bulk('Privacy', True, 42)
