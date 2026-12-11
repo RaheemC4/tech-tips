@@ -43,6 +43,37 @@ const SPECS={CPU:'Intel Core i9-14900K',Graphics:'NVIDIA GeForce RTX 5090',Memor
 const NV=[['Power Management Mode','Prefer maximum performance','Prefer maximum performance'],['Low Latency Mode','On','On'],['Vertical Sync','On','Off'],['V-Sync Tear Control','Standard','Standard'],['Preferred Refresh Rate','Highest available','Highest available'],['G-SYNC','On (allowed)','Fixed refresh rate'],['G-SYNC Mode','Fullscreen & windowed','Off'],['Texture Filtering - Quality','High Performance','High Performance'],['Texture Filtering - Aniso Sample Optimization','On','On'],['Max Pre-Rendered Frames','1','1']];
 const TW={Performance:[['Disable GameDVR','Turns off Xbox Game Bar background recording. One of the biggest free FPS wins on Windows 11.',1,null],['Enable Game Mode','Tells Windows to prioritise the running game and hold back background work.',1,null],['Disable Fullscreen Optimizations','Forces true exclusive fullscreen instead of the borderless compositor path.',1,null],['Disable Power Throttling','Stops Windows quietly downclocking background threads.',1,null],['Ultimate Performance Power Plan','Unlocks and activates the hidden Ultimate Performance plan.',1,null],['Foreground Priority Boost','Sets Win32PrioritySeparation so the focused app gets a longer CPU time slice.',0,null],['Gaming Task Priority','Raises the GPU and scheduling priority for the Games multimedia profile.',0,null],['Disable Memory Integrity','Turns off HVCI core isolation for 5-15% more CPU performance.',0,'Breaks Valorant, Vanguard and some anti-cheats']]};
 
+// A consistent 52-switch fixture for Overview, filters, search and themes.
+function dashboard() {
+  const groups={
+    Performance:['gamedvr','game_mode','fse','power_throttle','ultimate_power','prio_sep','games_task','mem_integrity'],
+    Graphics:['hags','vrr','swap_effect','mouse_accel'],GPU:['nv_write_combine','nv_preempt','nv_pstate','nv_telemetry'],
+    Networking:['nagle','net_throttle','nic_offload','firewall_notify'],Power:['dynamic_tick','timer_coalescing','usb_suspend','usb_power_mgmt'],
+    Advanced:['mem_compression','page_combining','mitigations'],
+    System:['sticky_keys','fast_shutdown','menu_delay','startup_delay','sysmain','diagtrack','pause_windows_updates'],
+    Privacy:['telemetry','ceip','feedback','app_tracking','activity_history','error_reporting','ad_id','lang_header','typing_insights','speech_data','ink_collection'],
+    'Explorer & UI':['dyn_search','bing_search','context_menu','snap_layout','lockscreen','widgets','cdm_ads']
+  };
+  const off=new Set(['prio_sep','games_task','mem_integrity','mouse_accel','nv_preempt','nic_offload','mitigations','pause_windows_updates',
+    'ceip','feedback','typing_insights','speech_data','ink_collection','context_menu','cdm_ads']);
+  const graphics=[['Hardware GPU scheduling','Let the graphics processor schedule its own work.'],
+    ['Variable refresh rate','Match the display refresh rate to your frame rate in supported games.'],
+    ['Windowed game optimisations','Reduce latency in compatible windowed games.'],
+    ['Disable mouse acceleration','Use consistent pointer movement.']];
+  const tweaks=Object.entries(groups).flatMap(([category,keys])=>keys.map((key,i)=>{
+    const row=(category==='Graphics'?graphics:TW[category])?.[i];
+    const name={pause_windows_updates:'Pause Windows Updates',context_menu:'Classic context menu'}[key]||row?.[0]||key.replaceAll('_',' ');
+    const update=key==='pause_windows_updates';
+    return {key,name,category,applied:!off.has(key),icon:'cpu',restart:key==='mem_integrity'||key==='hags',
+      desc:update?'Pause feature and security updates until 31 December 2051. Included in Apply All only. Turn off to resume updates.':row?.[1]||'Adjust this Windows setting.',
+      warning:update?'Security fixes are paused too. Resume updates here or in Windows Settings when you want to install them.':row?.[3]};
+  }));
+  return {cats:Object.keys(groups),tweaks};
+}
+function showDashboard({profile,specs}){
+  Object.assign(STATE,profile);
+  renderSpecs(specs);buildNav();show('Home');refreshCounts();buildQuick();wireBulk();wireTheme();
+}
 (async () => {
   const b = await chromium.launch({ executablePath: CHROME, ignoreDefaultArgs: ['--hide-scrollbars'] });
   const p = await b.newPage({ viewport: { width: 1440, height: 1050 },
@@ -88,14 +119,7 @@ const TW={Performance:[['Disable GameDVR','Turns off Xbox Game Bar background re
    if(n==='store_status')return{store:true,xbox:false,present:['Microsoft.WindowsStore']};
    if(n==='active_jobs')return[];
    return null;};},{NV,CAT,DEBLOAT});
- await p.evaluate(({SPECS,TW})=>{const cats=['Performance','Graphics','GPU','Networking','Power','Advanced','System','Privacy','Explorer & UI'];
-  const cnt={Performance:[5,8],Graphics:[3,4],GPU:[2,4],Networking:[3,4],Power:[2,4],Advanced:[1,3],System:[3,5],Privacy:[9,11],'Explorer & UI':[6,7]};
-  const out=[];for(const c of cats){const[on,tot]=cnt[c];const rows=TW[c];
-   for(let i=0;i<tot;i++){const r=rows&&rows[i];
-    out.push({key:c+i,name:r?r[0]:c+' tweak '+(i+1),desc:r?r[1]:'Adjusts a Windows setting in the '+c+' group.',category:c,applied:r?!!r[2]:i<on,icon:{Performance:'bolt',Graphics:'gpu',GPU:'gpu',Networking:'net',Power:'bolt',Advanced:'cpu',System:'wrench',Privacy:'shield','Explorer & UI':'folder'}[c],warning:r?r[3]:null});}}
-  out.unshift({key:'pause_windows_updates',name:'Pause Windows Updates',desc:'Pause feature and security updates until 31 December 2051. Included in Apply All only. Turn off to resume updates.',category:'System',applied:true,icon:'wrench',warning:'Security fixes are paused too. Resume updates here or in Windows Settings when you want to install them.'});
-  STATE.cats=cats;STATE.tweaks=out;STATE.snapshot=Object.fromEntries(out.map(t=>[t.key,t.applied]));
-  renderSpecs(SPECS);buildNav();show('Home');refreshCounts();buildQuick();wireBulk();},{SPECS,TW});
+ await p.evaluate(showDashboard,{profile:dashboard(),specs:SPECS});
  await p.waitForTimeout(1100);await p.screenshot({path:D+'home.png'});
  await p.locator('#bulkRow .recommended').click();
  await p.waitForTimeout(350);await p.screenshot({path:D+'recommended.png'});
@@ -103,6 +127,7 @@ const TW={Performance:[['Disable GameDVR','Turns off Xbox Game Bar background re
  await p.waitForTimeout(350);await p.screenshot({path:D+'review.png'});
  await p.evaluate(()=>show('Debloat & Customization'));await p.waitForTimeout(500);await p.screenshot({path:D+'debloat.png'});
  await p.evaluate(()=>show('System'));await p.waitForTimeout(300);await p.locator('.card.tweak[data-key="pause_windows_updates"]').screenshot({path:D+'pause-windows-updates.png'});
+ await p.evaluate(()=>show('Presets'));await p.waitForTimeout(450);await p.screenshot({path:D+'presets.png'});
  await p.evaluate(()=>show('Performance'));await p.waitForTimeout(700);await p.screenshot({path:D+'tweaks.png'});
  await p.evaluate(()=>show('NVIDIA Profile'));await p.waitForTimeout(1200);await p.screenshot({path:D+'nvidia.png'});
  await p.evaluate(()=>{window.__gpu='amd';show('NVIDIA Profile');});await p.waitForTimeout(1000);await p.screenshot({path:D+'nvidia-amd.png'});
@@ -201,13 +226,8 @@ const TW={Performance:[['Disable GameDVR','Turns off Xbox Game Bar background re
   await boot();
    await p.evaluate(()=>{document.body.classList.remove('booting','booting-slow');
   const bl=document.getElementById('bootlayer');if(bl)bl.remove();
-  window.api=async()=>null;});
- await p.evaluate(({SPECS})=>{const cats=['Performance','Graphics','GPU','Networking','Power','Advanced','System','Privacy','Explorer & UI'];
-  const cnt={Performance:[5,8],Graphics:[3,4],GPU:[2,4],Networking:[3,4],Power:[2,4],Advanced:[1,3],System:[3,5],Privacy:[9,11],'Explorer & UI':[6,7]};
-  const out=[];for(const c of cats){const[on,tot]=cnt[c];for(let i=0;i<tot;i++)
-    out.push({key:c+i,name:c+' tweak '+(i+1),desc:'Adjusts a Windows setting in the '+c+' group.',category:c,applied:i<on,icon:'cpu'});}
-  out.unshift({key:'pause_windows_updates',name:'Pause Windows Updates',desc:'Pause feature and security updates until 31 December 2051. Included in Apply All only. Turn off to resume updates.',category:'System',applied:true,icon:'wrench',warning:'Security fixes are paused too. Resume updates here or in Windows Settings when you want to install them.'});
-  STATE.cats=cats;STATE.tweaks=out;renderSpecs(SPECS);buildNav();show('Home');refreshCounts();buildQuick();wireBulk();wireTheme();},{SPECS});
+  window.api=async n=>n==='clean_scan'?{disk:{used:327.5,total:464.7},items:[{default:true,bytes:300626855}]}:null;});
+ await p.evaluate(showDashboard,{profile:dashboard(),specs:SPECS});
  await p.waitForTimeout(700);
 
  // Networking with a completed test
@@ -227,7 +247,7 @@ const TW={Performance:[['Disable GameDVR','Turns off Xbox Game Bar background re
  await p.waitForTimeout(1700);await p.screenshot({path:D+'network.png'});
 
  // System info
- await p.evaluate(()=>{pageShell('System Information',{crumb:'System › System Info',text:'What is actually inside this machine.'},
+ await p.evaluate(()=>{STATE.page='System Info';markNavigation(STATE.page);pageShell('System Information',{crumb:'System › System Info',text:'What is actually inside this machine.'},
    `<div class="row" style="margin-bottom:12px"><button class="btn ghost">Re-read hardware</button>
      <span style="color:var(--faint);font-size:11.5px">Read once when the app opens.</span></div>
     <div class="row" style="margin-bottom:16px">${['CPU','Mainboard','Memory','Graphics','Storage','Network','Windows']

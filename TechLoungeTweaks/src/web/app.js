@@ -7,7 +7,7 @@ function animatePanel(element, opening, onClosed = () => {}, fadeOnly = false) {
   const start = previous ? {opacity: current.opacity, transform: current.transform} :
     {opacity: opening ? 0 : 1, transform: opening && !fadeOnly ? 'translateY(-10px) scale(.975)' : 'none'};
   previous?.cancel();
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !element.animate) {
+  if (!motionAllowed() || !element.animate) {
     panelAnimations.delete(element);
     if (!opening) onClosed();
     return;
@@ -48,6 +48,7 @@ function applyTheme(name) {
   document.documentElement.setAttribute('data-theme', name);
   try { localStorage.setItem('tl-theme', name); } catch (e) {}
   if (window.pywebview?.api?.companion_theme) window.pywebview.api.companion_theme(name).catch(() => {});
+  document.querySelectorAll('#colours button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.colour === name)));
   const pop = document.getElementById('themepop');
   if (pop) pop.querySelectorAll('.tsw').forEach(sw =>
     { sw.classList.toggle('active', sw.dataset.theme === name);
@@ -59,6 +60,10 @@ function applyTheme(name) {
     const a = cs.getPropertyValue('--accent').trim();
     const b = cs.getPropertyValue('--accent-2').trim();
     const stops = document.querySelectorAll('#rg stop');
+    if (name === 'blue') {
+      ['#5467ff','#438fff','#73ecff'].forEach((colour,i) => { if(stops[i]) stops[i].style.stopColor = colour; });
+      return;
+    }
     if (stops[0]) { stops[0].setAttribute('stop-color', a); stops[0].style.stopColor = a; }
     if (stops[1]) { stops[1].setAttribute('stop-color', b); stops[1].style.stopColor = b; }
   });
@@ -219,95 +224,6 @@ const svg = k => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke
 
 let STATE = { tweaks: [], cats: [], page: 'Home', specs: {}, admin: true };
 
-/* ---------- nav ---------- */
-const NAV = [
-  ['sec','GENERAL'], ['page','Home','home'], ['page','Presets','box'],
-  ['sec','TWEAKS'],
-  ['cat','Performance','bolt'], ['cat','Graphics','gpu'], ['cat','GPU','gpu'],
-  ['cat','Networking','net'], ['cat','Power','bolt'], ['cat','Advanced','cpu'],
-  ['cat','System','wrench'], ['cat','Privacy','shield'], ['cat','Explorer & UI','folder'],
-  ['sec','SYSTEM'],
-  ['page','System Info','info'], ['page','Disk Cleanup','disk'],
-  ['page','Drivers','driver'], ['page','NVIDIA Profile','nvidia'], ['page','Defender','shield'], ['page','Resources','wrench'],
-  ['sec','TOOLS'],
-  ['page','Extra Tools','box'],
-  ['page','Debloat & Customization','wrench'],
-  ['page','Virtual Machines','box'],
-  ['page','Install Apps','box'],
-  ['page','Boot Optimizer','bolt'], ['page','BIOS Info','cpu'],
-  ['page','System Restore','restore']
-];
-
-function buildNav() {
-  const el = document.getElementById('navlist');
-  let markup = '', group = null;
-  for (const n of NAV) {
-    if (n[0] === 'sec') {
-      if (group) markup += '</div></section>';
-      group = n[1];
-      if (group === 'GENERAL') {
-        markup += `<section class="navgroup" data-navgroup="GENERAL"><div class="navsec">GENERAL</div><div id="nav-GENERAL" class="navitems">`;
-        continue;
-      }
-      markup += `<section class="navgroup" data-navgroup="${group}"><button type="button" class="navsec" aria-expanded="false" aria-controls="nav-${group}" data-navgroup-toggle="${group}">${group}<span aria-hidden="true">${svg('chevron')}</span></button><div id="nav-${group}" class="navitems" hidden>`;
-      continue;
-    }
-    const chip = n[0] === 'cat' ? `<span class="chip" data-chip="${n[1]}">0/0</span>` : '';
-    markup += `<button type="button" class="nav" data-nav="${n[1]}">${svg(n[2])}<span>${n[1]}</span>${chip}</button>`;
-  }
-  el.innerHTML = markup + '</div></section>';
-  el.querySelectorAll('[data-nav]').forEach(n => n.onclick = () => show(n.dataset.nav));
-  el.querySelectorAll('[data-navgroup-toggle]').forEach(button => button.onclick = () => {
-    const open = button.getAttribute('aria-expanded') !== 'true';
-    setNavGroup(button.dataset.navgroupToggle, open);
-  });
-  revealNav(STATE.page);
-}
-
-const navAnimations = new WeakMap();
-function setNavGroup(name, open) {
-  document.querySelectorAll('[data-navgroup]').forEach(group => {
-    if (group.dataset.navgroup === 'GENERAL') return;
-    const expanded = group.dataset.navgroup === name ? open : false;
-    const heading = group.querySelector('.navsec');
-    const items = group.querySelector('.navitems');
-    // CSS height excludes the window's launch scale, preserving interruption position.
-    const height = items.hidden ? 0 : parseFloat(getComputedStyle(items).height);
-    const opacity = items.hidden ? 0 : Number(getComputedStyle(items).opacity);
-    navAnimations.get(items)?.cancel();
-    navAnimations.delete(items);
-    heading.setAttribute('aria-expanded', String(expanded));
-    items.inert = !expanded;
-    items.setAttribute('aria-hidden', String(!expanded));
-    if (!expanded && items.contains(document.activeElement)) heading.focus();
-    items.hidden = false;
-    items.style.overflow = 'hidden';
-    const targetHeight = expanded ? items.scrollHeight : 0;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches || height === targetHeight) {
-      items.hidden = !expanded;
-      items.style.overflow = '';
-      return;
-    }
-    const animation = items.animate([
-      {height: `${height}px`, opacity},
-      {height: `${targetHeight}px`, opacity: expanded ? 1 : 0}
-    ], {duration: 260, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'both'});
-    navAnimations.set(items, animation);
-    animation.finished.then(() => {
-      if (navAnimations.get(items) !== animation) return;
-      items.hidden = !expanded;
-      items.style.overflow = '';
-      animation.cancel();
-      navAnimations.delete(items);
-    }).catch(() => {});
-  });
-}
-
-function revealNav(name) {
-  const button = document.querySelector(`[data-nav="${CSS.escape(name)}"]`);
-  if (button) setNavGroup(button.closest('[data-navgroup]').dataset.navgroup, true);
-}
-
 let pageHistoryStarted = false;
 function navigateHistory(direction) {
   if (!H('modal')?.classList.contains('show')) history.go(direction);
@@ -330,18 +246,16 @@ function show(name, recordHistory = true) {
     else if (history.state?.tlPage !== name) history.pushState({tlPage:name}, '');
   }
   if (typeof closeUpdates === 'function') closeUpdates();
+  const previous = STATE.page;
   STATE.page = name;
   Lunar.onPage(name);
-  revealNav(name);
-  document.querySelectorAll('[data-nav]').forEach(n => {
-    const active = n.dataset.nav === name;
-    n.classList.toggle('active', active);
-    if (active) n.setAttribute('aria-current', 'page');
-    else n.removeAttribute('aria-current');
-  });
-  const isCat = STATE.cats.includes(name);
+  const category = filterFor(name);
+  markNavigation(name);
+  if (category === null) H('tweakGrid').replaceChildren();
+  if (name !== 'Networking' && previous === 'Networking') H('netTweakGrid')?.replaceChildren();
+
   const routes = {
-    'Extra Tools': pageUpdates,
+    'More tools': pageTools, 'Extra Tools': pageUpdates,
     'Debloat & Customization': pageDebloat,
     'System Info': pageSysInfo, 'Disk Cleanup': pageClean,
     'Drivers': pageDrivers, 'NVIDIA Profile': pageNvProfile, 'Defender': pageDefender, 'Resources': pageRes,
@@ -350,32 +264,41 @@ function show(name, recordHistory = true) {
     'System Restore': pageRestore, 'Networking': pageNetworking,
   };
   if (routes[name]) { routes[name](); return; }
+  if (category !== null && filterFor(previous) !== null && H('page-tweaks').classList.contains('show')) {
+    H('psub').textContent = '';
+    renderTweaks(category,filterFor(previous));
+    H('scroll').scrollTop = 0;
+    return;
+  }
   document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
-
+  if (name === 'Settings') {
+    H('ptitle').textContent = 'Settings';
+    H('page-settings').classList.add('show');
+    enterPage(H('page-settings'));
+    H('scroll').scrollTop = 0;
+    return;
+  }
   if (name === 'Presets') {
     H('ptitle').textContent = 'Presets';
     H('crumb').textContent = 'General › Presets';
     H('psub').textContent = '';
     H('page-presets').classList.add('show');
+    enterPage(H('page-presets'));
     H('scroll').scrollTop = 0;
     return;
   }
-  if (isCat) {
-    document.getElementById('crumb').textContent = 'Tweaks › ' + name;
-    document.getElementById('ptitle').textContent = name;
-    document.getElementById('psub').textContent = 'Toggle a tweak to apply it. Toggle off to revert.';
-    renderTweaks(name);
-    document.getElementById('page-tweaks').classList.add('show');
+  if (category !== null) {
+    H('ptitle').textContent = 'Tweaks';
+    H('psub').textContent = '';
+    H('page-tweaks').classList.add('show');
+    enterPage(H('page-tweaks'));
+    renderTweaks(category, filterFor(previous));
   } else {
-    document.getElementById('crumb').textContent = 'General › ' + name;
-    document.getElementById('ptitle').textContent = name === 'Home' ? 'Overview' : name;
-    document.getElementById('psub').textContent = name === 'Home'
-      ? 'How tuned this machine is right now.' : '';
-    document.getElementById('page-home').classList.add('show');
-    // Rebuild the score ring, the number and the by-category grid from the
-    // live tweak state every time Home opens - otherwise toggling on a
-    // category page leaves the dashboard showing stale counts.
-    if (name === 'Home') refreshCounts();
+    H('ptitle').textContent = 'Overview';
+    H('page-home').classList.add('show');
+    if (document.body.classList.contains('launch-ready')) enterPage(H('page-home'));
+    refreshCounts();
+    scanCleanup();
   }
   document.getElementById('scroll').scrollTop = 0;
 }
@@ -401,6 +324,7 @@ function beginTweakBatch(keys, mode) {
 function finishTweakBatch() {
   activeTweakBatch = null;
   STATE.tweaks.forEach(paintCard);
+  refreshCounts();
 }
 
 window.py_tweak_progress = data => {
@@ -429,7 +353,7 @@ function paintCard(t) {
   if (!card) return;
   card.classList.toggle('on', !!t.applied);
   const phase = activeTweakBatch?.phases.get(t.key);
-  card.setAttribute('aria-busy', String(phase === 'working' || phase === 'queued'));
+  card.setAttribute('aria-busy', String(!!INFLIGHT[t.key] || phase === 'working' || phase === 'queued'));
   const sw = card.querySelector('.sw');
   if (sw) {
     sw.classList.toggle('on', !!t.applied);
@@ -440,6 +364,7 @@ function paintCard(t) {
   if (badge) {
     badge.textContent = phase === 'working' ? 'APPLYING…' : phase === 'queued' ? 'QUEUED' : phase === 'failed' ? 'NEEDS ATTENTION' : t.applied == null ? 'UNKNOWN' : t.applied ? 'APPLIED' : 'NOT APPLIED';
     badge.className = 'badge' + (t.applied && phase !== 'failed' ? ' on' : '');
+    badge.hidden = t.applied != null && !['working','queued','failed'].includes(phase);
   }
 }
 
@@ -457,13 +382,17 @@ function setToggle(key) {
     catch (e) { r = {ok:false, message:e.message}; }
     if (intent !== t._intent) return;
     t.applied = typeof r?.applied === 'boolean' ? r.applied : null;
-    paintCard(t); updateCounts();
     if (!r?.ok) banner(t.name + ': ' + (r?.message || 'Could not verify the change. Rescan to check.'));
   };
   const pending = (INFLIGHT[key] || Promise.resolve()).then(run, run);
   INFLIGHT[key] = pending;
   paintCard(t); updateCounts();
-  const finished = () => { if (INFLIGHT[key] === pending) {delete INFLIGHT[key];Lunar.status();} };
+  const finished = () => {
+    if (INFLIGHT[key] !== pending) return;
+    delete INFLIGHT[key];
+    paintCard(t);
+    updateCounts();
+  };
   pending.then(finished, finished);
 }
 
@@ -493,42 +422,11 @@ async function applyCategory(category, on) {
 
 function updateCounts() {
   refreshCounts();
-  const cc = H('catCount');
-  if (cc && STATE.cats.includes(STATE.page)) {
-    const items = STATE.tweaks.filter(t => t.category === STATE.page);
-    cc.textContent = `${items.filter(t => t.applied).length}/${items.length} applied`;
-  }
-}
-
-/* ---------- tweak cards ---------- */
-function renderTweaks(cat) {
-  const items = STATE.tweaks.filter(t => t.category === cat);
-  const on = items.filter(t => t.applied).length;
-  document.getElementById('catCount').textContent = `${on}/${items.length} applied`;
-  document.getElementById('tweakGrid').innerHTML = items.map(t => `
-    <div class="card tweak ${t.applied ? 'on' : ''}" data-key="${t.key}">
-      <div class="top">
-        <div class="ico">${svg(t.icon || 'cpu')}</div>
-        <h3>${t.name}</h3>
-      </div>
-      <div class="desc">${t.desc}</div>
-      ${t.warning ? `<div class="warnpill">▲ ${t.warning}</div>` : ''}
-      <div class="foot">
-        <span class="badge ${t.applied ? 'on' : ''}">
-          ${t.applied == null ? 'UNKNOWN' : t.applied ? 'APPLIED' : 'NOT APPLIED'}</span>
-        <button type="button" class="sw ${t.applied ? 'on' : ''}" data-sw="${t.key}" role="switch" aria-checked="${t.applied === true}" aria-label="${t.name}"></button>
-      </div>
-    </div>`).join('');
-
-  document.querySelectorAll('[data-sw]').forEach(sw => {
-    sw.onclick = () => setToggle(sw.dataset.sw);
-  });
-  items.forEach(paintCard);
-  wireTips();
 }
 
 async function applyAll(on) {
-  return applyCategory(STATE.page, on);
+  const category = filterFor(STATE.page);
+  if (category && category !== 'All') return applyCategory(category, on);
 }
 
 /* ---------- dashboard one-click setup ---------- */
@@ -588,7 +486,6 @@ async function runBulk(mode, picks = null) {
   }
   if (mode === 'recommended') {
     setStatus(complete ? 'Your selected changes are complete.' : 'Some changes need attention. ' + extras.join(' '), false);
-    Lunar.invalidate();
     return;
   }
   const wantDefenderOff = (mode === 'all');
@@ -668,48 +565,10 @@ async function rescan() {
 
 /* ---------- home ---------- */
 function refreshCounts() {
-  let total = 0, applied = 0;
-  STATE.cats.forEach(c => {
-    const items = STATE.tweaks.filter(t => t.category === c);
-    const on = items.filter(t => t.applied).length;
-    total += items.length; applied += on;
-    const chip = document.querySelector(`[data-chip="${CSS.escape(c)}"]`);
-    if (chip) { chip.textContent = `${on}/${items.length}`;
-      chip.style.color = on ? 'var(--good)' : 'var(--faint)'; }
-  });
-  Lunar.score(applied,total);
-  document.getElementById('footCount').textContent =
-    `${applied} tweak${applied === 1 ? '' : 's'} applied`;
-
-  document.getElementById('catGrid').innerHTML = STATE.cats.map(c => {
-    const items = STATE.tweaks.filter(t => t.category === c);
-    const on = items.filter(t => t.applied).length;
-    const p = items.length ? on / items.length * 100 : 0;
-    return `<button type="button" class="card" onclick="show('${c.replace(/'/g, "\\'")}')" style="cursor:pointer;padding:15px">
-      <div class="row"><span style="font-size:12.5px;font-weight:620">${c}</span>
-      <div class="spacer"></div><span style="font-size:11px;color:${on ? 'var(--good)' : 'var(--faint)'}">${on}/${items.length}</span></div>
-      <div class="bar"><i style="width:${p}%"></i></div></button>`;
-  }).join('');
-}
-
-function buildQuick() {
-  const acts = [
-    ['restore','Restore point','System Restore'],['disk','Disk cleanup','Disk Cleanup'],
-    ['driver','Drivers','Drivers'],['net','Speed test','Networking'],['bolt','Boot tools','Boot Optimizer']
-  ];
-  H('quickRow').innerHTML = acts.map(([icon,label,target]) =>
-    `<button class="shortcut" onclick="${target==='Networking'?'openConnectionTest()':`show('${target}')`}">${svg(icon)}<span>${label}</span></button>`).join('');
-}
-function openConnectionTest() {
-  show('Networking');
-  if (!NET_JOB.running && !NET_JOB.result) runNetTest();
-}
-
-function renderSpecs(s) {
-  if (!s || typeof s !== 'object') return;
-  STATE.specs = s;
-  document.getElementById('specs').innerHTML = Object.entries(s).map(
-    ([k, v]) => `<div class="specrow"><span class="k">${textEscape(k)}</span><span class="v">${textEscape(v)}</span></div>`).join('');
+  const applied = STATE.tweaks.filter(t => t.applied === true).length;
+  Lunar.score(applied, STATE.tweaks.length);
+  H('footCount').textContent = applied + (applied === 1 ? ' tweak' : ' tweaks') + ' applied';
+  updateWorkspace();
 }
 
 /* ---------- tooltips ---------- */
@@ -854,7 +713,6 @@ document.addEventListener('DOMContentLoaded',startWhenReady,{once:true});
 
 window.py_scanned = d => {
   if (!d || !d.tweaks) return;
-  Lunar.invalidate();
   const busy = new Set(Object.keys(INFLIGHT));
   if (activeTweakBatch) activeTweakBatch.keys.forEach(key => busy.add(key));
   const prev = new Map(STATE.tweaks.map(t => [t.key, t]));
@@ -871,8 +729,8 @@ window.py_scanned = d => {
   }
   refreshCounts();
   if (hadNone) { buildQuick(); wireBulk(); }
-  if (STATE.cats.includes(STATE.page)) renderTweaks(STATE.page);
-  if (STATE.page === 'Home') show('Home');
+  const category = filterFor(STATE.page);
+  if (category !== null) renderTweaks(category);
   if (STATE.page === 'Networking') pageNetworking();
 };
 window.py_specs = d => renderSpecs(d);
@@ -920,12 +778,13 @@ window.onPy = (event, data) => {
 const H = (id) => document.getElementById(id);
 function pageShell(title, sub, html) {
   H('crumb').textContent = sub.crumb;
-  H('ptitle').textContent = title;
+  H('ptitle').textContent = pageLabel(STATE.page) || title;
   H('psub').textContent = sub.text || '';
   const el = H('page-generic');
   el.innerHTML = html;
   document.querySelectorAll('.page').forEach(p => p.classList.remove('show'));
   el.classList.add('show');
+  enterPage(el);
   H('scroll').scrollTop = 0;
   wireTips();
 }
@@ -934,6 +793,7 @@ function pageShell(title, sub, html) {
 let SYS_SEC = 'CPU';
 async function pageSysInfo() {
   const secs = await api('sysinfo_sections') || ['CPU'];
+  if (STATE.page !== 'System Info') return;
   pageShell('System Information', {crumb:'System › System Info',
     text:'What is actually inside this machine.'},
     `<div class="row" id="sysTabs" style="margin-bottom:16px"></div>
@@ -979,13 +839,45 @@ async function refreshAll() {
 /* ---------------- Disk Cleanup ---------------- */
 let CLEAN = [];
 const CLEAN_JOB = {running:false, message:'', log:[], failed:false};
-async function pageClean() {
+let cleanupScan = null, cleanupDisk = null, cleanupStamp = 0, cleanupError = '';
+function paintSpace() {
+  const label = H('spaceAvailable');
+  if (!label) return;
+  const total = CLEAN.reduce((sum, item) => sum + (item.default ? item.bytes : 0), 0);
+  label.textContent = CLEAN_JOB.running ? 'Cleaning…' : cleanupScan ? 'Scanning…' :
+    cleanupError ? 'Retry scan' : cleanupDisk ? human(total) + ' available' : 'Scan for files';
+}
+function scanCleanup(force = false) {
+  if (CLEAN_JOB.running || cleanupScan) return cleanupScan;
+  if (!force && cleanupDisk && Date.now()-cleanupStamp < 60000) return;
+  cleanupError = '';
+  // Both pages share one read. Its result survives navigation and expires without polling.
+  cleanupScan = api('clean_scan').then(result => {
+    if (!Array.isArray(result?.items) || !result.items.length || !result.disk)
+      throw new Error('No cleanup results');
+    CLEAN = result.items;
+    cleanupDisk = result.disk;
+    cleanupStamp = Date.now();
+  }).catch(() => {
+    CLEAN = [];
+    cleanupDisk = null;
+    cleanupError = 'Could not scan this PC. Choose Rescan to try again.';
+  }).finally(() => {
+    cleanupScan = null;
+    paintSpace();
+    if (STATE.page === 'Disk Cleanup' && H('cleanList')) renderClean();
+  });
+  paintSpace();
+  if (STATE.page === 'Disk Cleanup' && H('cleanList')) paintCleanJob();
+  return cleanupScan;
+}
+function pageClean() {
   pageShell('Disk Cleanup', {crumb:'System › Disk Cleanup',
     text:'Find and remove junk that is safe to delete.'},
     `<div class="card clean-summary">
        <div class="row clean-actions"><h3 id="cleanTotal">Scanning...</h3>
        <div class="spacer"></div>
-       <button class="btn ghost" id="cleanRescan" onclick="pageClean()">Rescan</button>
+       <button class="btn ghost" id="cleanRescan" onclick="scanCleanup(true)">Rescan</button>
        <button class="btn" id="cleanRun" onclick="runClean()">Clean Up</button></div>
        <p id="cleanStatus" role="status" aria-live="polite"></p>
        <div class="bar"><i id="diskBar"></i></div>
@@ -994,19 +886,14 @@ async function pageClean() {
      <div class="card clean-list" id="cleanList"></div>
      <details id="cleanDetails" class="clean-details"><summary>Cleanup details</summary>
        <div id="cleanLog"></div></details>`);
-  renderClean();
-  paintCleanJob();
-  if (CLEAN_JOB.running) return;
-  const list = H('cleanList');
-  const d = await api('clean_scan');
-  if (!d || CLEAN_JOB.running || STATE.page !== 'Disk Cleanup' || H('cleanList') !== list) return;
-  CLEAN = d.items;
-  H('diskBar').style.width = (d.disk.used / d.disk.total * 100) + '%';
-  H('diskLbl').textContent =
-    `Drive C: ${d.disk.usedH} of ${d.disk.totalH} used · ${d.disk.freeH} free`;
+  scanCleanup();
   renderClean();
 }
 function renderClean() {
+  const disk = cleanupDisk;
+  H('diskBar').style.width = disk?.total ? (disk.used / disk.total * 100) + '%' : '0%';
+  H('diskLbl').textContent = disk?.total ?
+    `Drive C: ${disk.usedH} of ${disk.totalH} used · ${disk.freeH} free` : '';
   H('cleanList').innerHTML = CLEAN.map((it, i) => `
     <label class="clean-row">
       <input type="checkbox" ${it.default && it.bytes ? 'checked' : ''}
@@ -1015,14 +902,14 @@ function renderClean() {
       <b class="clean-size ${it.bytes ? 'available' : ''}">${it.human}</b>
     </label>`).join('');
   document.querySelectorAll('[data-cl]').forEach(c => c.onchange = recalcClean);
-  recalcClean();
+  paintCleanJob();
 }
 function recalcClean() {
   let t = 0;
   document.querySelectorAll('[data-cl]').forEach(c => {
     if (c.checked) t += CLEAN[+c.dataset.cl].bytes; });
-  H('cleanTotal').textContent = human(t) + ' can be freed';
-  H('cleanRun').disabled = CLEAN_JOB.running || !t;
+  H('cleanTotal').textContent = cleanupScan ? 'Scanning your PC…' : cleanupError ? 'Scan unavailable' : human(t) + ' can be freed';
+  H('cleanRun').disabled = !!cleanupScan || !!cleanupError || CLEAN_JOB.running || !t;
 }
 function human(n) {
   const u = ['B','KB','MB','GB','TB']; let i = 0;
@@ -1033,14 +920,15 @@ function paintCleanJob() {
   if (STATE.page !== 'Disk Cleanup' || !H('cleanRun')) return;
   H('cleanRun').textContent = CLEAN_JOB.running ? 'Cleaning...' : 'Clean Up';
   H('cleanRun').setAttribute('aria-busy', String(CLEAN_JOB.running));
-  H('cleanRescan').disabled = CLEAN_JOB.running;
-  H('cleanStatus').textContent = CLEAN_JOB.message;
-  H('cleanStatus').classList.toggle('working', CLEAN_JOB.running);
-  H('cleanStatus').classList.toggle('failed', CLEAN_JOB.failed);
+  H('cleanRescan').disabled = CLEAN_JOB.running || !!cleanupScan;
+  H('cleanList').setAttribute('aria-busy', String(!!cleanupScan));
+  H('cleanStatus').textContent = cleanupError || CLEAN_JOB.message;
+  H('cleanStatus').classList.toggle('working', CLEAN_JOB.running || !!cleanupScan);
+  H('cleanStatus').classList.toggle('failed', CLEAN_JOB.failed || !!cleanupError);
   H('cleanLog').textContent = CLEAN_JOB.log.join('\n');
   H('cleanDetails').hidden = !CLEAN_JOB.log.length;
   document.querySelectorAll('[data-cl]').forEach(c => {
-    c.disabled = CLEAN_JOB.running || !CLEAN[+c.dataset.cl].bytes;
+    c.disabled = !!cleanupScan || CLEAN_JOB.running || !CLEAN[+c.dataset.cl].bytes;
   });
   recalcClean();
 }
@@ -1052,13 +940,14 @@ window.py_cleanlog = d => {
   paintCleanJob();
 };
 async function runClean() {
-  if (CLEAN_JOB.running) return;
+  if (CLEAN_JOB.running || cleanupScan || cleanupError || STATE.page !== 'Disk Cleanup') return;
   const sel = [];
   document.querySelectorAll('[data-cl]').forEach(c => {
     if (c.checked) sel.push(CLEAN[+c.dataset.cl].id); });
   if (!sel.length) return;
   Object.assign(CLEAN_JOB, {running:true, message:'Cleaning selected files. Files in use will be skipped.', log:[], failed:false});
   paintCleanJob();
+  paintSpace();
   const r = await api('clean_run', sel);
   CLEAN_JOB.running = false;
   CLEAN_JOB.failed = !r?.ok;
@@ -1066,8 +955,7 @@ async function runClean() {
     ? `Freed ${r.freed}${r.skipped ? ` · ${r.skipped} file(s) in use or protected were skipped` : ''}`
     : r?.message || 'Cleanup could not finish. Try again.';
   paintCleanJob();
-  // Refresh sizes only if this page is still open; never navigate the user back.
-  if (STATE.page === 'Disk Cleanup') pageClean();
+  scanCleanup(true);
 }
 
 /* ---------------- Drivers ---------------- */

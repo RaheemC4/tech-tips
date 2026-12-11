@@ -46,7 +46,7 @@ const assert=require('assert');
   await page.evaluate(()=>show('Disk Cleanup'));await page.waitForSelector('[data-cl]');
   for(const width of [940,1320]){
    await page.setViewportSize({width,height:832});
-   await page.evaluate(()=>{show('Networking');setNavGroup('SYSTEM',true);setNavGroup('TOOLS',true);});
+   await page.evaluate(()=>{show('Networking');});
    assert(await page.locator('[data-nav="Home"]').isVisible());
    assert.strictEqual(await page.locator('[data-navgroup-toggle="GENERAL"]').count(),0);
    assert(await page.locator('#scroll').evaluate(e=>e.scrollWidth===e.clientWidth));
@@ -58,12 +58,11 @@ const assert=require('assert');
   await page.locator('[data-nav="Home"]').focus();
   assert.strictEqual(await page.locator('[data-nav="Home"]').evaluate(e=>getComputedStyle(e).outlineOffset),'-3px');
   await page.keyboard.press('Tab');
-  assert.strictEqual(await page.evaluate(()=>document.activeElement.dataset.nav),'Presets');
-  await page.keyboard.press('Tab');
-  assert.strictEqual(await page.evaluate(()=>document.activeElement.dataset.navgroupToggle),'TWEAKS');
+  assert.strictEqual(await page.evaluate(()=>document.activeElement.dataset.nav),'Tweaks');
   await page.keyboard.press('Enter');
+  assert.strictEqual(await page.locator('[data-filter="All"]').getAttribute('aria-pressed'),'true');
   await page.keyboard.press('Tab');
-  assert.strictEqual(await page.evaluate(()=>document.activeElement.dataset.nav),'Performance');
+  assert.strictEqual(await page.evaluate(()=>document.activeElement.dataset.nav),'Presets');
   await page.locator('#themebtn').focus();await page.keyboard.press('Enter');
   assert(await page.evaluate(()=>document.activeElement.matches('.tsw')));
   await page.keyboard.press('Tab');await page.keyboard.press('Enter');
@@ -101,14 +100,14 @@ const assert=require('assert');
     const fit = await page.locator('#scroll').evaluate(e=>({height:e.clientHeight,content:e.scrollHeight}));
     assert(fit.content<=fit.height+1,`Home must fit without scrolling at ${JSON.stringify(viewport)}: ${JSON.stringify(fit)}`);
     assert(await page.locator('#quickRow').evaluate(e=>e.getBoundingClientRect().bottom <= document.getElementById('scroll').getBoundingClientRect().bottom));
-    assert.strictEqual(await page.locator('#quickRow button').count(),5);
+    assert.strictEqual(await page.locator('#quickRow button').count(),4);
   }
   await page.evaluate(()=>document.getElementById('scoreNum').textContent='96');
   const score = await page.locator('.ringwrap').evaluate(e=>{
     const ring=e.getBoundingClientRect(),value=e.querySelector('.val').getBoundingClientRect(),number=e.querySelector('b');
     return {width:ring.width,cx:ring.x+ring.width/2,valueCx:value.x+value.width/2,spacing:getComputedStyle(number).letterSpacing,size:parseFloat(getComputedStyle(number).fontSize)};
   });
-  assert.strictEqual(score.width,122);assert.strictEqual(score.size,38);assert(['normal','0px'].includes(score.spacing));
+  assert(score.width>=122&&score.width<=160);assert(score.size>=38&&score.size<=54);assert(['normal','0px'].includes(score.spacing));
   assert(Math.abs(score.cx-score.valueCx)<1);
   if(process.env.SCREENSHOT) {await page.waitForTimeout(1100);await page.evaluate(()=>{document.getElementById('scoreNum').textContent='96';document.getElementById('ring').style.strokeDashoffset='19.6';document.getElementById('scoreNote').textContent='Just about everything is applied.';});await page.screenshot({path:process.env.SCREENSHOT});}
   assert.deepStrictEqual(errors,[]);

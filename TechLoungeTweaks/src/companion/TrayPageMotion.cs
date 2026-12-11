@@ -5,9 +5,9 @@ sealed class TrayRedrawBatch:IDisposable {
     [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int m,IntPtr w,IntPtr l);
     [DllImport("user32.dll")]static extern bool RedrawWindow(IntPtr h,IntPtr r,IntPtr region,uint flags);
     readonly Control window,body;readonly bool active;
-    internal TrayRedrawBatch(Control window,Control body){this.window=window;this.body=body;active=window.IsHandleCreated&&window.Visible;if(active){SendMessage(window.Handle,11,IntPtr.Zero,IntPtr.Zero);if(body.IsHandleCreated)SendMessage(body.Handle,11,IntPtr.Zero,IntPtr.Zero);}}
+    internal TrayRedrawBatch(Control window,Control body){this.window=window;this.body=body;active=window.IsHandleCreated&&window.Visible;if(active&&body.IsHandleCreated)SendMessage(body.Handle,11,IntPtr.Zero,IntPtr.Zero);}
     internal static void Paint(Control window){if(!window.IsDisposed&&window.IsHandleCreated)RedrawWindow(window.Handle,IntPtr.Zero,IntPtr.Zero,0x185);}
-    public void Dispose(){if(!active||window.IsDisposed)return;if(body.IsHandleCreated)SendMessage(body.Handle,11,new IntPtr(1),IntPtr.Zero);SendMessage(window.Handle,11,new IntPtr(1),IntPtr.Zero);Paint(window);}
+    public void Dispose(){if(!active||window.IsDisposed)return;if(body.IsHandleCreated)SendMessage(body.Handle,11,new IntPtr(1),IntPtr.Zero);Paint(window);}
 }
 sealed class TrayPageMotion:IDisposable {
     readonly Form window;readonly Control body;int baseLeft;readonly Action layout;readonly Func<bool> windowMoving;
@@ -38,8 +38,12 @@ sealed class TrayPageMotion:IDisposable {
         int height=(int)Math.Round(from.Height+(target.Height-from.Height)*progress);
         int bottom=(int)Math.Round(from.Bottom+(target.Bottom-from.Bottom)*progress);
         int left=(int)Math.Round(from.Left+(target.Left-from.Left)*progress);
-        window.Bounds=new Rectangle(left,bottom-height,target.Width,height);
-        body.Left=baseLeft+(int)Math.Round(startOffset*(1-progress));layout();TrayRedrawBatch.Paint(window);
+        var bounds=new Rectangle(left,bottom-height,target.Width,height);
+        bool resize=window.Bounds!=bounds;
+        if(resize)window.Bounds=bounds;
+        body.Left=baseLeft+(int)Math.Round(startOffset*(1-progress));
+        if(resize||progress==0||!frames.Enabled)layout();
+        if(resize&&progress>0)TrayRedrawBatch.Paint(window);
     }
     public void Dispose(){if(disposed)return;disposed=true;frames.Stop();frames.Dispose();}
 }

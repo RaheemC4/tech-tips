@@ -1,60 +1,37 @@
 # Tech Lounge Tweaks: full guide
 
-Updates toggles from the toolbar with smooth reversible opening and closing. Theme and confirmation panels share the same motion, respect reduced motion and retain keyboard focus. Drawn control icons stay centred across display scales.
-
 A Windows 11 tweaking utility built for The Tech Lounge. Toggle performance,
 latency and privacy tweaks, apply a tuned NVIDIA driver profile in one tap,
 turn Defender on or off, install runtimes, browsers and game clients silently,
 test your connection for bufferbloat, clean up junk files and check your GPU
 drivers - all from one window.
 
-The redesigned interface keeps every sidebar tab, the tweak-score ring and six
-accent themes, with an inset workspace, a clearer navigation hierarchy, hardware
-tiles and grouped setup controls. Cards, buttons and secondary text share a calmer
-frosted design with one continuous theme-tinted backdrop across the sidebar and
-workspace, without a separate grey workspace panel. Cards remain subtly lifted
-and the selected theme also tints menus and solid accessibility surfaces.
-The blue theme uses the score ring's deeper blue rather than a
-pale cyan wash across the sidebar.
-The workspace uses a single blur layer, with solid surfaces when Windows requests
-reduced transparency or increased contrast. No animated wallpaper or idle rendering
-loop is added. Sidebar navigation, category cards and individual tweak switches
-support keyboard activation and visible focus. Reduced-motion preferences stop
-UI animation. Keyboard focus stays inside control edges, theme choices and main
-switches support Enter/Space, help text opens on focus, and confirmation dialogs
-contain Tab focus, close with Escape and restore focus to their opener. Home stays permanently visible under General. Tweaks, System and Tools expand
-and collapse, while compact headers/cards reduce scrolling without
-hiding descriptions or warnings. All 23 tabs remain accessible, including at
-940 x 640. The app catalogue retains its compact category layout. Home uses a
-compact hardware summary, a larger score ring with clearly separated digits,
-tighter setup controls and compact category cards. At
-1280 x 800 and larger desktop viewports, all Home sections and all five Quick
-Actions fit without scrolling. The restore-point action lives with the other
-Quick Actions, replacing the repeated intro heading. Smaller windows retain
-normal scrolling instead of clipping controls or shrinking readable text. The
-score ring keeps a larger 122-pixel frame, with centred text and normal numeral
-spacing so digits stay separate.
-Sidebar groups now expand and collapse over 260 ms, moving the groups below
-them naturally. Rapid clicks reverse from the current position. Collapsing
-links leave keyboard navigation immediately; reduced motion remains instant.
+## Find a setting
+
+- **Overview** shows your tweak score, four quick actions, pinned switches and a hardware summary.
+- **Tweaks** shows every switch. Choose a category to narrow the list or use the pin beside a switch to put it on Overview. You can pin up to six.
+- **Presets** lets you review changes before applying them. **More tools** contains specialist features including BIOS Info and NVIDIA Profile.
+- **Ctrl + K** searches tweaks and tools. The bell opens Updates. **Settings** contains the accent colours and **Reduce motion**.
+- The selected tab moves with you when you change categories. You can switch again immediately. Windows reduced motion also stops the transitions.
+
+![Tweak categories and switches](tweaks.png)
+
 Screenshots and the feature-tour video use representative demonstration data.
 Loading and progress labels use encoding-safe punctuation so they remain readable in packaged WebView assets.
 
-The native window stays hidden until Home is populated and painted, so the
-centred loading logo never flashes before the app appears. Home opens directly
-with a brief spring settle. No minimum splash delay is added; reduced motion
-skips the entrance animation.
+Overview appears once it has been painted. The moon rises as your score increases.
 A recent hardware summary is retained locally for up to 24 hours, scoped to this
 Windows installation, and replaced by a live read on each launch. Hardware reads
 run alongside tweak detection rather than waiting behind it. The last completed tweak results are also retained, so reopening preserves the
-score and category counts while a fresh live scan runs. The Home note identifies
-these as last checked results during the refresh. Closing after changes saves the
+score and category counts while a fresh live scan runs. Closing after changes saves the
 updated result snapshot.
 
 Tray connection tests run independently of navigation. Progress updates change
 only the status text, leaving Back and other actions intact; return to Quick
 actions or revisit the running test without starting it again. Background progress
 does not rebuild the page you are using.
+**Disk cleanup** on Overview estimates the space you could recover with the default selection. It shares the scan with the cleanup page for up to a minute. Scanning does not remove anything. Open the page to check the sizes, select categories or choose **Rescan**. **Clean Up** removes selected files and starts a fresh scan.
+
 The full app groups cleanup categories into compact rows and keeps its action
 summary visible while scrolling. Clean Up immediately changes to Cleaning with
 a visible activity indicator and live status beside the action. Completion and
@@ -63,8 +40,7 @@ interrupt cleanup or pull you back. NVIDIA settings use compact comparison rows,
 and Networking arranges activity results across columns to reduce scrolling.
 Its bufferbloat legend shows the added-latency thresholds used by the test. The
 grade meter fills by grade, with A+ full; it is a qualitative scale, not a percentage.
-The ten NVIDIA comparison rows and all four network tweaks fit without scrolling
-at the same desktop sizes as Home. Updates uses a wider, compact panel with inline
+Updates uses a wider, compact panel with inline
 version labels so the app and all five bundled tools fit, including download/cancel
 and restart-ready states. Smaller windows keep normal scrolling as needed.
 The tray cleanup footer keeps two equal buttons in a dedicated area throughout
@@ -95,11 +71,7 @@ soft selection highlights and a separated exit action. Their dimensions are
 measured at the monitor DPI so labels and icon padding remain visible at 150%.
 The native tray uses Segoe UI Variable with a Segoe UI fallback. The desktop interface uses Inter. Secondary screens use compact
 rounded cleanup rows with file sizes aligned on the right and themed checkboxes.
-Cleanup expands vertically within the monitor work area to show more options,
-while its Clean selected action stays in the fixed footer. Short result messages
-use only the height they need, keeping Review cleanup visible without scrolling. A slim scroll thumb replaces the native scrollbars;
-keyboard focus scrolls options into view, and opening a page resets its scroll
-position so its heading is visible. Long result messages expand above their action.
+Common pages keep the same popup size. The content moves inside the frame and the action buttons stay in place. You can go back before an animation ends. Longer pages use the available work area and scroll when necessary.
 
 ![Tray GPU drivers with preview data](tray-drivers.png)
 ![Tray menu](tray-menu.png)
@@ -146,7 +118,7 @@ server-owned category IDs and skips symbolic links/junctions and protected app f
 
 [![Tech Lounge Tweaks video preview](https://raw.githubusercontent.com/RaheemC4/tech-tips/main/docs/techlounge-feature-tour-poster.png)](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
 
-[Watch the 30-second 4K tour](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4) to see the Recommended checklist, individual switches, progress, tray, setup and removal. It uses example data and a short original soundtrack.
+[Watch the 35-second 4K tour](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4) to see the new category tabs, cleanup estimate, Recommended checklist, progress, tray, setup and removal. It uses example data and a short original soundtrack.
 
 Rapid floating-tool drags retain movements that arrive while the host is catching up.
 
@@ -311,6 +283,8 @@ On **Overview**, select **Apply Recommended** for a short checklist. **Review tw
 
 ![Review Recommended](review.png)
 
+**Recommended already applied** appears once all ten recommended switches are on. Extra switches do not change this status. If one is missing, the checklist names it. The badge tracks switches only. Review app removal, Start pins and other Windows changes separately.
+
 The **Presets** tab also contains the other batch actions.
 
 | Button | What it does |
@@ -325,7 +299,7 @@ uses the same preset from the dashboard and the Debloat & Customization page.
 
 ### Pause Windows Updates
 
-**System → Pause Windows Updates** pauses feature and security updates until
+**Tweaks → System → Pause Windows Updates** pauses feature and security updates until
 31 December 2051 using the pause-date settings from
 [Aetherinox/pause-windows-updates](https://github.com/Aetherinox/pause-windows-updates#registry-scripts).
 **Apply All** includes this pause. **Recommended** leaves the existing update schedule unchanged. The toggle reads the
@@ -536,7 +510,7 @@ opens, so switching tabs is instant.
   verdict on whether anything was actually wrong.
 - **BIOS Info** - firmware version, boot mode, Secure Boot, TPM,
   virtualization and memory speed.
-- **Install Apps** - runtimes, browsers and game clients, installed silently
+- **Apps** - runtimes, browsers and game clients, installed silently
   from the vendor. See below.
 - **Virtual Machines** - switch the CPU between VirtualBox and Windows'
   hypervisor-backed security. See below.
@@ -716,9 +690,9 @@ If CPU virtualisation is switched off in your BIOS the page says so in red, with
 what to turn on (Intel VT-x, or SVM Mode on AMD). No software setting can work
 around that one.
 
-### Install Apps
+### Apps
 
-![Install Apps](apps.png)
+![Apps](apps.png)
 
 Choose a category above the compact app cards. Each category fits the standard
 window without scrolling, with local monochrome app icons available offline.
@@ -826,7 +800,7 @@ listing so there is always a way through.
 
 ![Themes](themes.png)
 
-The palette button in the title bar switches the whole app between blue,
+**Settings → Accent colour** switches the whole app between blue,
 blurple, purple, red, green and cyan. Everything follows - the icon, the score
 ring, buttons and selections. Your choice is remembered
 between launches.
@@ -834,9 +808,7 @@ between launches.
 ![Purple theme](theme-purple.png)
 
 The window is fully resizable, and drags at your monitor's refresh rate.
-The sidebar opens one navigation group at a time, keeping all 23 tabs reachable
-without sidebar scrolling at the supported 940 x 640 minimum. The tweak count
-and administrator status remain visible in a separate footer.
+On a smaller screen, scroll the sidebar to reach the remaining tools.
 
 ---
 
@@ -861,7 +833,7 @@ Change those settings in the firmware itself at POST.
 - Debloat registry settings - use their individual **Undo** buttons. Removed
   apps and Start pins need manual reinstalling or repinning.
 - Any individual tweak - toggle it off.
-- A whole category - **Revert All** at the top of the page.
+- A whole category - **Revert category** at the top of the page.
 - NVIDIA profile - toggle it off; your own pre-profile settings come back.
 - Defender - the same toggle turns it back on.
 - Microsoft Store / Xbox apps - the Install / restore button on the Install
@@ -947,7 +919,7 @@ Updates stage the complete replacement beside the installed folder before swappi
 
 ### Performance and installer reliability
 
-The Home hardware summary and System Information reuse the same section cache.
+The Overview hardware summary and System Information reuse the same section cache.
 **Re-read hardware** clears it so explicit refreshes still collect new values.
 A read-only comparison on the development PC reduced the startup hardware-read
 sequence from 31 PowerShell queries to 11, with the same summary. This measures

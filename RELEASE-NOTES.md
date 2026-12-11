@@ -1,3 +1,10 @@
+## Overview, Tweaks and Disk cleanup
+
+- Pin up to six switches to Overview. Find settings with Ctrl + K, move between tweak categories with a sliding selection and open specialist utilities from More tools.
+- See the space you could free on Overview. Disk cleanup shares the scan, shows progress while it runs and offers a retry if it fails.
+- Keep the Recommended check mark when all ten recommended switches are on, even with extras. When only one is missing, the checklist names it.
+- Open the tray and move through its menus with a steady frame and footer. Power plan updates now refresh the selector in place.
+
 ## Moonlit redesign
 
 - Review Recommended in a short checklist. Expand any group to choose individual settings. Skipped items keep their existing values, and Recommended leaves Windows Update unchanged.

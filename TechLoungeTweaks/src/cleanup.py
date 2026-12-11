@@ -105,25 +105,34 @@ def _unsafe_path(path):
 
 
 def _dir_size(path, match=None):
-    total = 0
-    files = 0
-    if _unsafe_path(path):
+    """Read the size from directory entries. Deletion still checks each path separately."""
+    if _unsafe_path(path) or _is_self(path):
         return 0, 0
-    for root, dirs, names in os.walk(path):
-        if _is_self(root) or _unsafe_path(root):
-            dirs[:] = []
-            continue
-        dirs[:] = [d for d in dirs if not _is_self(os.path.join(root, d)) and not _unsafe_path(os.path.join(root, d))]
-        for n in names:
-            if match and not n.lower().startswith(match):
+    total = files = 0
+    pending = [path]
+    while pending:
+        directory = pending.pop()
+        try:
+            # Recheck before descent in case a queued directory was replaced.
+            info = os.lstat(directory)
+            if not stat.S_ISDIR(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
                 continue
-            try:
-                if _unsafe_path(os.path.join(root, n)):
-                    continue
-                total += os.path.getsize(os.path.join(root, n))
-                files += 1
-            except OSError:
-                pass
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    try:
+                        info = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if getattr(info, 'st_file_attributes', 0) & 0x400 or stat.S_ISLNK(info.st_mode):
+                        continue
+                    if stat.S_ISDIR(info.st_mode):
+                        if not _is_self(entry.path):
+                            pending.append(entry.path)
+                    elif stat.S_ISREG(info.st_mode) and (not match or entry.name.lower().startswith(match)):
+                        total += info.st_size
+                        files += 1
+        except OSError:
+            continue
     return total, files
 
 

@@ -46,7 +46,12 @@ static class PopupMotionChecks {
             popup.Show();popup.Activate();Pump(420);
             // Showing on another monitor can rebuild content for its DPI.
             var plan=Plan(popup);plan.Focus();var menu=plan.ContextMenuStrip;
+            tray.Window=popup;
+            popup.JobChanged("plans");
+            Require(Plan(popup)==plan&&!plan.IsDisposed&&plan.Focused,"Plan refresh rebuilt the panel or lost focus");
             plan.PerformClick();Pump(30);Require(menu.Visible,"Power selector did not open");
+            popup.JobChanged("plans");
+            Require(menu.Visible&&Plan(popup)==plan,"Plan refresh closed an open menu");
             // Model the native menu dismissing itself on the selector's mouse-down,
             // followed by the selector receiving the same click on mouse-up.
             var oldPointer=Cursor.Position;Cursor.Position=plan.PointToScreen(new Point(plan.Width/2,plan.Height/2));
@@ -91,7 +96,7 @@ static class PopupMotionChecks {
                 var viewport=(TrayBodyPanel)typeof(Popup).GetField("body",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(popup);
                 Require(!viewport.AutoScroll,"Native scrollbar chrome remained enabled");
                 int rows=0;foreach(Control c in viewport.Controls)if(c is CheckBox&&c.Visible&&c.Bottom<=viewport.Height)rows++;
-                Require(rows==12,"Cleanup did not show every complete row together");Capture(popup,"tray-cleanup.png");
+                Require(rows==12,"Cleanup did not show every complete row together");
                 Button clean=null;foreach(Control c in popup.Controls)if(c is Button&&c.Text.StartsWith("Clean selected"))clean=(Button)c;
                 Require(clean!=null&&clean.Bottom<=popup.ClientSize.Height,"Cleanup action did not stay in the footer");
                 if(Array.Exists(FontFamily.Families,f=>f.Name=="Segoe UI Variable Text"))Require(Popup.FontFor(10,false).Name=="Segoe UI Variable Text","Tray did not match the app font family");
@@ -101,6 +106,15 @@ static class PopupMotionChecks {
                 Require(last.Top>=0&&last.Bottom<=viewport.Height,"Cleanup clipped an option");
                 popup.Render();Pump(30);
                 foreach(Control c in viewport.Controls)if(c is Label&&c.Text=="Disk cleanup")Require(c.Top==0,"Cleanup heading left its fixed header");
+                // Keep the twelve-row stress check above. The guide shows the nine real categories.
+                if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TLT_TRAY_FIXTURES"))){
+                    string[] labels={"Your temp files","Windows temp files","Windows Update cache","Delivery Optimization","Crash dumps","Thumbnail cache","Windows error reports","Prefetch data","Recycle Bin"};
+                    string[] sizes={"286 MB","117 MB","924 MB","168 MB","42 MB","81 MB","23 MB","16 MB","372 MB"};
+                    entries.Clear();
+                    for(int i=0;i<labels.Length;i++)entries.Add(new Dictionary<string,object>{{"id","example"+i},{"name",labels[i]},{"human",sizes[i]},{"default",i<7}});
+                    tray.Jobs["scan"]=new Job{Result=new Dictionary<string,object>{{"items",entries.ToArray()}}};
+                    popup.Render();Capture(popup,"tray-cleanup.png");
+                }
                 tray.Jobs["clean"]=new Job{Message="Freed 1.6 GB. Skipped 514 files in use or protected by Windows."};
                 typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(popup,"clean");popup.Render();Pump(30);
                 Button review=null;Label result=null;foreach(Control c in viewport.Controls){if(c is Button&&c.Text=="Review cleanup")review=(Button)c;if(c is Label&&c.Text.StartsWith("Freed 1.6"))result=(Label)c;}
@@ -257,7 +271,7 @@ static class PopupMotionChecks {
                 if(route=="connection"){tray.Jobs["connection"].Running=false;tray.Jobs["connection"].Message="Test complete. Download 1684 Mbps.";}
                 tray.RefreshJob("connection");Require(original.Handle==handle,"Background result recreated the footer");
             }
-            Require(resize.Sizes>0,"Detail pages did not expand to preserve comfortable spacing");}
+            Require(resize.Sizes==0,"Ordinary navigation must keep the rounded window and footer stationary");}
             tray.Accent=Color.MediumPurple;popup.Render();Require(((GlassButton)original).Tint==tray.Accent,"Persistent footer lost selected theme tint");
             popup.Dispose();
         }
@@ -276,7 +290,7 @@ static class PopupMotionChecks {
             typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(popup,"connection");popup.Render();popup.Show();Pump(420);
             var body=(TrayBodyPanel)typeof(Popup).GetField("body",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(popup);int cards=0;
             foreach(Control control in body.Controls){Require(control.Bottom<=body.Height,"Connection results require scrolling");var card=control as TrayMetricCard;if(card==null)continue;cards++;if(card.AccessibleName.StartsWith("Download"))Require(card.Caption=="Not measured","Zero download shown as success");if(card.AccessibleName.StartsWith("Bufferbloat"))Require(card.Value=="A+"&&card.StatusColor==Color.FromArgb(61,220,151),"A+ lost green status");}
-            Require(cards==4&&FindButton(popup,"Test again")!=null,"Connection metrics/retry missing");Capture(popup,"tray-connection.png");
+            Require(cards==4&&FindButton(popup,"Test again")!=null,"Connection metrics/retry missing");
             var before=new List<TrayMetricCard>();foreach(Control control in body.Controls)if(control is TrayMetricCard)before.Add((TrayMetricCard)control);
             var running=new Job{Running=true,Message="Measuring idle latency"};tray.Jobs["connection"]=running;popup.JobChanged("connection");Require(before.TrueForAll(card=>card.Value=="…"),"Retry retained old results instead of placeholders");Capture(popup,"tray-connection-testing.png");
             tray.ApplyProgress("connection",running,new Dictionary<string,object>{{"label","Testing download"},{"res",new Dictionary<string,object>{{"idle_ms",7.43}}}});
@@ -297,6 +311,7 @@ static class PopupMotionChecks {
             Require(before[2].Value==7.43.ToString("0.##")&&before[2].Caption=="ms · Idle","Final latency failed to restore the idle baseline");
             Require(before[3].Value=="A+"&&FindButton(popup,"Test again").Enabled,"Completed results lost grade/retry");
             var open=FindButton(popup,"Open app");Require(open!=null&&open.Visible&&open.Bottom<=popup.ClientSize.Height,"Connection lost its Open app footer");
+            Capture(popup,"tray-connection.png");
             string screenshot=Environment.GetEnvironmentVariable("TLT_CONNECTION_SCREENSHOT");if(!string.IsNullOrEmpty(screenshot))SaveFixture(popup,screenshot);
             popup.Dispose();
         }

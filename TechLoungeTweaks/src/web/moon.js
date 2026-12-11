@@ -63,7 +63,7 @@ const glyphs = {"eye-off":"<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.
 const icon = name => glyphs[name] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${glyphs[name]}</svg>` : svg(name);
 const dialog = document.getElementById('recommendDialog');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-let draft, origin, job, check, state, revision = 0, visible = false;
+let draft, origin, job, visible = false;
 const resting = () => document.hidden || !document.hasFocus() || dialog.open || !visible;
 function pause() { document.body.classList.toggle('resting',resting()); }
 new IntersectionObserver(([item])=>{visible=item.isIntersecting;pause();}).observe(artwork);
@@ -86,7 +86,7 @@ function score(applied,total) {
   H('scoreNote').textContent=total ? `${applied} of ${total} tweaks applied` : 'Checking your tweaks…';
   cancelAnimationFrame(job);
   function draw(now) {
-    const t=motion.matches || resting() || from===target ? 1 : Math.max(0,Math.min(1,(now-start)/550));
+    const t=motion.matches || document.body.classList.contains('quiet') || resting() || from===target ? 1 : Math.max(0,Math.min(1,(now-start)/550));
     shown=from+(target-from)*t*t*(3-2*t);
     const travel=(shown-71)/100;
     moon.style.transform=`translate3d(${travel*19.5}%,${-travel*29}%,0)`;
@@ -100,39 +100,31 @@ function score(applied,total) {
   draw(start);
   status();
 }
-function invalidate() { revision++; state=null; check=null; }
-function readExtras() {
-  if (state) return Promise.resolve(state);
-  if (!check) {
-    const version=revision;
-    check=api('debloat_status').then(result=>{
-      if (version!==revision || !Array.isArray(result?.items) || result.ok!==true) return null;
-      state=new Map(result.items.map(item=>[item.id,item]));
-      return state;
-    }).catch(()=>null).finally(()=>{if(version===revision)check=null;});
-  }
-  return check;
+// Only reversible switches contribute to the score. One-time actions such as
+// removing an app or clearing Start cannot reliably be inferred from its current contents.
+function missingKeys() {
+  return keys.filter(key=>INFLIGHT[key] || !STATE.tweaks.some(t=>t.key===key && t.applied===true));
 }
 function status() {
   const button=document.querySelector('#bulkRow .recommended');
-  const complete=keys.every(key=>!INFLIGHT[key] && STATE.tweaks.some(t=>t.key===key && t.applied===true));
-  if (complete && !state && !BULK_BUSY && !check && bridgeReady()) readExtras().then(result=>{if(result)status();});
-  const applied=!!(!BULK_BUSY && complete && state && options.every(id=>{
-    const item=state.get(id);
-    return item && (item.supported===false || item.applied===true);
-  }));
+  const applied=!BULK_BUSY && !missingKeys().length;
   if(button.dataset.applied===String(applied) && button.firstElementChild) return;
   button.dataset.applied=String(applied);
-  button.innerHTML=icon(applied?'circle-check':'sparkles')+(applied?'Recommended applied':'Apply Recommended');
+  button.innerHTML=icon(applied?'circle-check':'sparkles')+(applied?'Recommended already applied':'Apply Recommended');
 }
 function confirm() {
   if (dialog.open || BULK_BUSY) return;
   origin=STATE.page;
   const applied=document.querySelector('#bulkRow .recommended').dataset.applied==='true';
+  const missing=missingKeys();
+  const detail=missing.length===1 ? STATE.tweaks.find(t=>t.key===missing[0])?.name : '';
+  const summary=applied ? 'All ten recommended switches are on.' :
+    detail ? 'One switch left · '+detail : '';
   const lines=['Show fewer ads and limit tracking','Turn off AI features in Windows and its apps',
     'Show hidden files and move taskbar icons left','Remove 11 built-in apps for all users','Clear Start pins for everyone'];
   dialog.innerHTML=`<div class="review-top"><img src="mark.svg" alt=""><h2 id="recommendTitle">${applied?'Recommended is on':'Apply Recommended?'}</h2></div>
-    <ul>${lines.map(label=>`<li>${svg('check')}${label}</li>`).join('')}</ul>
+    ${summary?`<p class="remaining">${textEscape(summary)}</p>`:''}
+    ${applied?'<p class="remaining">Review Windows and app changes separately.</p>':`<ul>${lines.map(label=>`<li>${svg('check')}${label}</li>`).join('')}</ul>`}
     <div class="review-footer"><button class="review-link">Review tweaks ${svg('arrow')}</button>
     <button class="btn ghost" autofocus>${applied?'Done':'Cancel'}</button>
     ${applied?'':'<button class="btn" id="confirmRecommended">Apply Recommended</button>'}</div>`;
@@ -163,9 +155,11 @@ function review() {
     }).join('')}</div>
     <div class="review-footer"><button class="btn ghost" id="cancelReview">Cancel</button>
     <button class="btn" id="applyReview">Apply changes</button></div>`;
+  enterPage(root);
   root.querySelectorAll('.disclosure').forEach(button=>button.onclick=()=>{
     const list=H(button.getAttribute('aria-controls'));
     list.hidden=!list.hidden;
+    if(!list.hidden)enterPage(list);
     button.setAttribute('aria-expanded',String(!list.hidden));
   });
   root.querySelectorAll('.pick').forEach(button=>button.onclick=()=>{
@@ -209,5 +203,5 @@ function message(text,timeout=0) {
 function progress(label,fraction) {
   message((label || 'Updating Windows')+' · '+Math.floor(Math.min(1,Math.max(0,Number(fraction)||0))*100)+'%');
 }
-return {keys,options,score,status,confirm,invalidate,onPage,progress,message,stage:key=>groupsByKey.get(key)};
+return {keys,options,score,status,confirm,onPage,progress,message,stage:key=>groupsByKey.get(key)};
 })();

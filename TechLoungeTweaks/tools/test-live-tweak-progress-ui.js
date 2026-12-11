@@ -35,7 +35,9 @@ const assert=require('assert/strict');
   assert.equal(await page.locator('[data-key="telemetry"] .sw').getAttribute('aria-checked'),'true');
   await page.waitForFunction(()=>{
    const control=document.querySelector('[data-key="telemetry"] .sw');
-   return new DOMMatrix(getComputedStyle(control,'::after').transform).m41>18.9;
+   const thumb = getComputedStyle(control,'::after');
+   const travel = control.clientWidth-parseFloat(thumb.width)-2*parseFloat(thumb.left);
+   return travel>0 && Math.abs(new DOMMatrix(thumb.transform).m41-travel)<.1;
   });
   assert.equal(await page.locator('[data-key="ceip"] .badge').innerText(),'APPLYING…');
   assert.match(await page.locator('#psub').innerText(),/1 of 2 checked/);

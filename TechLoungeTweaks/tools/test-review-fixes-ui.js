@@ -31,17 +31,23 @@ const assert=require('assert');
  assert.match(await page.locator('#bulkStatus').innerText(),/failures or unverified/);
  assert(!(await page.evaluate(()=>calls.some(c=>c[0]==='nvprofile_set'))));
  const names=await page.locator('[data-nav]').evaluateAll(es=>es.map(e=>e.dataset.nav));
- assert.strictEqual(names.length,24);
- for(const group of ['TWEAKS','SYSTEM','TOOLS']) {
-  await page.evaluate(group=>setNavGroup(group,true),group);
-  assert.strictEqual(await page.locator('[data-navgroup="'+group+'"] .navsec').getAttribute('aria-expanded'),'true');
-  const overflow=await page.locator('#navlist').evaluate(e=>e.scrollHeight-e.clientHeight);
-  assert(overflow<=1,group+' sidebar overflow '+overflow);
- }
- await page.evaluate(()=>{revealNav('Home');});
+ assert.deepStrictEqual(names,['Home','Tweaks','Presets','System Info','Disk Cleanup','Drivers','Networking','Install Apps','System Restore','More tools','Settings']);
+ await page.click('[data-nav="More tools"]');
+ assert.deepStrictEqual(await page.locator('[data-tool-page]').evaluateAll(es=>es.map(e=>e.dataset.toolPage)),
+   ['Extra Tools','Debloat & Customization','Boot Optimizer','BIOS Info','NVIDIA Profile','Defender','Resources','Virtual Machines']);
+ assert(await page.locator('#navlist').evaluate(e=>e.scrollHeight<=e.clientHeight+1));
  await page.locator('[data-nav="Home"]').focus();await page.keyboard.press('Enter');
  assert.strictEqual(await page.locator('#ptitle').innerText(),'Overview');
- await page.evaluate(()=>{window.calls=[];show('Disk Cleanup');CLEAN=[{id:'user_temp',name:'Temp',bytes:1,human:'1 B',default:true,desc:'Temp'}];renderClean();window.api=async(n,...a)=>{calls.push([n,...a]);return{ok:false,message:'Rejected'};};});
+ await page.evaluate(async()=>{
+   await cleanupScan;
+   window.calls=[];
+   window.api=async(n,...a)=>{
+     calls.push([n,...a]);
+     if(n==='clean_scan')return {disk:{total:100,used:25},items:[{id:'user_temp',name:'Temp',bytes:1,human:'1 B',default:true,desc:'Temp'}]};
+     return {ok:false,message:'Rejected'};
+   };
+   show('Disk Cleanup'); await cleanupScan;
+ });
  await page.evaluate(()=>runClean());
  assert.deepStrictEqual(await page.evaluate(()=>calls.find(c=>c[0]==='clean_run')),['clean_run',['user_temp']]);
  await page.evaluate(()=>{

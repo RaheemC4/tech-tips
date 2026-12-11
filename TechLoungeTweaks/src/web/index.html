@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="frosted.css">
 <link rel="stylesheet" href="moon.css">
+<link rel="stylesheet" href="workspace.css">
 </head>
 <body class="booting">
 <div id="aurora"><span class="a"></span><span class="b"></span><span class="c"></span></div>
@@ -21,7 +22,6 @@
   <div id="titlebar" class="pywebview-drag-region">
     <div class="brand pywebview-drag-region"><i></i> Tech Lounge Tweaks</div>
     <div id="winbtns">
-      <button id="updatesButton" aria-haspopup="dialog" aria-expanded="false" onclick="toggleUpdates()"><svg class="update-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 6.1a8 8 0 0 1 13.2 3.1M4.7 14.8a8 8 0 0 0 13.2 3.1"/></svg><span id="updatesButtonLabel">Updates</span><span id="updatesButtonCount" hidden></span></button>
       <button id="themebtn" title="Switch theme"><svg viewBox="0 0 24 24" fill="none"
         stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path
         d="M12 3a9 9 0 1 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1a1.5 1.5 0 0 1 1.11-2.5H16a5 5 0 0 0 5-5c0-4.42-4.03-8-9-8Z"/><circle
@@ -40,18 +40,21 @@
         <img class="moon-logo" src="mark.svg" width="40" height="40" alt="">
         <div><h1>Tech Lounge</h1><p>Tweaks</p></div>
       </div>
-      <div id="navlist"></div>
-      <div class="sidefoot">
-        <b id="footCount">0 tweaks applied</b>
-        <span id="footAdmin">Administrator</span>
-      </div>
+      <nav id="navlist" aria-label="Main"></nav>
+      <div id="settingsLink"></div>
     </aside>
 
     <main id="main">
       <div id="pagehead">
-        <div class="crumb" id="crumb">General › Home</div>
-        <h2 id="ptitle">Overview</h2>
-        <p id="psub">How tuned this machine is right now.</p>
+        <div class="page-label">
+          <div class="crumb" id="crumb"></div>
+          <h2 id="ptitle">Overview</h2>
+          <p id="psub"></p>
+        </div>
+        <button id="find" aria-haspopup="dialog" aria-label="Search tweaks and tools" aria-keyshortcuts="Control+k"></button>
+        <button id="updatesButton" title="Updates" aria-haspopup="dialog" aria-expanded="false" onclick="toggleUpdates()">
+          <span id="updatesButtonLabel">Updates</span><span id="updatesButtonCount" hidden></span>
+        </button>
       </div>
       <div id="scroll">
         <section class="page show" id="page-home">
@@ -69,7 +72,7 @@
                   <circle id="ring" cx="80" cy="80" r="65" pathLength="400" stroke="url(#rg)" stroke-dasharray="300 400" stroke-dashoffset="300"/>
                 </g>
               </svg>
-              <div class="val"><b id="scoreNum">0</b><span>OUT OF 100</span></div>
+              <span id="dialIcon"></span><div class="val"><b id="scoreNum">0</b><span>OUT OF 100</span></div>
             </div>
             <div class="moon-copy">
               <h3>Tweak score <span class="info" data-t="Tweak score|The percentage of available tweaks currently on. This includes optional settings.|Choose the settings that suit your PC. A higher score does not mean a faster PC.">?</span></h3>
@@ -83,35 +86,48 @@
           <h3 class="overview-title">Quick actions</h3>
           <div id="quickRow"></div>
           <div class="home-grid">
-            <div class="card"><h3>By category</h3><div id="catGrid"></div></div>
-            <div class="card"><h3>Your PC</h3><div id="specs"></div></div>
+            <div class="surface"><div class="panel-title"><h3>Pinned tweaks</h3><button class="go" onclick="show('Tweaks')">All tweaks</button></div><div id="pins"></div></div>
+            <div class="surface"><div class="panel-title"><h3>Your PC</h3><button class="go" onclick="show('System Info')">Full specs</button></div><div id="specs"></div></div>
           </div>
         </section>
         <section class="page" id="page-presets">
-          <div id="presetsList" class="bulkgrid">
-            <button class="bulkbtn primary" data-bulk="recommended"><span class="bt">Recommended</span><span class="bd">Review privacy, appearance and built-in apps.</span></button>
-            <button class="bulkbtn" data-bulk="all">
-              <span class="bt">Apply All</span>
-              <span class="bd">Every tweak, Windows Updates paused until 2051, the NVIDIA profile and Defender off.</span></button>
-            <button class="bulkbtn" data-bulk="revert">
-              <span class="bt">Restore Session Changes</span>
-              <span class="bd">Restore original tweak values saved before changes in this session. Other tools and app removals are not included.</span></button>
-            <button class="bulkbtn" data-bulk="defaults">
-              <span class="bt">Windows Defaults</span>
-              <span class="bd">Turn every tweak off and put Windows back to stock, Defender on.</span></button>
+          <div id="presetsList">
+            <div class="surface">
+              <div class="panel-title"><h3>Choose a preset</h3></div>
+              <button class="bulkbtn primary" data-bulk="recommended"><span><span class="bt">Recommended</span><span class="bd">Review privacy, appearance and built-in apps.</span></span><span class="preset-action">Review</span></button>
+              <button class="bulkbtn" data-bulk="all"><span><span class="bt">Apply All</span><span class="bd">Every tweak, Windows Updates paused until 2051, the NVIDIA profile and Defender off.</span></span><span class="preset-action">Review</span></button>
+              <button class="bulkbtn" data-bulk="defaults"><span><span class="bt">Windows Defaults</span><span class="bd">Turn off all tweaks and turn Defender on.</span></span><span class="preset-action">Reset</span></button>
+            </div>
+            <div class="surface">
+              <div class="panel-title"><h3>Session</h3></div>
+              <button class="bulkbtn" data-bulk="revert"><span><span class="bt">Restore session changes</span><span class="bd">Restore the original switch values saved this session. This leaves app removals and tools unchanged.</span></span><span class="preset-action">Restore</span></button>
+            </div>
           </div>
           <div id="presetReview"></div>
         </section>
 
         <section class="page" id="page-tweaks">
-          <div class="row" style="margin-bottom:16px">
-            <button class="btn" onclick="applyAll(true)">Apply All</button>
-            <button class="btn ghost" onclick="applyAll(false)">Revert All</button>
-            <button class="btn ghost" onclick="rescan()">Rescan</button>
-            <div class="spacer"></div>
-            <span id="catCount" style="color:var(--muted);font-size:12px"></span>
+          <div id="filters" role="group" aria-label="Filter tweaks"></div>
+          <div class="surface tweak-list">
+            <div class="panel-title"><h3 id="filterName">All tweaks</h3><span id="catCount"></span></div>
+            <div id="tweakGrid"></div>
+            <div class="tweak-actions">
+              <button class="btn" id="applyCategory" onclick="applyAll(true)">Apply category</button>
+              <button class="btn ghost" id="undoCategory" onclick="applyAll(false)">Revert category</button>
+              <button class="btn ghost" onclick="rescan()">Rescan</button>
+            </div>
           </div>
-          <div class="grid g3" id="tweakGrid"></div>
+        </section>
+        <section class="page" id="page-settings">
+          <div class="surface settings-list">
+            <div class="panel-title"><h3>Appearance</h3></div>
+            <div class="setting-row">Accent colour<div id="colours"></div></div>
+            <div class="setting-row">Reduce motion<button class="sw" id="reduce" aria-label="Reduce motion" role="switch" aria-checked="false"></button></div>
+            <div class="panel-title"><h3>Tech Lounge Tweaks</h3></div>
+            <div class="setting-row">Access<span id="footAdmin"></span></div>
+            <div class="setting-row">Tweaks<span id="footCount"></span></div>
+            <div class="setting-row">Automatic updates<span>Checked in the tray</span></div>
+          </div>
         </section>
         <section class="page" id="page-generic"></section>
       </div>
@@ -119,10 +135,15 @@
   </div>
 </div>
 <div id="bulkStatus" class="bulkstatus" role="status" hidden></div>
+<dialog id="searchDialog" aria-label="Search tweaks and tools">
+  <div class="search-top"><input id="query" type="search" placeholder="Search tweaks and tools" aria-label="Search tweaks and tools" autofocus autocomplete="off"><button onclick="this.closest('dialog').close()">Esc</button></div>
+  <div id="matches"></div>
+</dialog>
 <dialog id="recommendDialog" aria-labelledby="recommendTitle"></dialog>
 <script src="app-icons.js"></script>
 <script src="moon.js"></script>
 <script src="app.js"></script>
+<script src="workspace.js"></script>
 <script src="debloat.js"></script>
 <script src="windows-setup.js"></script>
 <script src="updates.js"></script>

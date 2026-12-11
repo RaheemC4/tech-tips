@@ -372,20 +372,28 @@ sealed class Popup:Form {
     int LayoutWidth {get{return (int)Math.Round(ClientSize.Width/uiScale);}}
     int LayoutHeight {get{return (int)Math.Round(ClientSize.Height/uiScale);}}
     internal int Logical(int pixels){return (int)Math.Ceiling(pixels/uiScale);}
+    const int HomeHeight=462;
+    const int ScanStep=25;
     int PopupHeight {get{
         Job job;
         if(page=="scan"&&tray.Jobs.TryGetValue("scan",out job)&&job.Result!=null&&job.Result.ContainsKey("items")){
             int count=0;foreach(var item in (System.Collections.IEnumerable)job.Result["items"])count++;
-            return Math.Max(314,244+count*32);
+            return Math.Max(HomeHeight,236+count*ScanStep);
         }
         if(page=="drivers"&&tray.Jobs.TryGetValue("drivers",out job)&&job.Result!=null&&job.Result.ContainsKey("gpus")){
             int height=44;foreach(var raw in (System.Collections.IEnumerable)job.Result["gpus"]){var gpu=(Dictionary<string,object>)raw;height+=TrayGpuCard.HeightFor(gpu,this,LayoutWidth-40)+12;if(DriverLinks.UpdateUrl(gpu)!=null)height+=44;}
-            return Math.Max(314,height+190);
+            return Math.Max(HomeHeight,height+190);
         }
-        return page=="home"?462:page=="connection"?490:page=="settings"?402:442;
+        return HomeHeight;
     }}
-    int BodyHeight {get{return (int)Math.Floor(body.ClientSize.Height/uiScale);}}
-    int BodyWidth {get{return (int)Math.Round(body.ClientSize.Width/uiScale);}}
+    int contentHeight;
+    int BodyHeight {get{return (int)Math.Floor(contentHeight/uiScale);}}
+    // Present child windows together. Individual labels must never tear through the artwork.
+    protected override CreateParams CreateParams {
+        get {var cp=base.CreateParams;cp.ExStyle|=0x02000000;return cp;} // WS_EX_COMPOSITED
+    }
+    // DPI changes resize the window before the new page controls are built.
+    int BodyWidth {get{return LayoutWidth-40;}}
     protected override void WndProc(ref Message message){
         if(message.Msg==0x02E0&&pageMotion!=null){
             motion.Settle();pageMotion.Pause();float next=(message.WParam.ToInt64()&0xffff)/96f;
@@ -401,6 +409,16 @@ sealed class Popup:Form {
             message.Result=IntPtr.Zero;return;
         }
         TrayGeometry.DiscardCopiedPixels(ref message,false);base.WndProc(ref message);
+    }
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
+    protected override void OnHandleCreated(EventArgs e){
+        base.OnHandleCreated(e);
+        // Use our fade and rounded region from the first frame, without a second system transition.
+        int yes=1;
+        DwmSetWindowAttribute(Handle,3,ref yes,4);
+        DwmSetWindowAttribute(Handle,20,ref yes,4);
+        DwmSetWindowAttribute(Handle,33,ref yes,4);
     }
     public Popup(Tray owner){
         tray=owner;Text="Tech Lounge quick actions";FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;StartPosition=FormStartPosition.Manual;
@@ -491,11 +509,10 @@ sealed class Popup:Form {
         if(body.ContainsFocus)openFooter.Focus();
         using(var redraw=new TrayRedrawBatch(this,body)){
         SuspendLayout();try{
-        if(animate)motion.Settle();
         var work=Screen.FromPoint(new Point(Left+Width/2,Top+Height/2)).WorkingArea;
         int height=Math.Min(Pixels(PopupHeight),work.Height-Pixels(28));
-        if(ClientSize.Height!=height){int bottom=Bottom;Bounds=new Rectangle(Left,Math.Max(work.Top+Pixels(14),bottom-height),Width,height);}
-        body.Height=ClientSize.Height-Pixels(190);
+        var destination=new Rectangle(Left,Math.Max(work.Top+Pixels(14),Bottom-height),Width,height);
+        contentHeight=height-Pixels(190);
         bool hadCleanup=false;foreach(Control c in body.Controls)if(c is CheckBox&&c.Tag is string){if(!hadCleanup){cleanupSelected.Clear();hadCleanup=true;}if(((CheckBox)c).Checked)cleanupSelected.Add((string)c.Tag);}
         foreach(Control c in Children(body))c.Dispose();body.Controls.Clear();detailMessage=null;homeStatus=null;connectionCards.Clear();connectionRetry=null;
         splitFooter=page=="scan"||page=="connection"||(page=="home"&&tray.UpdateAvailable);
@@ -507,17 +524,20 @@ sealed class Popup:Form {
         secondaryFooter.AccessibleName=page=="scan"?"Clean selected":page=="connection"?"Test again":"Update available. Open full app update details";
         if(page=="home"&&splitFooter)secondaryFooter.Enabled=true;
         openFooter.Primary=page!="scan";
-        LayoutPageChrome();
         if(page=="home")Home();else if(page=="settings")Settings();else Detail();
-        var destination=Bounds;
         pageMotion.Start(previous,destination,continuing?offset:Pixels(page=="home"?-8:8),animate);
         renderedPage=page;Invalidate();
         }finally{ResumeLayout();}
         }
     }
     static List<Control> Children(Control parent){var result=new List<Control>();foreach(Control c in parent.Controls)result.Add(c);return result;}
-    void Home(){
-        var choices=tray.CreateMenu();
+    GlassButton plans;
+    bool plansReady,refreshPlansOnClose;
+    void RefreshPlans(){
+        var choices=plans.ContextMenuStrip;
+        refreshPlansOnClose=choices.Visible;
+        if(refreshPlansOnClose)return;
+        while(choices.Items.Count>0)choices.Items[0].Dispose();
         string active="Loading plans…";bool ultimate=false;Job planJob;
         if(tray.Jobs.TryGetValue("plans",out planJob)&&planJob.Result!=null&&planJob.Result.ContainsKey("plans"))foreach(var raw in (System.Collections.IEnumerable)planJob.Result["plans"]){
             var p=(Dictionary<string,object>)raw;string id=Convert.ToString(p["id"]),name=Convert.ToString(p["name"]);
@@ -526,22 +546,35 @@ sealed class Popup:Form {
             var option=(ToolStripMenuItem)choices.Items.Add(name,null,(s,e)=>tray.Run("power",id,true));option.Checked=Convert.ToBoolean(p["active"]);
         }
         if(!ultimate)choices.Items.Add("Ultimate Performance plan",null,(s,e)=>tray.Run("power","ultimate",true));
-        bool ready=planJob!=null&&planJob.Result!=null&&planJob.Result.ContainsKey("plans");
-        if(!ready&&planJob!=null&&!planJob.Running)active="Refresh power plans";
+        plansReady=planJob!=null&&planJob.Result!=null&&planJob.Result.ContainsKey("plans");
+        if(!plansReady&&planJob!=null&&!planJob.Running)active="Refresh power plans";
+        plans.Text=active;plans.AccessibleDescription=active;
+    }
+    void Home(){
+        var choices=tray.CreateMenu();
         long dismissedFromSelector=0;
-        GlassButton plans=null;plans=Button(active,0,0,BodyWidth,44,()=>{
+        plans=Button("",0,0,BodyWidth,44,()=>{
             bool sameClick=dismissedFromSelector!=0&&(Stopwatch.GetTimestamp()-dismissedFromSelector)*1000.0/Stopwatch.Frequency<500;
             dismissedFromSelector=0;
             if(sameClick)return;
             if(choices.Visible){choices.Close();return;}
-            if(ready){
-                motion.Settle();
+            if(plansReady){
+                pageMotion.Settle();
                 if(!plans.IsDisposed && plans.Parent==body && !choices.IsDisposed)
                     choices.Show(plans,new Point(0,plans.Height));
             }else tray.Run("plans",null,false);
         },body);
         choices.Closing+=(s,e)=>{if(e.CloseReason==ToolStripDropDownCloseReason.AppClicked&&plans.ClientRectangle.Contains(plans.PointToClient(Cursor.Position)))dismissedFromSelector=Stopwatch.GetTimestamp();};
-        plans.Symbol="power";plans.AccessibleName="Power plan";plans.AccessibleDescription=plans.Text;plans.ContextMenuStrip=choices;choices.Closed+=(s,e)=>QueueDismiss();plans.Disposed+=(s,e)=>choices.Dispose();Job powerJob;bool switching=tray.Jobs.TryGetValue("power",out powerJob)&&powerJob.Running;plans.Enabled=!tray.Updating&&!switching;
+        plans.Symbol="power";plans.AccessibleName="Power plan";plans.ContextMenuStrip=choices;
+        choices.Closed+=(s,e)=>{
+            if(refreshPlansOnClose)tray.Post(()=>{
+                if(!IsDisposed&&page=="home"&&!plans.IsDisposed&&plans.ContextMenuStrip==choices)RefreshPlans();
+            });
+            QueueDismiss();
+        };
+        plans.Disposed+=(s,e)=>choices.Dispose();
+        RefreshPlans();
+        Job powerJob;bool switching=tray.Jobs.TryGetValue("power",out powerJob)&&powerJob.Running;plans.Enabled=!tray.Updating&&!switching;
         bool showError=powerJob!=null&&!powerJob.Running&&(powerJob.Result==null||powerJob.Result.ContainsKey("error")||powerJob.Result.ContainsKey("__error__"));
         int step=Math.Max(32,Math.Min(51,(BodyHeight-52-(showError?36:0))/4));
         Button("Disk cleanup",0,52,BodyWidth,step,()=>Open("scan"),body).Symbol="clean";
@@ -566,7 +599,9 @@ sealed class Popup:Form {
     }
     internal void JobChanged(string action){
         if(page=="home"){
-            if(action=="plans"||action=="power"||action=="updates"||action=="drivers")Render();else UpdateHomeStatus();
+            if(action=="plans"&&plans!=null&&!plans.IsDisposed)RefreshPlans();
+            else if(action=="power"||action=="updates"||action=="drivers")Render();
+            else UpdateHomeStatus();
             return;
         }
         if(page!=action)return;
@@ -587,7 +622,7 @@ sealed class Popup:Form {
     void AddSymbol(string symbol,int x,int y,int size,Color tint){var badge=new TraySymbolBadge(symbol,tint);badge.SetBounds(Pixels(x),Pixels(y),Pixels(size),Pixels(size));body.Controls.Add(badge);}
     void PageTitle(string title,string symbol,int y){AddSymbol(symbol,40,y+2,24,tray.Accent);Label(title,76,y,BodyWidth-112,32,15,true,body);}
     void ConnectionCard(Dictionary<string,object> data,string key,string title,string unit,string icon,int x,int y,int width){
-        object raw;data.TryGetValue(key,out raw);var card=new TrayMetricCard(title,raw,unit,icon,tray.Accent);card.SetBounds(Pixels(x),Pixels(y),Pixels(width),Pixels(96));body.Controls.Add(card);connectionCards[key]=card;
+        object raw;data.TryGetValue(key,out raw);var card=new TrayMetricCard(title,raw,unit,icon,tray.Accent);card.SetBounds(Pixels(x),Pixels(y),Pixels(width),Pixels(92));body.Controls.Add(card);connectionCards[key]=card;
     }
     void UpdateConnection(){
         Job job;if(!tray.Jobs.TryGetValue("connection",out job))return;
@@ -613,7 +648,7 @@ sealed class Popup:Form {
         if(page=="scan"&&job.Result!=null&&job.Result.ContainsKey("items")){
             if(!object.ReferenceEquals(cleanupResult,job.Result)){cleanupResult=job.Result;cleanupSelected.Clear();foreach(var raw in (System.Collections.IEnumerable)job.Result["items"]){var item=(Dictionary<string,object>)raw;if(Convert.ToBoolean(item["default"]))cleanupSelected.Add(Convert.ToString(item["id"]));}}
             var rows=new List<CheckBox>();
-            foreach(var raw in (System.Collections.IEnumerable)job.Result["items"]){var item=(Dictionary<string,object>)raw;var check=new TrayCheckBox{Tint=tray.Accent,Font=FontAt(10,false),Text=item["name"]+" · "+item["human"],Tag=item["id"],Checked=cleanupSelected.Contains(Convert.ToString(item["id"])),BackColor=Color.Transparent,ForeColor=ForeColor};check.SetBounds(0,Pixels(44+rows.Count*32),Pixels(BodyWidth),Pixels(28));check.CheckedChanged+=(s,e)=>UpdateCleanupSelection();body.Controls.Add(check);rows.Add(check);}
+            foreach(var raw in (System.Collections.IEnumerable)job.Result["items"]){var item=(Dictionary<string,object>)raw;var check=new TrayCheckBox{Tint=tray.Accent,Font=FontAt(10,false),Text=item["name"]+" · "+item["human"],Tag=item["id"],Checked=cleanupSelected.Contains(Convert.ToString(item["id"])),BackColor=Color.Transparent,ForeColor=ForeColor};check.SetBounds(0,Pixels(44+rows.Count*ScanStep),Pixels(BodyWidth),Pixels(ScanStep-2));check.CheckedChanged+=(s,e)=>UpdateCleanupSelection();body.Controls.Add(check);rows.Add(check);}
             UpdateCleanupSelection();return;
         }
         if(page=="drivers"){
@@ -631,11 +666,11 @@ sealed class Popup:Form {
         }
         if(page=="connection"){
             var data=job.Result??new Dictionary<string,object>();int half=(BodyWidth-12)/2;
-            ConnectionCard(data,"download_mbps","Download","Mbps","download",0,44,half);
-            ConnectionCard(data,"upload_mbps","Upload","Mbps","upload",half+12,44,half);
-            ConnectionCard(data,"idle_ms","Latency","ms","latency",0,152,half);
-            ConnectionCard(data,"grade","Bufferbloat","","grade",half+12,152,half);
-            detailMessage=Label("",0,260,BodyWidth,32,9,false,body);detailMessage.ForeColor=Color.FromArgb(176,191,212);
+            ConnectionCard(data,"download_mbps","Download","Mbps","download",0,40,half);
+            ConnectionCard(data,"upload_mbps","Upload","Mbps","upload",half+12,40,half);
+            ConnectionCard(data,"idle_ms","Latency","ms","latency",0,140,half);
+            ConnectionCard(data,"grade","Bufferbloat","","grade",half+12,140,half);
+            detailMessage=Label("",0,238,BodyWidth,32,9,false,body);detailMessage.ForeColor=Color.FromArgb(176,191,212);
             connectionRetry=secondaryFooter;UpdateConnection();return;
         }
         bool failed=job.Failed||(job.Result!=null&&(job.Result.ContainsKey("error")||(job.Result.ContainsKey("ok")&&!Convert.ToBoolean(job.Result["ok"]))));

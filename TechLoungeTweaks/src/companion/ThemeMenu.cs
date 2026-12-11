@@ -5,7 +5,10 @@ using System.Windows.Forms;
 
 namespace TechLounge {
 sealed class ThemeMenu:ContextMenuStrip {
-    public ThemeMenu(){DropShadowEnabled=true;ShowImageMargin=false;}
+    public ThemeMenu(){
+        DoubleBuffered=true;DropShadowEnabled=false;ShowImageMargin=false;
+        BackColor=Color.FromArgb(25,32,47);
+    }
     protected override void OnSizeChanged(EventArgs e){
         base.OnSizeChanged(e);
         if(Width<24||Height<24)return;
@@ -21,6 +24,7 @@ sealed class ThemeMenuRenderer:ToolStripRenderer {
     int P(float n){return (int)Math.Round(n*scale);}
     Color Tint(int r,int g,int b,int divisor){return Color.FromArgb(r+accent.R/divisor,g+accent.G/divisor,b+accent.B/divisor);}
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e){
+        e.Graphics.Clear(e.ToolStrip.BackColor);
         e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
         var box=new Rectangle(0,0,e.ToolStrip.Width-1,e.ToolStrip.Height-1);
         using(var path=Popup.Round(box,P(11)))

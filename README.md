@@ -1,4 +1,4 @@
-https://github.com/user-attachments/assets/95c3645e-94c7-4f7f-b9dc-c1413583f846
+https://github.com/user-attachments/assets/6bf92ab5-1fd1-4f38-9749-7dee50fdb9bd
 
 # Tech Lounge Tweaks
 
@@ -16,15 +16,25 @@ Designed for Windows 11 x64. NVIDIA hardware is only needed for NVIDIA-specific 
 
 ![Overview with the moonlit tweak score and quick actions](docs/home.png)
 
+## Find your way around
+
+Open **Tweaks** and pick a category, or press **Ctrl + K** to search for a setting or tool. Use the pin beside any switch to keep it on **Overview**. You can pin up to six. **More tools** holds the specialist utilities.
+
+![Tweak categories, descriptions and pin controls](docs/tweaks.png)
+
+**Disk cleanup** on Overview shows how much space the preselected files could free. Open it to check each category, change the selection or rescan. Scanning leaves your files alone. Choose **Clean Up** to remove the selected files.
+
 ## Choose what to change
 
 **Apply Recommended** opens a short checklist. Choose **Review tweaks** to switch off a whole group or expand it and skip individual changes. Switching something off here leaves it alone. **Apply changes** runs your selection once. The standard preset includes removing 11 built-in apps for all users and clearing existing Start pins once per profile. You can skip either action.
 
-**Recommended leaves Windows Update alone.** If updates are already paused, resume them in Windows Settings or switch off **System → Pause Windows Updates**. The separate **Apply All** preset still includes a pause and other high-impact changes. Read its confirmation carefully.
+**Recommended leaves Windows Update alone.** If updates are already paused, resume them in Windows Settings or switch off **Tweaks → System → Pause Windows Updates**. The separate **Apply All** preset still includes a pause and other high-impact changes. Read its confirmation carefully.
 
 ![Review the recommended changes in Presets](docs/review.png)
 
-The score counts individual tweaks. As it changes, the moon moves over the mountains. **Recommended applied** means all supported recommendations were detected, even with extra tweaks switched on. You can stop there. A score of 100 is optional.
+**Recommended already applied** means all ten recommended switches are on. Extra tweaks are fine. If just one is missing, the checklist names it. You can review one-time actions like removing apps and clearing Start pins separately.
+
+The score includes optional tweaks. As it changes, the moon moves over the mountains. You can stop at any score.
 
 ## Quick actions
 
@@ -40,7 +50,7 @@ On the current update feed, the standard-user tray checks the GitHub release dig
 
 **Older installations and portable copies** still on the legacy feed need the latest GitHub setup once to move to automatic updates.
 
-DLSS Swapper, Bulk Crap Uninstaller and NVIDIA Profile Inspector update from their supported official stable release feeds. **Update all** in the top-right update panel runs all available app and tool updates together; downloads remain cancellable. A tool that is running is deferred. Driver Booster, TreeSize and the reviewed Windows integrations are refreshed with complete app releases rather than downloading unreviewed replacements separately.
+DLSS Swapper, Bulk Crap Uninstaller and NVIDIA Profile Inspector update from their supported official stable release feeds. Open the bell in the top right and choose **Update all** to run available app and tool updates together. You can cancel downloads. A tool that is running is deferred. Driver Booster, TreeSize and the reviewed Windows integrations are refreshed with complete app releases rather than downloading unreviewed replacements separately.
 
 Downloads retain the existing official-source and checksum checks, and tool updates keep previous files for rollback. These updates manage the app’s own toolbox, not every program installed on Windows.
 
@@ -50,13 +60,13 @@ The packaged connection worker is checked with real HTTPS data and normal certif
 
 Read each setting. Disabling Memory Integrity can prevent some anti-cheat games from launching; disabling CPU mitigations reduces security. App removal and cleared Start pins need manual restoration.
 
-Toggle a tweak off or use **Revert All** to undo a category. **Restore Session Changes** restores supported values saved during the current session; it does not undo every tool or app removal. Use a restore point for wider recovery.
+Toggle a tweak off or use **Revert category** to undo a category. **Restore Session Changes** restores supported values saved during the current session; it does not undo every tool or app removal. Use a restore point for wider recovery.
 
 During a batch, cards show queued, applying and verified results as each setting finishes. Category actions recheck that category rather than every unrelated tweak. The dashboard score includes optional tweaks too; applying Recommended does not mean every tweak should be enabled.
 
 ## Help
 
-Resize the main window from any edge or corner. The tray follows Windows display scaling and keeps the footer anchored as you move between pages. The appearance menu offers six colour themes. Windows reduced motion turns off decorative animation.
+Resize the main window from any edge or corner. The tray follows Windows display scaling and keeps the footer anchored as you move between pages. Choose one of six accent colours or enable **Reduce motion** in **Settings**. The app also respects the Windows motion preference.
 
 To uninstall, open **Settings → Apps → Installed apps → Tech Lounge Tweaks → Uninstall**. Removing the app and tray keeps your Windows changes and saved preferences.
 
@@ -70,11 +80,11 @@ Speed measurement excludes connection setup and warms up from the first received
 
 ### HatchZip
 
-**Install Apps > File tools** installs the latest stable HatchZip Windows desktop release, resolved from GitHub each time. The installer size and SHA-256 must match release metadata before it runs. If metadata is unavailable or invalid, installation stops. Its local monochrome icon follows the selected theme. HatchZip extraction consumes the source archive as files are extracted.
+**Apps → File tools** installs the latest stable HatchZip Windows desktop release, resolved from GitHub each time. The installer size and SHA-256 must match release metadata before it runs. If metadata is unavailable or invalid, installation stops. Its local monochrome icon follows the selected theme. HatchZip extraction consumes the source archive as files are extracted.
 
 ### Discord and OpenAsar
 
-Installing stable Discord from **Install Apps** also installs the latest verified OpenAsar nightly and an on-demand repair launcher. Existing Discord Desktop, Start menu and taskbar shortcuts use that launcher. It checks the newest complete Discord version, restores missing OpenAsar from a verified local copy, then starts Discord and exits. It adds no Windows startup entry, scheduled task, service or background watcher. Discord's own startup preference is unchanged.
+Installing stable Discord from **Apps** also installs the latest verified OpenAsar nightly and an on-demand repair launcher. Existing Discord Desktop, Start menu and taskbar shortcuts use that launcher. It checks the newest complete Discord version, restores missing OpenAsar from a verified local copy, then starts Discord and exits. It adds no Windows startup entry, scheduled task, service or background watcher. Discord's own startup preference is unchanged.
 
 After an update, fully quit Discord from its system tray icon and reopen it through its shortcut or taskbar pin. Discord's internal update restart and its own Windows auto-start can bypass the launcher. If Windows retains an older taskbar launch target, unpin Discord and pin the **Discord** Start menu entry again. Reinstalling Discord through TechLoungeTweaks reconnects the launcher; installing it elsewhere may replace the shortcuts.
 

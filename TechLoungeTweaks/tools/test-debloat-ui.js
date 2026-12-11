@@ -100,7 +100,7 @@ const catalog = require('../src/debloat_catalog.json');
     STATE.tweaks=[...Lunar.keys,'extra'].map(key=>({key,name:key,category:'Privacy',applied:true}));
     window.writes=[];
     window.api=async(name,key,value)=>{
-      if(name==='debloat_status')return{ok:true,items:Lunar.options.map(id=>({id,applied:true,supported:true}))};
+      if(name==='debloat_status')return{ok:true,items:Lunar.options.map(id=>({id,applied:false,supported:true}))};
       if(name==='toggle'){
         writes.push(value);
         if(writes.length===1)await new Promise(resolve=>window.releaseFirst=resolve);
@@ -108,9 +108,12 @@ const catalog = require('../src/debloat_catalog.json');
       }
       return null;
     };
-    Lunar.invalidate();buildNav();show('Home');
+    buildNav();show('Home');
   });
   await page.waitForSelector('.recommended[data-applied=true]');
+  assert.strictEqual(await page.locator('.recommended').innerText(),'Recommended already applied');
+  await page.evaluate(()=>{STATE.tweaks.at(-1).applied=false;refreshCounts();});
+  assert.strictEqual(await page.locator('.recommended').getAttribute('data-applied'),'true');
   await page.evaluate(()=>{
     show('Privacy');setToggle('telemetry');
   });
