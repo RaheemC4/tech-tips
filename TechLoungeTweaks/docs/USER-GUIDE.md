@@ -11,8 +11,10 @@ drivers - all from one window.
 - **Overview** shows your tweak score, four quick actions, pinned switches and a hardware summary.
 - **Tweaks** shows every switch. Choose a category to narrow the list or use the pin beside a switch to put it on Overview. You can pin up to six.
 - **Presets** lets you review changes before applying them. **More tools** contains specialist features including BIOS Info and NVIDIA Profile.
-- **Ctrl + K** searches tweaks and tools. The bell opens Updates. **Settings** contains the accent colours and **Reduce motion**.
+- **Ctrl + K** searches tweaks and tools. Pick a category to narrow the results. Use the back arrow or press **Backspace** in an empty search field to go up one level. The bell opens Updates. **Settings** contains the accent colours and **Reduce motion**.
 - The selected tab moves with you when you change categories. You can switch again immediately. Windows reduced motion also stops the transitions.
+
+![Browse tweak categories in Search](search.png)
 
 ![Tweak categories and switches](tweaks.png)
 
@@ -26,10 +28,10 @@ run alongside tweak detection rather than waiting behind it. The last completed 
 score and category counts while a fresh live scan runs. Closing after changes saves the
 updated result snapshot.
 
-Tray connection tests run independently of navigation. Progress updates change
-only the status text, leaving Back and other actions intact; return to Quick
-actions or revisit the running test without starting it again. Background progress
-does not rebuild the page you are using.
+**Speed test** shows the current stage, transfer speeds and response times as they arrive. The live grade is an estimate until testing finishes. You can leave the tray test and return to it from Quick actions. **Reduce motion** keeps the readings live and skips the transitions.
+
+![Live speed test with demonstration readings](network-live.png)
+
 **Disk cleanup** on Overview estimates the space you could recover with the default selection. It shares the scan with the cleanup page for up to a minute. Scanning does not remove anything. Open the page to check the sizes, select categories or choose **Rescan**. **Clean Up** removes selected files and starts a fresh scan.
 
 The full app groups cleanup categories into compact rows and keeps its action
@@ -40,9 +42,8 @@ interrupt cleanup or pull you back. NVIDIA settings use compact comparison rows,
 and Networking arranges activity results across columns to reduce scrolling.
 Its bufferbloat legend shows the added-latency thresholds used by the test. The
 grade meter fills by grade, with A+ full; it is a qualitative scale, not a percentage.
-Updates uses a wider, compact panel with inline
-version labels so the app and all five bundled tools fit, including download/cancel
-and restart-ready states. Smaller windows keep normal scrolling as needed.
+The bell opens **Updates**. You can check the app and bundled tools separately and scroll the list on smaller screens.
+
 The tray cleanup footer keeps two equal buttons in a dedicated area throughout
 scanning and page animation. Clean selected stays disabled until a selection is
 ready, and Open app uses a quieter secondary style. The list stays separated
@@ -189,7 +190,9 @@ moonlit popup using the saved accent colour, with real power-plan selection
 a connection test, a restore point and GPU driver checks. Actions run inside the
 popup; **Open app** opens the full interface directly. Work continues when the
 popup is dismissed, and results remain available until the companion exits.
-The screenshot below is rendered by the native companion using demonstration data.
+Use the back arrow to switch tools during a scan, speed test or driver download. Reopen **GPU drivers** to follow the same download. The screenshot below uses demonstration data.
+
+When you open Quick actions from the hidden icons panel, that panel closes first. Right-click the icon and select **Exit companion** to close the desktop app, its floating tools and the tray. If a tool asks you to save work, respond to its prompt to finish closing.
 
 ![Tray quick actions](companion.png)
 
@@ -279,7 +282,7 @@ currently applied, and the toggle works both ways.
 
 ### One-click setup
 
-On **Overview**, select **Apply Recommended** for a short checklist. **Review tweaks** opens the preset in **Presets**. Use a switch to skip a group, or open a group to choose individual changes. Only **Apply changes** runs your choices. A skipped setting keeps its current value. These choices apply to this run only. Regular switches in the tweak categories respond immediately and verify the result with Windows.
+On **Overview**, select **Apply Recommended** for a short checklist. Click outside the checklist or press **Esc** to cancel. **Review tweaks** opens the preset in **Presets**. Use a switch to skip a group, or open a group to choose individual changes. Only **Apply changes** runs your choices. A skipped setting keeps its current value. These choices apply to this run only. Regular switches in the tweak categories respond immediately and verify the result with Windows.
 
 ![Review Recommended](review.png)
 
@@ -506,6 +509,11 @@ opens, so switching tabs is instant.
   release from NVIDIA's own lookup service. Versions are compared as numbers,
   so a beta or hotfix that is *newer* than the public release is reported as
   ahead rather than as an update you are missing.
+  **Download & open installer** uses the Downloads folder set in File Explorer, even on another drive.
+  For NVIDIA drivers, the app verifies the downloaded package, unpacks it in the background
+  and verifies the installer inside. You can cancel while it unpacks. Windows may ask for
+  permission before NVIDIA opens. Review the licence and choose the components in NVIDIA setup.
+  The downloaded file stays in Downloads. The temporary copy is removed when setup closes.
 - **Resources** - SFC, DISM and a read-only disk check, each with a clear
   verdict on whether anything was actually wrong.
 - **BIOS Info** - firmware version, boot mode, Secure Boot, TPM,
@@ -577,11 +585,7 @@ until Open is pressed. Closing TechLoungeTweaks requests closure of all hosted
 tools, including hidden ones. If a tool needs a save/busy prompt handled, the main
 app stays open until it can close, so no tool is left orphaned on the desktop.
 
-The official managed tools show **Current** and **Latest** versions. An older current version is
-yellow with an **Update available** label; the latest release is green. **Update**
-is shown when a newer official release is available. Open remains available during
-checks. Updated Inspector binaries are used by the existing NVIDIA Profile page;
-your curated profile and original-settings backup stay separate.
+Open **Updates** to compare installed and available versions. Choose **Update** when a newer release is available. Updating NVIDIA Profile Inspector keeps your profile and original settings backup separate.
 
 **OpenMouse** opens the [official live panel](https://control.openmouse.app/) in your default
 browser. Newly published mouse support comes from that panel without an app rebuild.
@@ -595,21 +599,11 @@ Remote pages never receive the local administrator API bridge.
 priority for both display and clicks while the rest of the tool stays visible
 and running. Dismissing a panel restores the covered part of the tool.
 
-The title-bar **Updates** button opens a compact floating panel available from any
-page. It is separate from the tool modules. **App update** and **tool update** labels
-identify what needs updating; an Inspector release never claims that the main app
-is outdated. There is no introductory update card or automatic popup. The panel
-also offers Open and Update, separate Current/Latest version tiles, and a prominent
-Check for updates button. Its accent follows your selected theme. Unavailable
-checks show a neutral label, never a raw release timestamp or false green version.
+Open the bell on any page to check the app and bundled tools. You can cancel a download while it runs. If a check fails, the panel tells you which version it could not confirm. Installed tools remain available offline.
 
-Checks run in the background without blocking startup or navigation. Bundled tools
-remain available offline; failed checks do not claim that an update exists. Clicking
-Update on a tool starts a verified background download with progress and cancellation.
-Installed app releases are handled by the tray companion automatically after the
-full app closes and quick actions finish. The previous version remains in the
-versioned installation folder. The initial move from portable to installed requires
-running setup once; the older portable updater cannot perform that migration.
+The tray installs verified updates alongside the running version. Your open window keeps working and the next launch uses the new files. To switch sooner, select **Restart & apply** once the update is ready. Finish any work in open tools. The desktop closes and reopens on the new version. Windows may ask for administrator approval. A portable copy needs setup once to move to automatic updates.
+
+![An app update ready to apply](restart.png)
 
 Official stable tool downloads verify publisher SHA-256 checksums and archive paths
 and sizes before activating a complete staged version. Unsupported packaging or
@@ -941,14 +935,13 @@ Connection results use four rounded metric cards with drawn download/upload/puls
 
 ![Tray connection results with synthetic preview data](tray-connection.png)
 
-All tray pages share theme-coloured drawn icons, larger semibold actions and clear success/warning states. Home uses icon tiles, and cleanup, drivers, restore points and settings use matching page symbols. Text scales with the popup monitor rather than the system-wide GDI font DPI.
+All tray pages share theme-coloured drawn icons, larger semibold actions and clear success/warning states. Home uses icon tiles, and cleanup, drivers and restore points use matching page symbols. Text scales with the popup monitor rather than the system-wide GDI font DPI.
 
 Connection cards are present from the start. Idle latency, download, upload and grade populate as their phases finish; Waiting/Testing labels remain on unfinished cards. Updates change the existing controls in place, and Back stays usable while the worker continues. Retry clears old readings.
 
 The shared download test selects the lowest-latency reachable node from six public Clouvider LibreSpeed servers. Four streams use buffered 256 KiB reads and large test responses to avoid tiny TLS-read and repeated-request overhead. The download card identifies the selected city. If no node is reachable it uses Cloudflare; HTTP 429 switches streams to OVHcloud's public HTTPS test file with an interruptible retry delay. No received data remains an explicit unavailable result. These are measured transfer rates to the test server, including the backup server when used.
 
 ![Tray connection test with an independently completed latency field, synthetic data](tray-connection-partial.png)
-![Tray settings preview](tray-settings.png)
 ![Tray restore-point result with synthetic data](tray-restore.png)
 
 Running tray actions keep only the small page-heading icon, with a smooth rotating progress indicator beneath it beside the activity text. The indicator respects reduced motion and stops when hidden or disposed. Larger symbols are reserved for completed success/warning states.

@@ -36,6 +36,7 @@ import debloat
 import tweak_undo
 import defender_remover
 from updates import UpdateManager, open_mouse
+import companion_signals
 from tool_windows import FloatingTools
 from windows_setup import WindowsSetup
 from package_layout import log_path, hide_support_folders
@@ -250,6 +251,21 @@ class Api:
     def maximize(self):
         return self._set_window_state('maximize')
 
+    def _exit_from_tray(self):
+        # Keep system operations and save prompts safe. Cancel downloads we
+        # own, then close every floating window via the normal shutdown path.
+        while True:
+            active = [job for job in self.active_jobs() if job.get('state') == 'running']
+            for job in active:
+                if job.get('kind') == 'driver':
+                    self._dl_cancel.add(job['key'])
+            setup = getattr(self._windows_setup, '_process', None)
+            if (not active and not self._busy and not defender_remover.is_running()
+                    and not self._updates.status()['busy'] and (not setup or setup.poll() is not None)):
+                break
+            time.sleep(.25)
+        self.close()
+
     def _on_closing(self):
         if getattr(self, '_shutdown_complete', False):
             return True
@@ -299,6 +315,10 @@ class Api:
                 self._shutdown_complete=False
                 log('close failed\n' + traceback.format_exc())
             finally:
+                if not getattr(self, '_shutdown_complete', False) and getattr(self, '_updates', None):
+                    self._updates.reopen_version = None
+                    self._updates._set(restarting=False)
+                    self._auto_restart_committed = False
                 self._close_in_progress=False
         # Keep save/tool checks and shutdown off the bridge thread.
         threading.Thread(target=destroy, daemon=True).start()
@@ -449,7 +469,9 @@ class Api:
     def updates_status(self):
         state = self._updates.status()
         lock = getattr(self, '_auto_restart_lock', None)
-        if state.get('ready') and not state.get('restarting') and not state['busy'] and not state['checking'] and lock and lock.acquire(False):
+        if (state.get('ready') and state.get('ready_kind') not in ('installed', 'installer')
+                and not state.get('restarting') and not state['busy'] and not state['checking']
+                and lock and lock.acquire(False)):
             threading.Thread(target=self._restart_automatically, daemon=True).start()
         return state
 
@@ -520,15 +542,33 @@ class Api:
         setup = getattr(getattr(self, '_windows_setup', None), '_process', None)
         if getattr(self, '_busy', set()) or (setup is not None and setup.poll() is None):
             return {'ok': False, 'message': 'Waiting for the current system action to finish.'}
-        if defender_remover.is_running() or self._floating_tools.has_open_windows() or any(p.poll() is None for p in self._updates.processes.values()):
-            return {'ok': False, 'message': 'Close the open tool windows before restarting to apply the app update.'}
-        if self._updates.status()['busy'] or any(j.get('state') == 'running' for j in self.active_jobs()):
+        state = self._updates.status()
+        installed = state.get('ready_kind') in ('installer', 'installed')
+        if defender_remover.is_running() or (not installed and (self._floating_tools.has_open_windows()
+                or any(p.poll() is None for p in self._updates.processes.values()))):
+            return {'ok': False, 'message': 'Finish the current tool action before restarting.'}
+        if state['busy'] or any(j.get('state') == 'running' for j in self.active_jobs()):
             return {'ok': False, 'message': 'Finish or cancel active jobs before restarting.'}
-        result = self._updates.restart()
-        if result.get('ok'):
-            closing = self.close()
-            if not closing.get('ok'):
-                return closing
+        if installed:
+            with self._activity_lock:
+                if self._active_calls or self._auto_restart_committed:
+                    return {'ok': False, 'message': 'Waiting for the current action to finish.'}
+                self._auto_restart_committed = True
+        try:
+            result = self._updates.restart()
+            if result.get('ok'):
+                closing = self.close()
+                if closing.get('ok'):
+                    return result
+                result = closing
+        except Exception:
+            if installed:
+                self._auto_restart_committed = False
+            raise
+        if installed:
+            self._auto_restart_committed = False
+            self._updates.reopen_version = None
+            self._updates._set(restarting=False)
         return result
 
     def _background_start(self):
@@ -917,12 +957,16 @@ class Api:
                             "page": drivers.vendor_page(vendor)})
         except Exception as e:
             return {"error": str(e)}
+        self._driver_offers = {i: (g["url"], g["vendor"]) for i, g in enumerate(out)
+                               if g["status"] == "update" and g["url"]}
         return {"gpus": out}
 
     @traced
     def download_driver(self, url, vendor, idx=0):
         """Start a driver download as a job. Returns immediately; the UI
         follows it through the job registry."""
+        if getattr(self, '_driver_offers', {}).get(idx) != (url, vendor):
+            return {"started": False, "message": "Check for driver updates again."}
         jobkey = "driver:" + str(idx)
         with self._jobslock:
             existing = self._jobs.get(jobkey)
@@ -941,10 +985,12 @@ class Api:
                 progress=lambda f: self._job_update(jobkey, throttle=0.2,
                     progress=f, line=f"{int(f*100)}%"),
                 should_cancel=lambda: jobkey in self._dl_cancel)
-            drivers.reveal(path)
+            drivers.open_installer(
+                path, vendor, should_cancel=lambda: jobkey in self._dl_cancel,
+                status=lambda line: self._job_update(jobkey, progress=None, line=line))
             self._job_finish(jobkey, "done",
                              result={"ok": True, "path": path},
-                             line="Saved to Downloads")
+                             line="Installer opened")
         except drivers.Cancelled:
             self._job_finish(jobkey, "cancelled",
                              result={"ok": False, "cancelled": True},
@@ -1960,6 +2006,8 @@ def main():
         from native_frame import NativeFrame
         api._native_frame = NativeFrame(window.native.Handle.ToInt64())
         centre_window(window)
+        if api._updates.install_root:
+            companion_signals.watch_exit(api._exit_from_tray)
     window.events.before_show += prepare_native_window
     window.events.closing += api._on_closing
     log("window created")
@@ -1976,6 +2024,8 @@ def main():
 
     log("starting webview…")
     webview.start(gui="edgechromium", private_mode=False, debug=False)
+    if getattr(api, '_shutdown_complete', False):
+        api._updates.finish_restart()
 
 
 if __name__ == "__main__":

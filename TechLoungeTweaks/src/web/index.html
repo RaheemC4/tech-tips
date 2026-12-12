@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="frosted.css">
 <link rel="stylesheet" href="moon.css">
 <link rel="stylesheet" href="workspace.css">
+<link rel="stylesheet" href="details.css">
 </head>
 <body class="booting">
 <div id="aurora"><span class="a"></span><span class="b"></span><span class="c"></span></div>
@@ -135,11 +136,11 @@
   </div>
 </div>
 <div id="bulkStatus" class="bulkstatus" role="status" hidden></div>
-<dialog id="searchDialog" aria-label="Search tweaks and tools">
-  <div class="search-top"><input id="query" type="search" placeholder="Search tweaks and tools" aria-label="Search tweaks and tools" autofocus autocomplete="off"><button onclick="this.closest('dialog').close()">Esc</button></div>
-  <div id="matches"></div>
+<dialog id="searchDialog" closedby="any" aria-label="Search tweaks and tools">
+  <div class="search-top"><button id="searchBack" aria-label="Back" hidden></button><span id="searchIcon"></span><input id="query" type="search" placeholder="Search tweaks and tools" aria-label="Search tweaks and tools" autofocus autocomplete="off"><button onclick="this.closest('dialog').close()">Esc</button></div>
+  <div id="matches" aria-label="Search results"></div>
 </dialog>
-<dialog id="recommendDialog" aria-labelledby="recommendTitle"></dialog>
+<dialog id="recommendDialog" closedby="any" aria-labelledby="recommendTitle"></dialog>
 <script src="app-icons.js"></script>
 <script src="moon.js"></script>
 <script src="app.js"></script>

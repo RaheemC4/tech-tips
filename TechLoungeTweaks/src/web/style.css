@@ -85,57 +85,6 @@ body {
 #updatesButtonCount { display: grid; place-items: center; min-width: 17px; height: 17px;
   border-radius: 5px; background: var(--accent-2); color: var(--bg-0); font-size: 10px; }
 #updatesButtonCount[hidden] { display: none; }
-#updatesPanel { position: fixed; z-index: 900; top: 54px; right: 14px;
-  width: min(470px, calc(100vw - 28px)); max-height: calc(100vh - 68px); display: flex;
-  flex-direction: column; overflow: hidden; padding: 22px; border: 1px solid var(--stroke-hi);
-  border-top: 2px solid var(--accent-2); border-radius: 18px;
-  background: linear-gradient(135deg, var(--glow), transparent 35%), var(--bg-1); color: var(--text);
-  box-shadow: 0 24px 75px rgba(0,0,0,.6), 0 0 28px var(--glow); }
-#updatesPanel[hidden] { display: none; }
-#updatesPanel header { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
-.update-heading { display: flex; align-items: center; gap: 12px; }
-.update-emblem { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px;
-  background: var(--glow); border: 1px solid var(--accent); color: var(--accent-2); }
-.update-emblem svg { width: 23px; height: 23px; }
-.update-eyebrow, .update-label, .version-label { font-family: Consolas, monospace; letter-spacing: 1.2px; font-size: 9px; color: var(--muted); }
-.update-eyebrow { color: var(--accent-2); margin-bottom: 3px; }
-#updatesPanel h3 { font-size: 20px; letter-spacing: -.5px; }
-.update-close { width: 30px; height: 30px; border: 1px solid var(--stroke); border-radius: 8px;
-  background: rgba(255,255,255,.03); color: var(--muted); font-size: 23px; cursor: pointer; }
-.update-close:hover { color: var(--text); background: var(--glass-hi); }
-.update-summary { display: flex; align-items: center; gap: 9px; margin: 18px 0 10px; padding: 10px 12px;
-  border: 1px solid var(--stroke); border-radius: 9px; background: rgba(255,255,255,.025); flex-shrink: 0; }
-.update-summary i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-2); flex-shrink: 0; }
-[data-state="current"] .update-summary i { background: var(--good); }
-[data-state="unavailable"] .update-summary i { background: var(--warn); }
-#updateSummary { font-size: 12px; line-height: 1.5; }
-.update-body { overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--stroke-hi) transparent; }
-.update-row { display: flex; align-items: center; gap: 14px; justify-content: space-between;
-  padding: 14px 0; border-bottom: 1px solid var(--stroke); }
-.update-row-info { min-width: 0; flex: 1; }
-.update-row strong { display: block; font-size: 12px; line-height: 1.5; margin-bottom: 9px; }
-.update-row small { display: block; color: var(--muted); font-size: 10px; line-height: 1.6; margin-top: 5px; overflow-wrap: anywhere; }
-.update-row .btn { flex-shrink: 0; padding: 9px 13px; font-size: 11px; border-radius: 9px; }
-.update-actions { display: flex; flex-direction: column; gap: 6px; }
-.tool-versions { display: flex; flex-wrap: wrap; gap: 7px; font-size: 11px; color: var(--muted); }
-.tool-versions > span { display: flex; flex-direction: column; gap: 4px; min-width: 90px; padding: 7px 10px;
-  background: rgba(255,255,255,.025); border: 1px solid var(--stroke); border-radius: 7px; }
-.version-label { text-transform: uppercase; }
-.tool-versions b { font-family: Consolas, monospace; font-weight: 600; color: var(--text); line-height: 1.35; }
-.tool-versions em { display: block; font-style: normal; font-size: 9px; opacity: .8; margin-top: 2px; }
-.tool-versions .version-old, .update-row .version-old { color: var(--warn); }
-.tool-versions .version-latest { color: var(--good); }
-.tool-versions .version-unknown { color: var(--muted); font-weight: 400; }
-.update-label { margin: 18px 0 0; }
-#updateOperation { margin: 14px 0; font-size: 12px; line-height: 1.6; }
-#updateProgress { color: var(--muted); margin: 5px 0 10px; }
-#updatesPanel footer { display: flex; justify-content: space-between; gap: 12px; align-items: center;
-  padding-top: 18px; flex-shrink: 0; }
-.update-check { display: flex; align-items: center; justify-content: center; gap: 9px; border: 0;
-  padding: 12px 17px; border-radius: 10px; background: linear-gradient(120deg,var(--accent),var(--accent-2));
-  color: #fff; font-size: 12px; font-weight: 650; cursor: pointer; box-shadow: 0 6px 20px var(--glow); }
-.update-check:disabled { opacity: .6; cursor: default; }
-#updateChecked { color: var(--muted); font: 10px Consolas, monospace; text-align: right; }
 #updatesPanel button:focus-visible, #winbtns #updatesButton:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; }
 .is-checking .update-sync, [data-state="checking"] .update-check svg { animation: update-spin 1.5s linear infinite; }
 @keyframes update-spin { to { transform: rotate(360deg); } }
@@ -969,22 +918,6 @@ select:focus-visible, summary:focus-visible {
 #nvSettings { padding:10px 14px; }
 #nvSettings h3 { margin-bottom:6px; }
 .nvrow { min-height:30px; padding-top:5px; padding-bottom:5px; }
-#updatesPanel { width:min(680px,calc(100vw - 28px)); padding:16px; }
-#updatesPanel .update-emblem { width:34px; height:34px; }
-#updatesPanel h3 { font-size:19px; }
-#updatesPanel .update-summary { margin:10px 0 4px; padding:8px 10px; }
-#updatesPanel .update-row { padding:6px 0; gap:12px; }
-#updatesPanel .update-row strong { margin-bottom:4px; }
-#updatesPanel .tool-versions { gap:6px; }
-#updatesPanel .tool-versions > span { flex-direction:row; align-items:baseline; flex-wrap:wrap; gap:5px; min-width:0; padding:4px 7px; }
-#updatesPanel .tool-versions em { display:inline; margin-left:5px; }
-#updatesPanel .bundled-note { display:none; }
-#updatesPanel .update-actions { flex-direction:row; flex-wrap:wrap; justify-content:flex-end; max-width:160px; }
-#updatesPanel .update-row .btn { padding:8px 11px; }
-#updatesPanel .update-label { margin-top:10px; }
-#updatesPanel footer { padding-top:12px; }
-#updatesPanel #updateOperation { margin:8px 0; display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
-#updatesPanel #updateProgress { margin:0; }
 @media (min-width:1200px) {
   #netTweakGrid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
   #netTweakGrid .tweak { padding:12px; }
@@ -996,14 +929,6 @@ select:focus-visible, summary:focus-visible {
   .network-activities { padding:10px 14px; margin-bottom:10px; }
   #scroll:has(#netTweakGrid) .section { margin:12px 0 7px; }
 }
-
-/* The Update/Download action already identifies available updates. */
-#updatesPanel .update-row small.version-old { display:none; }
-#updatesPanel #updateOperation[hidden] { display:none; }
-#updatesPanel #updateStatus { flex-basis:100%; }
-#updatesPanel #updateCancel { padding:8px 12px; }
-
-#updatesPanel button:focus-visible { outline-offset:-2px; }
 
 /* Shared geometry for symbols: no dependence on font baselines. */
 #winbtns button:not(#updatesButton), .update-close { display:grid; place-items:center; padding:0; line-height:1; }

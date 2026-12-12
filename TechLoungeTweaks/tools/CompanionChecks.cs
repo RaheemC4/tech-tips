@@ -55,8 +55,10 @@ static class CompanionChecks {
                 if(popup.ClientSize.Width!=expected)throw new Exception("DPI width mismatch at "+dpi);
                 var footer=(Control)typeof(Popup).GetField("openFooter",flags).GetValue(popup);
                 if(footer.Bottom>popup.ClientSize.Height||footer.Top<0)throw new Exception("Footer outside viewport at "+dpi);
-                var settings=(Control)typeof(Popup).GetField("settingsButton",flags).GetValue(popup);
-                foreach(Control chrome in popup.Controls)if(chrome is Label&&chrome.Bounds.IntersectsWith(settings.Bounds))throw new Exception("Header overlaps settings at "+dpi);
+                foreach(Control chrome in popup.Controls){
+                    if(chrome is Button&&chrome.Top<popup.Pixels(108))throw new Exception("Unexpected action in the tray header");
+                    if(chrome is Label&&chrome.Right>popup.ClientSize.Width-popup.Pixels(20))throw new Exception("Header exceeds its margin at "+dpi);
+                }
                 var content=(Control)typeof(Popup).GetField("body",flags).GetValue(popup);
                 foreach(Control action in content.Controls)if(action.Text=="Speed test"&&action.Width!=content.ClientSize.Width)throw new Exception("Action width not rebuilt at "+dpi);
                 using(var bitmap=new Bitmap(popup.Width,popup.Height)){popup.DrawToBitmap(bitmap,popup.ClientRectangle);}

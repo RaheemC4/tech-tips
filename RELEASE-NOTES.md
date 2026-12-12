@@ -1,3 +1,12 @@
+## Tray, search and live feedback
+
+- Opening quick actions dismisses the hidden icons panel first. The header now shows the app name and tweak count without a separate information page. The right-click menu matches the companion. **Exit companion** closes the desktop app and its floating tools too, respecting save prompts.
+- The bell opens a redesigned Updates panel. **Restart & apply** hands the update to the tray and closes the app automatically. Background installations stay quiet.
+- Browse categories inside **Ctrl + K**, step back to the previous results and click outside a confirmation to cancel. Scrollbars follow the theme and app icons have smoother edges.
+- Switching tools during a driver download keeps Quick actions responsive. Returning to **GPU drivers** shows the current stage.
+- Speed test shows live measurements and a provisional grade in the desktop app.
+- **Download & open installer** uses the Windows Downloads location, including redirected folders. NVIDIA downloads unpack automatically. The app verifies both the package and the installer, then opens NVIDIA setup for you to choose what to install.
+
 ## Overview, Tweaks and Disk cleanup
 
 - Pin up to six switches to Overview. Find settings with Ctrl + K, move between tweak categories with a sliding selection and open specialist utilities from More tools.

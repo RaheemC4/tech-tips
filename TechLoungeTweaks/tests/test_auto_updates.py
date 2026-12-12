@@ -85,6 +85,66 @@ class AutomaticUpdatesTests(unittest.TestCase):
         api._updates.restart.assert_called_once()
         api.close.assert_called_once()
 
+    def test_running_version_detects_side_by_side_install_and_requests_one_reopen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            manager = self.manager(folder)
+            manager.install_root = Path(folder) / 'installed'
+            current = manager.install_root / 'current.txt'
+            app = manager.install_root / 'versions' / NEW['version']
+            (app / '_internal').mkdir(parents=True)
+            current.write_text(NEW['version'])
+            manager._set(items=[dict(id='app', installed=OLD['version'], action='Update')])
+            self.assertFalse(manager.status().get('ready'))
+            (app / 'TechLoungeTweaks.exe').touch()
+            metadata = app / '_internal/build-info.json'
+            metadata.write_text(json.dumps(OLD))
+            self.assertFalse(manager.status().get('ready'))
+            metadata.write_text(json.dumps(NEW))
+            state = manager.status()
+            self.assertEqual(state['ready_kind'], 'installed')
+            self.assertIsNone(state['items'][0]['action'])
+            self.assertEqual(state['items'][0]['available'], NEW['version'])
+            with patch.object(sys, 'frozen', True, create=True), patch('updates.companion_signals.available', return_value=True), \
+                    patch('updates.companion_signals.signal') as signal, patch('updates.subprocess.Popen') as run:
+                self.assertTrue(manager.restart()['ok'])
+                signal.assert_not_called()
+                manager.finish_restart()
+                manager.finish_restart()
+                signal.assert_called_once_with('Reopen-' + NEW['version'])
+                run.assert_not_called()
+            current.write_text('../untrusted')
+            self.assertFalse(manager.status().get('ready'))
+
+    @unittest.skipUnless(os.name=='nt', 'Windows companion')
+    def test_admin_staging_uses_tray_and_failure_keeps_desktop_running(self):
+        with tempfile.TemporaryDirectory() as folder:
+            manager = self.manager(folder)
+            manager.install_root = Path(folder)
+            manager._set(ready='staged', ready_kind='installer')
+            with patch.object(sys,'frozen',True,create=True), patch('ctypes.windll.shell32.IsUserAnAdmin', return_value=1), \
+                    patch('updates.companion_signals.wait_for_installer', side_effect=[None, NEW['version']]) as wait, \
+                    patch('updates.companion_signals.available', return_value=True), patch('updates.subprocess.Popen') as run:
+                self.assertFalse(manager.restart()['ok'])
+                self.assertFalse(manager.status()['restarting'])
+                self.assertTrue(manager.restart()['ok'])
+                self.assertEqual(manager.reopen_version,NEW['version'])
+                self.assertEqual(wait.call_count,2)
+                run.assert_not_called()
+
+    def test_tray_exit_waits_for_safe_finish_then_requests_desktop_shutdown(self):
+        api = Api.__new__(Api)
+        api._busy = set()
+        api._windows_setup = None
+        api._dl_cancel = set()
+        api._updates = Mock()
+        api._updates.status.return_value = {'busy':False}
+        api.active_jobs = Mock(side_effect=[[dict(kind='driver',key='driver:0',state='running')], []])
+        api.close = Mock()
+        with patch('main.defender_remover.is_running',return_value=False),patch('main.time.sleep'):
+            api._exit_from_tray()
+        self.assertIn('driver:0',api._dl_cancel)
+        api.close.assert_called_once()
+
     def test_failed_offer_does_not_prevent_other_updates(self):
         with tempfile.TemporaryDirectory() as folder:
             manager = self.manager(folder)

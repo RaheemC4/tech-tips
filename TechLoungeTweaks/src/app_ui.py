@@ -1868,12 +1868,7 @@ class App(ctk.CTk):
         note.pack(fill="x", pady=(14, 0))
         ctk.CTkLabel(
             note,
-            text="Downloads come straight from the vendor's own servers over "
-                 "HTTPS, and the app refuses any link that is not on an "
-                 "nvidia.com or amd.com host. It saves the installer to your "
-                 "Downloads folder and opens it there - it will not run an "
-                 "installer for you, so you can see exactly what you are "
-                 "about to execute.",
+            text="Drivers save to your Windows Downloads folder. After checking the publisher, the app opens the installer.",
             text_color=MUTED, justify="left", anchor="w", wraplength=820,
             font=ctk.CTkFont(family=F_REG, size=11)).pack(
             padx=18, pady=14, anchor="w")
@@ -2005,9 +2000,11 @@ class App(ctk.CTk):
         def work():
             try:
                 path = drivers.download(url, vendor, prog)
+                drivers.open_installer(path, vendor, status=lambda text:
+                    self.after(0, lambda: label.configure(text=text, text_color=MUTED)))
                 self.after(0, lambda: self._driver_got(btn, label, path, None))
             except Exception as e:
-                self.after(0, lambda: self._driver_got(btn, label, None, e))
+                self.after(0, lambda error=e: self._driver_got(btn, label, None, error))
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -2016,9 +2013,8 @@ class App(ctk.CTk):
         if err:
             label.configure(text=f"Failed: {err}", text_color=WARN_FG)
             return
-        label.configure(text="Saved to Downloads - opening folder",
+        label.configure(text="Installer opened",
                         text_color=OK_FG)
-        drivers.reveal(path)
 
     # ------------------------------------------------------ system info
     def _build_sys_page(self):

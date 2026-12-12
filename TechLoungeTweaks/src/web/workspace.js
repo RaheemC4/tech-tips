@@ -81,7 +81,10 @@ function buildNav(){
       b.querySelector('.preset-action').insertAdjacentHTML('beforeend',svg('arrow'));
     });
     H('find').onclick=openSearch;
-    H('query').oninput=searchResults;
+    H('query').oninput=()=>searchResults();
+    H('searchIcon').innerHTML=svg('search');
+    H('searchBack').innerHTML=svg('arrow');
+    H('searchBack').onclick=searchBack;
     H('colours').innerHTML=THEMES.map(([name,from,to])=>
       `<button aria-label="${name} theme" title="${name}" data-colour="${name}" style="background:linear-gradient(135deg,${from},${to})">${svg('check')}</button>`).join('');
     for(const b of H('colours').children)b.onclick=()=>applyTheme(b.dataset.colour);
@@ -232,28 +235,89 @@ function renderTweaks(category,previous=null){
   items.forEach(paintCard);
   updateWorkspace();
 }
+// Browse a small set of destinations. Typing searches every descendant.
+let searchTrail=[];
 function openSearch(){
   if(document.querySelector('dialog[open], #modal.show'))return;
-  H('query').value='';
-  searchResults();
+  const page=([route,title,icon])=>({route,title,icon});
+  const tweaks=STATE.tweaks.map(t=>({title:t.name,route:filterRoute(t.category),icon:tweakIcon(t),t}));
+  const categoryIcons={Performance:'gauge',Graphics:'monitor',GPU:'gpu',Networking:'net',Power:'zap',
+    Advanced:'wrench',System:'cpu',Privacy:'shield','Explorer & UI':'folder'};
+  const categories=STATE.cats.map(title=>{
+    const children=tweaks.filter(x=>x.t.category===title);
+    return {title,icon:categoryIcons[title]||'sliders-horizontal',children};
+  });
+  const root=[
+    {...page(sections[1]),children:[{...page(sections[1]),title:'All tweaks'},...categories]},
+    {title:'Tools',icon:'wrench',children:[...sections.slice(4,-2).map(page),
+      {...page(sections.at(-2)),children:tools.map(page)}]},
+    ...[sections[0],sections[2],sections[3],sections.at(-1)].map(page)
+  ];
+  searchTrail=[];
+  searchInto({title:'Search tweaks and tools',children:root});
   H('searchDialog').showModal();
 }
-function searchResults(){
-  const term=H('query').value.trim().toLowerCase();
-  const results=[...sections,...tools,...STATE.tweaks.map(t=>[filterRoute(t.category),t.name,tweakIcon(t),t])].filter(([route,title,,t])=>
-    (title+' '+route+' '+(t?.desc||'')).toLowerCase().includes(term));
-  H('matches').innerHTML=results.map(([,title,symbol,t],i)=>
-    `<button data-match="${i}">${svg(symbol)}${textEscape(title)}<small>${textEscape(t?.category||'')}</small></button>`).join('')||'<p>No matches found.</p>';
-  for(const b of H('matches').querySelectorAll('button'))b.onclick=()=>{
-    const [route,,,t]=results[+b.dataset.match];
-    H('searchDialog').close();show(route);
-    if(t){
-      const sw=H('tweakGrid').querySelector(`[data-sw="${CSS.escape(t.key)}"]`);
-      sw?.scrollIntoView({block:'center',behavior:'instant'});sw?.focus({preventScroll:true});
+function searchInto(group){
+  searchTrail.push({group,query:'',scroll:0});
+  searchResults(searchTrail.length===1 ? 0 : 1);
+}
+function searchBack(){
+  if(searchTrail.length<2)return;
+  searchTrail.pop();
+  searchResults(-1);
+}
+function searchResults(direction){
+  const scope=searchTrail.at(-1), query=H('query'), list=H('matches');
+  const nested=searchTrail.length>1;
+  if(direction!==undefined){
+    query.value=scope.query;
+    query.placeholder=nested?'Search in '+scope.group.title:scope.group.title;
+    query.setAttribute('aria-label',query.placeholder);
+    H('searchBack').hidden=!nested;
+    H('searchIcon').hidden=nested;
+    query.focus({preventScroll:true});
+  }
+  const term=query.value.trim().toLowerCase();
+  const words=term.split(/\s+/);
+  const results=[];
+  function collect(items){
+    for(const item of items){
+      const text=[item.title,item.route,item.t?.category,item.t?.desc].join(' ').toLowerCase();
+      if(!term || words.every(word=>text.includes(word)))results.push(item);
+      if(term && item.children)collect(item.children);
+    }
+  }
+  collect(scope.group.children);
+  if(term)results.sort((a,b)=>Number(b.title.toLowerCase().startsWith(term))-Number(a.title.toLowerCase().startsWith(term)));
+  list.innerHTML=results.map(({title,icon,children,t},i)=>
+    `<button data-match="${i}">${svg(icon)}<span>${textEscape(title)}</span>${children?svg('chevron-right'):t && term?`<small>${textEscape(t.category)}</small>`:''}</button>`).join('')||
+    '<p>No matches. Try a different name.</p>';
+  list.scrollTop=direction===-1?scope.scroll:0;
+  if(direction)enterPage(list,direction);
+  list.onclick=e=>{
+    const button=e.target.closest('button[data-match]');
+    if(!button)return;
+    const item=results[+button.dataset.match];
+    if(item.children){
+      scope.query=query.value;
+      scope.scroll=list.scrollTop;
+      searchInto(item);
+      return;
+    }
+    H('searchDialog').close();
+    show(item.route);
+    if(item.t){
+      const sw=H('tweakGrid').querySelector(`[data-sw="${CSS.escape(item.t.key)}"]`);
+      sw?.scrollIntoView({block:'center',behavior:'instant'});
+      sw?.focus({preventScroll:true});
     }
   };
 }
 H('searchDialog').onkeydown=e=>{
+  if(e.isComposing)return;
+  if((e.key==='Backspace' && !H('query').value) || (e.key==='ArrowLeft' && e.altKey)){
+    e.preventDefault();searchBack();return;
+  }
   if(e.key==='Enter' && e.target===H('query')){e.preventDefault();H('matches').querySelector('button')?.click();}
   if(['ArrowDown','ArrowUp'].includes(e.key)){
     e.preventDefault();

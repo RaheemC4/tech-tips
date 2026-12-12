@@ -31,7 +31,6 @@ body{--surface:#15181f;--space:clamp(20px,2.65vw,48px);--gap:clamp(14px,1.34vw,2
 #updatesButton:is(:hover,[aria-expanded=true]){background:#ffffff0a;color:white}
 #updatesButton.has-update::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent-3);position:absolute;top:5px;right:6px;box-shadow:0 0 0 2px #0c0e14}
 #updatesButton>span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
-#updatesPanel{top:84px;right:var(--space);max-height:calc(100vh - 96px)}
 #main #scroll{padding:3px var(--space) 16px;scroll-behavior:auto}
 #main .page{animation:none;max-width:1600px;margin:auto}
 :is(.surface,#find,#updatesButton,#searchDialog) svg{width:18px;height:18px;color:#a3aec7;flex:none}

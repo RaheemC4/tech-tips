@@ -169,11 +169,11 @@ async function api(name, ...args) {
   if (bridgeReady() && window.pywebview.api[name]) {
     try {
       const r = await window.pywebview.api[name](...args);
-      if (r && r.__error__) { LAST_ERR = name + ': ' + r.__error__; banner(LAST_ERR); }
+      if (r && r.__error__) { LAST_ERR = name + ': ' + r.__error__; if(name!=='updates_restart') banner(LAST_ERR); }
       return r;
     } catch (e) {
       LAST_ERR = name + ': ' + (e && e.message ? e.message : e);
-      banner(LAST_ERR);
+      if(name!=='updates_restart') banner(LAST_ERR);
       return null;
     }
   }
@@ -226,7 +226,8 @@ let STATE = { tweaks: [], cats: [], page: 'Home', specs: {}, admin: true };
 
 let pageHistoryStarted = false;
 function navigateHistory(direction) {
-  if (!H('modal')?.classList.contains('show')) history.go(direction);
+  if (H('searchDialog').open && direction<0) searchBack();
+  else if (!document.querySelector('dialog[open], #modal.show')) history.go(direction);
 }
 window.addEventListener('popstate', e => { if (e.state?.tlPage) show(e.state.tlPage, false); });
 document.addEventListener('mouseup', e => {
@@ -236,7 +237,7 @@ for (const type of ['mousedown','auxclick']) document.addEventListener(type, e =
   if (e.button === 3 || e.button === 4) e.preventDefault();
 });
 document.addEventListener('keydown', e => {
-  if (e.altKey && ['ArrowLeft','ArrowRight'].includes(e.key)) {
+  if (!e.defaultPrevented && e.altKey && ['ArrowLeft','ArrowRight'].includes(e.key)) {
     e.preventDefault(); navigateHistory(e.key === 'ArrowLeft' ? -1 : 1);
   }
 });
@@ -967,11 +968,10 @@ async function pageDrivers() {
       <span id="drvStatus" style="color:var(--muted);font-size:12px"></span></div>
      <div id="drvList"><div class="card">Querying vendor...</div></div>
      <div class="card" style="margin-top:14px"><p style="color:var(--muted);font-size:11.5px;line-height:1.6">
-     Downloads come straight from the vendor's own servers over HTTPS, and the app
-     refuses any link that is not on an nvidia.com or amd.com host. It saves the
-     installer to your Downloads folder and opens it there - it will not run an
-     installer for you.</p></div>`);
+     The driver saves to your Windows Downloads folder. Once the publisher is verified, the installer opens so you can choose what to install.</p></div>`);
+  const list=H('drvList');
   const d = await api('check_drivers');
+  if (!list.isConnected) return;
   H('drvStatus').textContent = 'Checked at ' + new Date().toLocaleTimeString();
   if (!d || d.error || !d.gpus) {
     H('drvList').innerHTML = `<div class="card">Could not check: ${d && d.error || 'unknown'}</div>`;
@@ -987,24 +987,24 @@ async function pageDrivers() {
     const LABEL = { current: 'UP TO DATE', ahead: 'NEWER THAN VENDOR',
                     update: 'UPDATE AVAILABLE', unknown: 'NOT CHECKED' };
     return `<div class="card" style="margin-bottom:11px">
-      <div class="row"><b style="font-size:15px">${g.name}</b>
+      <div class="row"><b style="font-size:15px">${textEscape(g.name)}</b>
       <div class="spacer"></div>
       <span class="badge ${good ? 'on' : ''}"
         style="${needsUpdate ? 'background:rgba(255,190,61,.14);color:var(--warn)' : ''}">
         ${LABEL[st] || 'NOT CHECKED'}</span></div>
       <div class="row" style="margin-top:14px;gap:34px">
         <div><div class="label">INSTALLED</div>
-          <div style="font-size:19px;font-family:ui-monospace,Consolas,monospace">${g.installed}</div></div>
+          <div style="font-size:19px;font-family:ui-monospace,Consolas,monospace">${textEscape(g.installed)}</div></div>
         ${g.latest ? `<div><div class="label">LATEST</div>
           <div style="font-size:19px;font-family:ui-monospace,Consolas,monospace;
-            color:${needsUpdate ? 'var(--warn)' : 'var(--good)'}">${g.latest}</div></div>` : ''}
+            color:${needsUpdate ? 'var(--warn)' : 'var(--good)'}">${textEscape(g.latest)}</div></div>` : ''}
       </div>
       ${st === 'ahead' ? `<div style="margin-top:10px;font-size:12px;color:var(--muted)">
         Your driver is newer than the newest one NVIDIA lists for this card -
         usually a beta, a hotfix, or one that came via the NVIDIA app. Nothing
         to do.</div>` : ''}
       <div class="row" style="margin-top:15px">
-        ${needsUpdate ? `<button class="btn" data-dl="${i}">Download Driver</button>` : ''}
+        ${needsUpdate ? `<button class="btn" data-dl="${i}">Download &amp; open installer</button>` : ''}
         <button class="btn ghost" onclick="api('open_url','${g.page}')">Open vendor page</button>
         <span id="dlp${i}" style="color:var(--muted);font-size:11.5px"></span></div>
     </div>`;
@@ -1035,7 +1035,7 @@ async function pageDrivers() {
         H('dlp' + i).textContent = job.line || 'Downloading...';
       } else if (job && job.result) {
         const r = job.result;
-        H('dlp' + i).textContent = r.ok ? 'Saved to Downloads'
+        H('dlp' + i).textContent = r.ok ? 'Installer opened'
           : (r.cancelled ? 'Cancelled' : 'Failed: ' + (r.error || ''));
       }
     };
@@ -1044,7 +1044,8 @@ async function pageDrivers() {
 
     b.onclick = async () => {
       paint({state: 'running', progress: 0, line: 'Starting...'});
-      await api('download_driver', g.url, g.vendor, i);
+      const result=await api('download_driver', g.url, g.vendor, i);
+      if (!result?.started) paint(result?.job || {state:'error',result:{error:result?.message || 'Check for updates again.'}});
     };
     cancel.onclick = () => api('cancel_download', jobkey);
   });
@@ -1346,15 +1347,38 @@ function appIcon(id) {
   const labels = {shiftd: 'S', vcredist: 'C++', directx: 'DX', dotnet8: '.NET'};
   return labels[id]
     ? `<span class="app-icon app-icon-${id}" aria-hidden="true">${labels[id]}</span>`
-    : `<span class="app-icon app-brand-icon" aria-hidden="true">${APP_BRAND_ICONS[id] || icon('box')}</span>`;
+    : `<span class="app-icon app-brand-icon" aria-hidden="true">${APP_BRAND_ICONS[id] || svg('box')}</span>`;
+}
+
+// Some GPU drivers rasterise small, complex SVG paths with hard edges.
+// Supersample each visible brand once. A mask keeps theme changes instant.
+const brandMasks=new Map();
+function smoothAppIcons(){
+  for(const tile of document.querySelectorAll('.app-group:not([hidden]) .app-brand-icon')){
+    const svg=tile.querySelector('svg'), path=svg?.querySelector('path:only-of-type');
+    if(!path || svg.hasAttribute('stroke'))continue;
+    const d=path.getAttribute('d');
+    if(!brandMasks.has(d)){
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=192;
+      const ctx=canvas.getContext('2d');
+      if(!ctx)continue;
+      ctx.scale(8,8);
+      ctx.fill(new Path2D(d));
+      brandMasks.set(d,`url("${canvas.toDataURL()}")`);
+    }
+    tile.style.maskImage=brandMasks.get(d);
+    tile.classList.add('smooth');
+  }
 }
 
 async function pageApps() {
   pageShell('Install Apps', {crumb: 'Tools › Install Apps',
     text: 'File conversion, archive extraction, runtimes, browsers, game clients and Discord setup.'},
     `<div id="appsBody"><div class="card">Loading the catalogue...</div></div>`);
+  const host=H('appsBody');
   const cat = APPCACHE || await api('app_catalog');
-  if (!cat) return;
+  if (!cat?.groups || !host.isConnected) return;
   APPCACHE = cat;
 
   const groups = cat.groups.map(g => {
@@ -1402,14 +1426,20 @@ async function pageApps() {
 
   document.querySelectorAll('[data-app-category]').forEach(button => {
     button.onclick = () => {
+      if(APP_GROUP===button.dataset.appCategory)return;
+      const direction=Math.sign(cat.groups.indexOf(button.dataset.appCategory)-cat.groups.indexOf(APP_GROUP));
       APP_GROUP = button.dataset.appCategory;
       document.querySelectorAll('[data-app-category]').forEach(b => b.setAttribute('aria-pressed', b === button));
       document.querySelectorAll('[data-app-group]').forEach(panel => panel.hidden = panel.dataset.appGroup !== APP_GROUP);
+      smoothAppIcons();
+      const group=document.querySelector('.app-group:not([hidden])');
+      if(group)enterPage(group,direction);
       H('storeCard').hidden = APP_GROUP !== 'File tools';
       H('scroll').scrollTop = 0;
     };
   });
   H('storeCard').hidden = APP_GROUP !== 'File tools';
+  smoothAppIcons();
   wireApps(cat);
   wireStoreCard();
   restoreJobs();
@@ -1608,34 +1638,34 @@ function pageNetworking() {
       <button class="btn ghost" onclick="netBulk(true)">Optimize Network</button>
       <button class="btn ghost" onclick="netBulk(false)">Revert Network</button>
       <div class="spacer"></div>
-      <span id="netStatus" style="color:var(--muted);font-size:11.5px">Saturates the line for about 30 seconds.</span></div>
+      <span id="netStatus" role="status" style="color:var(--muted);font-size:11.5px">Saturates the line for about 30 seconds.</span></div>
      <div class="bar" style="margin-bottom:16px"><i id="netBar"></i></div>
-     <div class="grid network-metrics">
-       <div class="card"><div class="label">BUFFERBLOAT GRADE <span class="info" ${tipAttr('bloat')}>?</span></div>
+     <div class="grid network-metrics" id="netMetrics">
+       <div class="card"><div class="label">Bufferbloat grade <span class="info" ${tipAttr('bloat')}>?</span></div>
          <div style="display:flex;align-items:center;gap:16px;margin-top:14px">
            <b id="grade" style="font-size:44px;color:var(--muted)">—</b>
            <div style="flex:1"><div class="bar" id="gradeMeter" role="meter" aria-label="Bufferbloat grade" aria-valuemin="0" aria-valuemax="6" aria-valuetext="Run a test" style="height:22px;border-radius:11px">
              <i id="gradeBar" style="width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2))"></i></div></div></div>
          <div class="grade-legend" aria-label="Bufferbloat grades: added latency under load"><span class="grade-caption">Added latency (ms):</span><span><b>A+</b> &lt;5</span><span><b>A</b> 5–&lt;30</span><span><b>B</b> 30–&lt;60</span><span><b>C</b> 60–&lt;200</span><span><b>D</b> 200–&lt;400</span><span><b>F</b> ≥400</span></div>
          <p id="verdict" style="color:var(--muted);font-size:12px;margin-top:12px">Run a test to measure your connection.</p></div>
-       <div class="card"><div class="label">INTERNET SPEED <span class="info" ${tipAttr('speed')}>?</span></div>
-         <div style="margin-top:14px"><div class="row"><span style="color:var(--muted);font-size:11.5px">Download</span>
+       <div class="card"><div class="label">Internet speed <span class="info" ${tipAttr('speed')}>?</span></div>
+         <div class="speed-reading" data-phase="download"><div class="row"><span>${svg('arrow')}Download</span>
            <div class="spacer"></div><b id="dl" style="font-size:18px">—</b></div>
            <div class="bar"><i id="dlBar"></i></div></div>
-         <div style="margin-top:14px"><div class="row"><span style="color:var(--muted);font-size:11.5px">Upload</span>
+         <div class="speed-reading" data-phase="upload"><div class="row"><span>${svg('arrow')}Upload</span>
            <div class="spacer"></div><b id="ul" style="font-size:18px">—</b></div>
            <div class="bar"><i id="ulBar" style="background:linear-gradient(90deg,var(--accent),var(--accent-2))"></i></div></div></div>
-       <div class="card"><div class="label">LATENCY <span class="info" ${tipAttr('lat')}>?</span></div>
-         <div class="row" style="margin-top:14px;gap:20px">
-           ${['Idle','Download','Upload'].map((n, i) => `<div><div style="font-size:10px;color:var(--faint)">${n}</div>
+       <div class="card"><div class="label">Latency <span class="info" ${tipAttr('lat')}>?</span></div>
+         <div class="row latency-readings">
+           ${['Idle','Download','Upload'].map((n, i) => `<div data-phase="${n.toLowerCase()}"><div style="font-size:10px;color:var(--faint)">${n}</div>
              <b id="lat${i}" style="font-size:21px">—</b></div>`).join('')}</div>
          <div class="row" style="margin-top:14px"><span style="color:var(--muted);font-size:11.5px">Jitter
            <span class="info" ${tipAttr('jit')}>?</span></span>
            <div class="spacer"></div><b id="jit" style="font-size:15px">—</b></div></div>
      </div>
-     <div class="card network-activities"><div class="label">YOUR CONNECTION <span class="info" ${tipAttr('conn')}>?</span></div>
+     <div class="card network-activities"><div class="label">Your connection <span class="info" ${tipAttr('conn')}>?</span></div>
        <div id="connRows" style="margin-top:12px"></div></div>
-     <div class="section">NETWORK TWEAKS</div>
+     <div class="section">Network tweaks</div>
      <div class="grid g3" id="netTweakGrid"></div>`);
   renderTweaksInto(items, 'Networking');
   H('netRun').onclick = runNetTest;
@@ -1664,38 +1694,85 @@ function renderTweaksInto(items, cat) {
 async function netBulk(on) {
   return applyCategory('Networking', on);
 }
-const fmtSpeed = m => !m ? '—' : (m >= 1000 ? (m / 1000).toFixed(2) + ' Gbps' : Math.round(m) + ' Mbps');
-const NET_JOB = { running:false, result:null, progress:null, partial:null };
+const fmtSpeed = m => m >= 1000 ? (m/1000).toFixed(2)+' Gbps' : (m<10?m.toFixed(1):Math.round(m))+' Mbps';
+const NET_JOB = {running:false, result:null, progress:null, partial:null};
 function restoreNetView() {
   if (!H('netRun')) return;
   H('netRun').hidden = NET_JOB.running;
-  if (NET_JOB.progress) {
-    H('netStatus').textContent = NET_JOB.progress.label + '...';
-    H('netBar').style.width = Math.min(100, NET_JOB.progress.frac * 100) + '%';
-  }
-  if (NET_JOB.partial) paintNet(NET_JOB.partial.res, NET_JOB.partial.stage);
-  if (NET_JOB.result) paintNetResult(NET_JOB.result);
+  H('netStatus').classList.toggle('testing',NET_JOB.running);
+  if (NET_JOB.result) { paintNetResult(NET_JOB.result); return; }
+  if (NET_JOB.progress) paintNetProgress(NET_JOB.progress);
+  if (NET_JOB.partial) paintNet(NET_JOB.partial);
+}
+function paintNetProgress({label,frac}) {
+  const status=H('netStatus');
+  if (!status || STATE.page!=='Networking') return;
+  const text=label+'…';
+  if (status.textContent!==text) status.textContent=text;
+  // Each backend phase reports its own fraction. Keep the overall line moving forward.
+  const [start,span]=({
+    'Measuring idle latency':[0,14],
+    'Selecting download server':[14,0],
+    'Testing download':[14,43],
+    'Testing upload':[57,43]
+  })[label]||[0,100];
+  H('netBar').style.width=(start+span*Math.min(1,Math.max(0,frac)))+'%';
 }
 window.py_netprogress = d => {
-  NET_JOB.progress = d;
-  if (H('netStatus')) H('netStatus').textContent = d.label + '...';
-  if (H('netBar')) H('netBar').style.width = Math.min(100, d.frac * 100) + '%';
+  if (!NET_JOB.running) return;
+  NET_JOB.progress=d;
+  paintNetProgress(d);
 };
-window.py_netpartial = d => { NET_JOB.partial = d; paintNet(d.res, d.stage); };
-function paintNet(r, stage) {
-  const ms = v => v ? Math.round(v) + ' ms' : '—';
-  if (r.idle && H('lat0')) H('lat0').textContent = ms(r.idle.med);
-  if (stage === 'download' || r.down) {
-    if (H('dl')) { H('dl').textContent = fmtSpeed(r.download_mbps);
-      H('dlBar').style.width = Math.min(100, (r.download_mbps || 0) / 2500 * 100) + '%'; }
-    if (r.down && H('lat1')) H('lat1').textContent = ms(r.down.med);
+// Start each 200 ms interval at the number actually on screen. A newer
+// measurement, a final result or a page change stops the previous animation.
+function netValue(id,value,format,animate) {
+  const el=H(id);
+  cancelAnimationFrame(el.frame);
+  const from=el.reading;
+  function put(v) {
+    el.reading=v;
+    const text=Number.isFinite(v)?format(v):'—';
+    if (text!==el.textContent) el.textContent=text;
   }
-  if (stage === 'upload' || r.up) {
-    if (H('ul')) { H('ul').textContent = fmtSpeed(r.upload_mbps);
-      H('ulBar').style.width = Math.min(100, (r.upload_mbps || 0) / 1000 * 100) + '%'; }
-    if (r.up && H('lat2')) H('lat2').textContent = ms(r.up.med);
+  if (!animate || !motionAllowed() || !Number.isFinite(from) ||
+      !Number.isFinite(value) || format(from)===format(value)) { put(value);return; }
+  const start=performance.now();
+  function step(now) {
+    if (!el.isConnected || STATE.page!=='Networking' || !NET_JOB.running || !motionAllowed()) { put(value);return; }
+    const t=Math.min(1,Math.max(0,(now-start)/200));
+    put(from+(value-from)*t*(2-t));
+    if(t<1) el.frame=requestAnimationFrame(step);
   }
+  el.frame=requestAnimationFrame(step);
 }
+function paintGrade(grade,increase) {
+  const rank = { 'A+':6, A:5, B:4, C:3, D:2, F:1 }[grade] || 0;
+  H('gradeBar').style.width = (rank / 6 * 100) + '%';
+  if(rank) H('gradeMeter').setAttribute('aria-valuenow',String(rank));
+  else H('gradeMeter').removeAttribute('aria-valuenow');
+  H('gradeMeter').setAttribute('aria-valuetext',rank ? `Grade ${grade}${Number.isFinite(increase) ? ': ' + increase.toFixed(1) + ' ms added latency' : ''}` : 'Grade unavailable');
+  H('grade').textContent = rank ? grade : '—';
+  H('grade').style.color = !rank?'var(--muted)':rank>=4?'var(--good)':rank>=2?'var(--warn)':'var(--bad)';
+}
+function paintNet({res:r,stage},animate=false) {
+  if (!H('netMetrics') || STATE.page!=='Networking') return;
+  H('netMetrics').dataset.phase=r.live_fields?stage:'';
+  const ms=v=>Math.round(v)+' ms';
+  netValue('lat0',r.idle_ms ?? r.idle?.med,ms,animate);
+  for(const [id,field,lat,latency,scale] of [['dl','download_mbps','lat1','down',2500],['ul','upload_mbps','lat2','up',1000]]) {
+    const value=r[field]>0?r[field]:null;
+    netValue(id,value,fmtSpeed,animate);
+    H(id+'Bar').style.width=Math.min(100,Math.sqrt((value||0)/scale)*100)+'%';
+    netValue(lat,value ? r[latency+'_ms'] ?? r[latency]?.med : null,ms,animate);
+  }
+  paintGrade(r.grade,r.increase_ms);
+  if (NET_JOB.running) H('verdict').textContent=r.grade?'Live estimate · testing your connection…':'Measuring how your connection handles traffic…';
+}
+window.py_netpartial = window.py_netlive = d => {
+  if (!NET_JOB.running) return;
+  NET_JOB.partial=d;
+  paintNet(d,!!d.res.live_fields);
+};
 async function runNetTest() {
   if (NET_JOB.running) return;
   Object.assign(NET_JOB, {running:true, result:null, progress:null, partial:null});
@@ -1704,25 +1781,33 @@ async function runNetTest() {
   H('netStatus').style.color = 'var(--muted)';
   ['netBar','dlBar','ulBar'].forEach(id => { H(id).style.width = '0%'; });
   ['lat0','lat1','lat2','dl','ul','jit'].forEach(i => { if (H(i)) H(i).textContent = '—'; });
-  H('grade').textContent = '—';
-  H('gradeBar').style.width = '0%';
-  H('gradeMeter').removeAttribute('aria-valuenow');
-  H('gradeMeter').setAttribute('aria-valuetext','Test running');
+  paintNet({res:{}});
+  H('netStatus').classList.add('testing');
+  for(const el of H('connRows').querySelectorAll('.badge')){
+    el.textContent='—';el.className='badge';el.removeAttribute('style');el.removeAttribute('aria-label');
+  }
   let r;
   try { r = await api('nettest'); }
   catch (error) { r = {error:String(error)}; }
   NET_JOB.running = false;
-  NET_JOB.result = r || {error:'Test failed'};
+  NET_JOB.result = r && !r.__error__ ? r : {error:'Test failed'};
   restoreNetView();
 }
 function paintNetResult(r) {
   if (!H('netRun')) return;
   H('netRun').hidden = false; H('netRun').textContent = 'Test again';
+  H('netStatus').classList.remove('testing');
+  H('netMetrics').dataset.phase='';
+  H('netBar').style.width=r?.error?'0%':'100%';
   H('netStatus').style.color = 'var(--muted)';
   if (!r || r.error) { H('netStatus').textContent = (r && r.error) || 'Test failed';
-    H('netStatus').style.color = 'var(--warn)'; return; }
-  paintNet(r, 'all');
-  const ms = v => v ? Math.round(v) + ' ms' : '—';
+    H('netStatus').style.color = 'var(--warn)';
+    paintNet({res:{}});
+    H('verdict').textContent = 'Test incomplete. Check your connection and try again.';
+    return;
+  }
+  paintNet({res:r});
+  const ms = v => Number.isFinite(v) ? Math.round(v) + ' ms' : '—';
   const j = r.idle_jitter, lj = r.jitter_ms;
   H('jit').textContent = (lj && j && lj > j * 1.5) ? `${Math.round(j)} / ${Math.round(lj)} ms` : ms(j);
   H('jit').style.color = j == null ? 'var(--text)' : (j < 5 ? 'var(--good)' : j < 20 ? 'var(--warn)' : 'var(--bad)');
@@ -1733,14 +1818,8 @@ function paintNetResult(r) {
     el.className = 'badge ' + (ok ? 'on' : '');
     if (ok === false) el.style.cssText = 'background:rgba(255,93,108,.14);color:var(--bad)';
   });
-  const rank = { 'A+':6, A:5, B:4, C:3, D:2, F:1 }[r.grade] || 0;
-  H('gradeBar').style.width = (rank / 6 * 100) + '%';
-  H('gradeMeter').setAttribute('aria-valuenow',String(rank));
-  H('gradeMeter').setAttribute('aria-valuetext',rank ? `Grade ${r.grade}${Number.isFinite(r.increase_ms) ? ': ' + r.increase_ms.toFixed(1) + ' ms added latency' : ''}` : 'Grade unavailable');
-  H('grade').textContent = r.grade;
-  H('grade').style.color = ['A+','A','B'].includes(r.grade) ? 'var(--good)'
-    : ['C','D'].includes(r.grade) ? 'var(--warn)' : 'var(--bad)';
-  H('verdict').textContent = r.verdict + ` (base ping ${Math.round(r.idle_ms)} ms)`;
+  H('verdict').textContent = (r.verdict || 'Test complete.') +
+    (Number.isFinite(r.idle_ms) ? ` (base ping ${Math.round(r.idle_ms)} ms)` : '');
   H('netStatus').textContent = r.increase_ms != null
     ? `Latency rose ${Math.round(r.increase_ms)} ms under load.` : 'Done.';
 }
@@ -1778,7 +1857,27 @@ function paintNetResult(r) {
 
 /* ---------- generic confirm modal ---------- */
 let modalReturnFocus = null;
-function showModal(html) {
+// Older WebView2 builds lack dialog light dismissal. Require a whole click
+// outside the card, so selecting text or dragging out cannot cancel it.
+function dismissOutside(overlay, cancel) {
+  let startedOutside = false;
+  function outside(e) {
+    if (e.target !== overlay || e.button !== 0) return false;
+    if (overlay.tagName !== 'DIALOG') return true;
+    const r = overlay.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom;
+  }
+  overlay.onpointerdown = e => { startedOutside = outside(e); };
+  overlay.onpointercancel = () => { startedOutside = false; };
+  overlay.onclick = e => {
+    if (startedOutside && outside(e)) cancel();
+    startedOutside = false;
+  };
+}
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  document.querySelectorAll('dialog[closedby="any"]').forEach(d => dismissOutside(d, () => d.close()));
+}
+function showModal(html, cancel = closeModal) {
   let o = document.getElementById('modal');
   if (!o) { o = document.createElement('div'); o.id = 'modal';
             o.className = 'modal-overlay'; document.body.appendChild(o); }
@@ -1794,14 +1893,14 @@ function showModal(html) {
   o.tabIndex = -1;
   (controls().find(e => /^cancel$/i.test(e.textContent.trim())) || controls()[0] || o).focus();
   o.onkeydown = e => {
-    if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); cancel(); return; }
     if (e.key !== 'Tab') return;
     const list = controls(), first = list[0], last = list[list.length-1];
     if (!first) { e.preventDefault(); o.focus(); }
     else if (e.shiftKey && (document.activeElement === first || document.activeElement === o)) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   };
-  o.onclick = e => { if (e.target === o) closeModal(); };
+  dismissOutside(o, cancel);
 }
 function closeModal() {
   const o = document.getElementById('modal');

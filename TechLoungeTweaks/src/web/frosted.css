@@ -23,7 +23,7 @@ body {
 .btn.ghost, .apps-categories, .nav.active { background:rgba(255,255,255,.065); }
 .card:hover { border-color:transparent; }
 .btn:active:not(:disabled) { transform:translateY(1px); }
-#themepop, .modalbox, #updatesPanel { background:color-mix(in srgb,var(--accent) 18%,#1b2738); }
+#themepop, .modalbox { background:var(--surface); }
 @media(prefers-reduced-transparency:reduce), (prefers-contrast:more) {
   #main { backdrop-filter:none; background:color-mix(in srgb,var(--accent) 14%,#182333); }
   .card,.statgrid > .card:first-child,#bulkRow,.extra-tool { background:color-mix(in srgb,var(--accent) 14%,#253246); }

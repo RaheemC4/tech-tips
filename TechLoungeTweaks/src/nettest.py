@@ -338,6 +338,8 @@ def run_test(progress=None, duration=12, on_partial=None, on_live=None):
         snapshot[field] = rate
         fields = [field]
         loaded = median(latency[-5:])
+        if rate > 0 and loaded is not None:
+            snapshot["down_ms" if stage == "download" else "up_ms"] = loaded
         complete_download = stage == "download" or (result.get("download_mbps") or 0) > 0
         if rate > 0 and complete_download and loaded is not None and result.get("idle_ms") is not None:
             worst = max(loaded, result.get("down_ms") or loaded)

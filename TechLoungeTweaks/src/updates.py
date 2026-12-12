@@ -21,6 +21,7 @@ import urllib.parse
 import uuid
 import zipfile
 from update_lock import update_lease
+import companion_signals
 
 APP_REPO = 'RaheemC4/tech-tips'
 RAW = 'https://raw.githubusercontent.com/' + APP_REPO + '/main/TechLoungeTweaks/'
@@ -294,6 +295,7 @@ class UpdateManager:
         self.started = False
         self.automatic = False
         self.auto_timer = None
+        self.reopen_version = None
 
     @staticmethod
     def _build_info():
@@ -302,9 +304,34 @@ class UpdateManager:
         except (OSError, ValueError):
             return {'version': '0', 'built_utc': ''}
 
+    def _installed_update(self):
+        """A running desktop can predate the build already selected by the tray."""
+        if not self.install_root:
+            return None
+        try:
+            current = (self.install_root / 'current.txt').read_text().strip()
+            if current == self.build.get('version') or not re.fullmatch(r'\d{4}\.\d{2}\.\d{2}\.\d{6}', current):
+                return None
+            folder = self.install_root / 'versions' / current
+            if not (folder / 'TechLoungeTweaks.exe').is_file():
+                return None
+            info = json.loads((folder / '_internal/build-info.json').read_text())
+            if info.get('version') == current and newer_app(info, self.build):
+                return current
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+        return None
+
     def status(self):
         with self.lock:
-            return copy.deepcopy(self.state)
+            state = copy.deepcopy(self.state)
+        current = self._installed_update()
+        if current:
+            state.update(ready=True, ready_kind='installed')
+            for row in state['items']:
+                if row['id'] == 'app':
+                    row.update(available=current, action=None, status='ready', check_error=False)
+        return state
 
     def _set(self, **values):
         with self.lock:
@@ -485,7 +512,7 @@ class UpdateManager:
             pending = {key: copy.deepcopy(offer) for key, offer in self.offers.items()}
             if not pending:
                 failed = any(row.get('check_error') for row in self.state['items'])
-                message = ('App update ready. Restarting automatically when idle.' if self.state.get('ready') else
+                message = ('App update ready. Restart to apply.' if self.state.get('ready') else
                            'Some publishers could not be checked. Automatic checks will retry.' if failed else 'Everything is up to date.')
                 self.state['message'] = message
                 return {'ok': not failed, 'message': message}
@@ -508,7 +535,7 @@ class UpdateManager:
                     errors[key] = self.status()['message']
             message = ('Updates cancelled; completed updates were kept.' if self.cancel.is_set() else
                        'Some updates are deferred or failed and will retry automatically.' if errors else
-                       'App update ready. Restarting automatically when idle.' if self.status().get('ready') else
+                       'App update ready. Restart to apply.' if self.status().get('ready') else
                        'Everything is up to date.')
             self._set(message=message, update_errors=errors)
             return {'ok': not errors and not self.cancel.is_set(), 'message': message}
@@ -553,6 +580,8 @@ class UpdateManager:
                     if self.cancel.is_set():
                         raise InterruptedError('Update cancelled.')
                     if key == 'app':
+                        if self.install_root and offer.get('distribution') == 'installer':
+                            archive.replace(self.root / 'pending-installer.zip')
                         self._stage_app(unpacked, offer)
                     else:
                         exe = [p for p in unpacked.rglob('*.exe') if p.name.lower() == TOOLS[key]['exe'].lower()]
@@ -603,7 +632,7 @@ class UpdateManager:
         shutil.move(str(payload), target)
         kind = 'installer' if installer else 'portable'
         atomic_json(self.root / 'pending-app.json', dict(folder=target.name, version=offer['version'], kind=kind))
-        self._set(ready=str(target), ready_kind=kind, message='App update ready. Restarting automatically when idle.')
+        self._set(ready=str(target), ready_kind=kind, message='App update ready. Restart to apply.')
 
     def _complete_offer(self, key, installed):
         with self.lock:
@@ -706,24 +735,53 @@ class UpdateManager:
             return {'ok': False, 'message': str(exc)}
         return self.start(manual=True)
 
+    def _restart_installed(self):
+        # Do not launch files from a per-user directory with admin rights.
+        # A signal can only ask the tray to apply its verified release or open
+        # the version it is already running. No executable path is passed.
+        try:
+            current = self._installed_update() or companion_signals.wait_for_installer(self._installed_update)
+            if current:
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline:
+                    if companion_signals.available('Reopen-' + current):
+                        self.reopen_version = current
+                        return {'ok': True}
+                    time.sleep(.1)
+        except (OSError, ImportError):
+            pass
+        self._set(restarting=False)
+        return {'ok': False, 'message': 'The tray could not finish the update. Keep the companion running and try again.'}
+
+    def finish_restart(self):
+        if self.reopen_version:
+            companion_signals.signal('Reopen-' + self.reopen_version)
+            self.reopen_version = None
+
     def restart(self):
-        if self.status().get('restarting'):
-            return {'ok': True}
-        ready = self.status().get('ready')
+        state = self.status()
+        ready = state.get('ready')
         if not ready or not getattr(sys, 'frozen', False):
             return {'ok': False, 'message': 'No app update is ready.'}
-        # The per-user cache cannot supply executable code to an elevated process.
         if os.name == 'nt':
             import ctypes
             try:
                 elevated = ctypes.windll.shell32.IsUserAnAdmin()
             except OSError:
                 elevated = True
+            if state.get('ready_kind') == 'installed' or (elevated and state.get('ready_kind') == 'installer' and self.install_root):
+                with self.lock:
+                    if self.state.get('restarting'):
+                        return {'ok': False, 'message': 'Restart already in progress.'}
+                    self.state['restarting'] = True
+                return self._restart_installed()
             if elevated:
-                return {'ok': False, 'message': 'Close the app so the standard-user tray can install the update.'}
+                return {'ok': False, 'message': 'Use the installed app to apply this update.'}
+        if state.get('restarting'):
+            return {'ok': True}
         try:
             path = Path(ready).resolve()
-            installer = self.status().get('ready_kind') == 'installer'
+            installer = state.get('ready_kind') == 'installer'
             info = json.loads((path / ('installer.json' if installer else '_internal/build-info.json')).read_text())
             if not path.is_relative_to(self.root.resolve()) or not newer_app(info, self.build):
                 raise ValueError('Update is not a newer release in this channel.')

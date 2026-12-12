@@ -112,7 +112,10 @@ sealed class Tray : ApplicationContext {
     public readonly Dictionary<string,Job> Jobs=new Dictionary<string,Job>();
     public bool Preview; public Popup Window; public Color Accent;
     readonly NotifyIcon icon; readonly ContextMenuStrip menu; readonly Control dispatch=new Control();
-    readonly EventWaitHandle quit; readonly RegisteredWaitHandle quitWait;
+    readonly EventWaitHandle quit,exitWindows,apply,reopen,applyFailed;
+    readonly RegisteredWaitHandle quitWait,applyWait,reopenWait;
+    volatile bool exiting;
+    internal bool Exiting { get {return exiting;} }
     readonly System.Threading.Timer updateTimer;
     Icon trayImage;
     bool disposed,iconActive,iconLight;Color iconAccent; public bool Updating;public bool UpdateAvailable;
@@ -123,18 +126,55 @@ sealed class Tray : ApplicationContext {
         icon=new NotifyIcon{Text="Tech Lounge Tweaks"};
         UpdateIcon(false);icon.Visible=true;
         SystemEvents.UserPreferenceChanged+=DesktopAppearanceChanged;
-        icon.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)ShowPopup();};
+        icon.MouseClick+=IconClick;
         menu=CreateMenu();
         menu.Items.Add("Quick actions",null,(s,e)=>ShowPopup()).Tag="quick";
         menu.Items.Add("Open app",null,(s,e)=>OpenApp()).Tag="open";
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit companion",null,(s,e)=>{if(Busy){ShowPopup();return;}ExitThread();}).Tag="exit";
-        icon.ContextMenuStrip=menu;
+        menu.Items.Add("Exit companion",null,(s,e)=>ExitAll()).Tag="exit";
         quit=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\TechLoungeQuit-"+Program.Sid);
         quitWait=ThreadPool.RegisterWaitForSingleObject(quit,(s,t)=>Post(()=>ExitThread()),null,-1,true);
+        // Installer maintenance must stop just the tray. Only the user's
+        // Exit command requests shutdown of the desktop and its owned tools.
+        exitWindows=Notification("ExitWindows",EventResetMode.ManualReset);
+        apply=Notification("Apply",EventResetMode.AutoReset);
+        applyFailed=Notification("ApplyFailed",EventResetMode.AutoReset);
+        reopen=Notification("Reopen-"+Path.GetFileName(Program.Here),EventResetMode.AutoReset);
+        applyWait=ThreadPool.RegisterWaitForSingleObject(apply,(s,t)=>Post(()=>CheckUpdates(true,true)),null,-1,false);
+        reopenWait=ThreadPool.RegisterWaitForSingleObject(reopen,(s,t)=>Post(()=>{if(!exiting)OpenApp();}),null,-1,false);
         // Check shortly after startup; a timer keeps the idle companion asleep.
         if(automaticUpdates)updateTimer=new System.Threading.Timer(s=>CheckUpdates(false),null,TimeSpan.FromSeconds(30),System.Threading.Timeout.InfiniteTimeSpan);
     }
+    static EventWaitHandle Notification(string name,EventResetMode mode){
+        return new EventWaitHandle(false,mode,"Local\\TechLounge"+name+"-"+Program.Sid);
+    }
+    internal async void ExitAll(){
+        if(exiting || disposed)return;
+        exiting=true;
+        ++clickGeneration;
+        if(Window!=null)Window.Close();
+        exitWindows.Set();
+        // Give every desktop instance a chance to take the signal, including
+        // windows with a save prompt. Don't kill unrelated processes by name.
+        await Task.Delay(400);
+        if(disposed)return;
+        exitWindows.Reset();
+        while(Busy && !disposed)await Task.Delay(200);
+        if(!disposed)ExitThread();
+    }
+    int clickGeneration;
+    async void IconClick(object sender,MouseEventArgs e){
+        if(exiting || (e.Button!=MouseButtons.Left && e.Button!=MouseButtons.Right))return;
+        int click=++clickGeneration;
+        var point=Cursor.Position;
+        if(!await TrayShell.DismissOverflow(point) || disposed || click!=clickGeneration)return;
+        if(e.Button==MouseButtons.Left)ShowPopup();
+        else{
+            TrayShell.SetForegroundWindow(dispatch.Handle);
+            menu.Show(point);
+        }
+    }
+    internal volatile bool HandoffStarted;
     public bool Busy {get {foreach(var j in Jobs.Values)if(j.Running)return true;return Updating;}}
     public void LoadTheme(){
         var colors=new Dictionary<string,string>{{"blue","#2f7dff"},{"blurple","#5865f2"},{"purple","#8b5cf6"},{"red","#ff2d6b"},{"green","#16c98a"},{"cyan","#12b6cf"}};
@@ -144,12 +184,12 @@ sealed class Tray : ApplicationContext {
         var choices=new ThemeMenu{ForeColor=Color.FromArgb(242,244,248),ShowImageMargin=false,Font=Popup.FontFor(10,false)};
         choices.Opening+=(s,e)=>{
             LoadTheme();float scale=PopupDpi.PointerScale();choices.Font=Popup.FontFor(10,false,scale);
-            choices.BackColor=Color.FromArgb(24+Accent.R/8,33+Accent.G/8,47+Accent.B/8);
+            choices.BackColor=Color.FromArgb(26,29,37);
             choices.Renderer=new ThemeMenuRenderer(Accent,scale);
-            choices.Padding=new Padding((int)Math.Round(6*scale));
+            choices.Padding=new Padding((int)Math.Round(7*scale));
             int width=(int)Math.Round(216*scale);
-            foreach(ToolStripItem item in choices.Items)if(!(item is ToolStripSeparator))width=Math.Max(width,TextRenderer.MeasureText(item.Text,choices.Font).Width+(int)Math.Round((item.Tag is string?56:48)*scale));
-            foreach(ToolStripItem item in choices.Items){item.AutoSize=false;item.Margin=Padding.Empty;item.Padding=Padding.Empty;item.Size=new Size(width,(int)Math.Round((item is ToolStripSeparator?10:36)*scale));}
+            foreach(ToolStripItem item in choices.Items)if(!(item is ToolStripSeparator))width=Math.Max(width,TextRenderer.MeasureText(item.Text,choices.Font).Width+(int)Math.Round((item.Tag is string?64:48)*scale));
+            foreach(ToolStripItem item in choices.Items){item.AutoSize=false;item.Margin=Padding.Empty;item.Padding=Padding.Empty;item.Size=new Size(width,(int)Math.Round((item is ToolStripSeparator?11:39)*scale));}
             int height=choices.Padding.Vertical;foreach(ToolStripItem item in choices.Items)height+=item.Height;
             choices.AutoSize=false;choices.Size=new Size(width+choices.Padding.Horizontal,height);
         };
@@ -170,6 +210,7 @@ sealed class Tray : ApplicationContext {
     public void Refresh(){if(Window!=null && !Window.IsDisposed)Window.Render();}
     public void RefreshJob(string action){if(Window!=null&&!Window.IsDisposed)Window.JobChanged(action);}
     public void ShowPopup(){
+        if(exiting)return;
         var previous=Accent;LoadTheme();UpdateIcon(true);
         if(Window!=null && !Window.IsDisposed){if(previous!=Accent)Window.Render();Window.Reveal();return;}
         Run("plans",null,false);
@@ -178,6 +219,7 @@ sealed class Tray : ApplicationContext {
     public void OpenApp(bool updates=false){try{Program.Start(Path.Combine(Program.Here,"TechLoungeTweaks.exe"),updates?"--updates":"");if(Window!=null)Window.Close();}catch(Exception ex){Jobs["open"]=new Job{Message=ex.Message};Refresh();}}
     public void Run(string action,object payload,bool elevate) {
         Job existing;if(Jobs.TryGetValue(action,out existing)&&existing.Running)return;
+        if(exiting)return;
         if(Updating){Jobs[action]=new Job{Message="The updater is busy. Try again shortly."};RefreshJob(action);return;}
         var job=new Job{Running=true,Message="Working…",Result=action=="plans"&&existing!=null?existing.Result:null};Jobs[action]=job;RefreshJob(action);
         Task.Run(async()=>{
@@ -227,16 +269,38 @@ sealed class Tray : ApplicationContext {
     }
     static string Get(Dictionary<string,object> data,string key){return data.ContainsKey(key)?Convert.ToString(data[key]):"Unavailable";}
     public void SetUpdateAvailable(bool available){if(UpdateAvailable==available)return;UpdateAvailable=available;RefreshJob("updates");}
-    public void CheckUpdates(bool manual){Post(()=>{
+    public void CheckUpdates(bool manual,bool fromDesktop=false){Post(()=>{
+        if(exiting || (fromDesktop && Busy)){if(fromDesktop)applyFailed.Set();return;}
         // App versions use separate directories. The running UI retains its original files.
         if(!manual&&Window!=null&&!Window.IsDisposed){ScheduleUpdate(true);return;}
         if(Busy){if(!Updating){Jobs["updates"]=new Job{Message="Updates will check after the current action finishes."};RefreshJob("updates");ScheduleUpdate(true);}return;}
         Updating=true;Jobs["updates"]=new Job{Running=true,Message="Checking for updates…"};RefreshJob("updates");
         Task.Run(()=>{string status;bool retry;try{status=InstallerUpdates.Run(this,manual,out retry);}catch(Exception ex){retry=false;status="Update check unavailable. Will retry later. "+ex.Message;}
-            Post(()=>{Updating=false;Jobs["updates"].Running=false;Jobs["updates"].Message=status;RefreshJob("updates");ScheduleUpdate(retry);if(!InstallerUpdates.FullAppRunning())Run("update-tools",null,false);});});
+            Post(()=>{
+                Updating=false;Jobs["updates"].Running=false;Jobs["updates"].Message=status;
+                if(fromDesktop && !HandoffStarted)applyFailed.Set();
+                if(exiting)return;
+                RefreshJob("updates");ScheduleUpdate(retry);
+                if(!InstallerUpdates.FullAppRunning())Run("update-tools",null,false);
+            });});
     });}
     void ScheduleUpdate(bool retry){if(updateTimer!=null)updateTimer.Change(retry?TimeSpan.FromMinutes(1):TimeSpan.FromMinutes(15),System.Threading.Timeout.InfiniteTimeSpan);}
-    protected override void Dispose(bool disposing){disposed=true;if(disposing){if(updateTimer!=null)updateTimer.Dispose();if(quitWait!=null)quitWait.Unregister(null);if(quit!=null)quit.Dispose();if(icon!=null){SystemEvents.UserPreferenceChanged-=DesktopAppearanceChanged;icon.Visible=false;icon.Dispose();}if(menu!=null)menu.Dispose();if(trayImage!=null)trayImage.Dispose();if(Window!=null)Window.Dispose();dispatch.Dispose();}base.Dispose(disposing);}
+    protected override void Dispose(bool disposing){
+        if(disposed)return;
+        disposed=true;
+        if(disposing){
+            if(updateTimer!=null)updateTimer.Dispose();
+            foreach(var wait in new[]{quitWait,applyWait,reopenWait})if(wait!=null)wait.Unregister(null);
+            if(exitWindows!=null)exitWindows.Reset();
+            foreach(var handle in new[]{quit,exitWindows,apply,reopen,applyFailed})if(handle!=null)handle.Dispose();
+            if(icon!=null){SystemEvents.UserPreferenceChanged-=DesktopAppearanceChanged;icon.Visible=false;icon.Dispose();}
+            if(menu!=null)menu.Dispose();
+            if(trayImage!=null)trayImage.Dispose();
+            if(Window!=null)Window.Dispose();
+            dispatch.Dispose();
+        }
+        base.Dispose(disposing);
+    }
 }
 
 sealed class GlassButton:Button {
@@ -287,25 +351,11 @@ sealed class GlassButton:Button {
                     e.Graphics.FillPath(fill,shape);
             }else{
                 int alpha=(shortcut?0:Symbol=="power"?10:18)+(int)(light*32);
-                using(var fill=new SolidBrush(Text=="⚙"?Color.FromArgb((int)(158-light*40),6,10,32):Color.FromArgb(alpha,190,200,215)))e.Graphics.FillPath(fill,shape);
+                using(var fill=new SolidBrush(Color.FromArgb(alpha,190,200,215)))e.Graphics.FillPath(fill,shape);
             }
             bool focus=Focused&&ShowFocusCues;
             if(!shortcut||focus)using(var rim=new Pen(focus?Color.FromArgb(112,192,255):Color.FromArgb(33,255,255,255),focus?2:1))
                 e.Graphics.DrawPath(rim,shape);
-        }
-        if(Text=="⚙"&&popup!=null){
-            var teeth=new PointF[32];float cx=Width/2f,cy=Height/2f;
-            for(int i=0;i<8;i++)for(int j=0;j<4;j++){
-                double angle=(i+(j==0?-.5:j==1?-.23:j==2?.23:.5))*Math.PI/4-Math.PI/2;
-                float gearRadius=popup.Pixels(j==1||j==2?9:7);
-                teeth[i*4+j]=new PointF(cx+(float)Math.Cos(angle)*gearRadius,cy+(float)Math.Sin(angle)*gearRadius);
-            }
-            using(var pen=new Pen(Color.White,Math.Max(2,popup.Pixels(1)))){
-                pen.LineJoin=LineJoin.Round;e.Graphics.DrawPolygon(pen,teeth);
-                int hole=popup.Pixels(3);e.Graphics.DrawEllipse(pen,cx-hole,cy-hole,hole*2,hole*2);
-            }
-            if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(box,-5,-5),ForeColor,BackColor);
-            return;
         }
         var flags=TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.PreserveGraphicsTranslateTransform;
         if(Symbol!=null&&popup!=null){
@@ -361,9 +411,10 @@ sealed class Popup:Form {
     readonly MountainArt art=new MountainArt();
     readonly Tray tray; readonly TrayBodyPanel body=new TrayBodyPanel();string page="home";
     readonly PopupMotion motion;
-    readonly GlassButton secondaryFooter,openFooter,settingsButton;bool splitFooter;
+    readonly GlassButton secondaryFooter,openFooter;bool splitFooter;
     readonly TrayPageMotion pageMotion;string renderedPage;
-    Label detailMessage,homeStatus;
+    Label detailMessage;
+    GlassButton gpuButton;
     readonly Dictionary<string,TrayMetricCard> connectionCards=new Dictionary<string,TrayMetricCard>();GlassButton connectionRetry;
     float uiScale;
     object cleanupResult;readonly HashSet<string> cleanupSelected=new HashSet<string>();
@@ -403,7 +454,7 @@ sealed class Popup:Form {
                 var work=Screen.FromHandle(Handle).WorkingArea;
                 ClientSize=new Size(Math.Min(Pixels(390),work.Width-Pixels(28)),Math.Min(Pixels(PopupHeight),work.Height-Pixels(28)));
                 Location=new Point(work.Right-Width-Pixels(14),work.Bottom-Height-Pixels(14));
-                openFooter.Font=FontAt(10,true);settingsButton.Font=FontAt(10,true);
+                openFooter.Font=FontAt(10,true);
                 body.Top=Pixels(120);body.Left=Pixels(20);pageMotion.SetBaseLeft(Pixels(20));Render();
             }else{LayoutPageChrome();}
             message.Result=IntPtr.Zero;return;
@@ -427,10 +478,9 @@ sealed class Popup:Form {
         var area=Screen.FromPoint(Cursor.Position).WorkingArea;ClientSize=new Size(Math.Min(Pixels(390),area.Width-Pixels(28)),Math.Min(Pixels(PopupHeight),area.Height-Pixels(28)));Location=new Point(area.Right-Width-Pixels(14),area.Bottom-Height-Pixels(14));
         body.SetBounds(Pixels(20),Pixels(120),ClientSize.Width-Pixels(40),ClientSize.Height-Pixels(190));body.BackColor=Color.Transparent;body.AutoScroll=false;Controls.Add(body);
         // Keep native chrome handles alive across page changes. Only the content changes.
-        Label("Tech Lounge",70,30,LayoutWidth-132,26,14,true,this);
-        var count=Label(tray.Preview?"37 of 52 tweaks applied":Program.Setting("TweakCount","Quick actions"),70,58,LayoutWidth-132,22,9,false,this);
+        Label("Tech Lounge",70,30,LayoutWidth-90,26,14,true,this);
+        var count=Label(tray.Preview?"37 of 52 tweaks applied":Program.Setting("TweakCount","Quick actions"),70,58,LayoutWidth-90,22,9,false,this);
         count.ForeColor=Color.FromArgb(202,213,241);count.Tag="count";
-        settingsButton=Button("⚙",LayoutWidth-54,24,34,34,()=>{page="settings";Render();},this);settingsButton.AccessibleName="Companion settings";
         secondaryFooter=Button("",20,LayoutHeight-52,180,36,()=>{if(page=="scan")CleanSelected();else if(page=="connection")tray.Run("connection",null,false);else if(page=="home"&&tray.UpdateAvailable)tray.OpenApp(true);},this);secondaryFooter.Visible=false;
         openFooter=Button("Open app",20,LayoutHeight-52,LayoutWidth-40,36,()=>tray.OpenApp(),this,true);
         motion=new PopupMotion(this,PopupMotion.Enabled());
@@ -485,8 +535,7 @@ sealed class Popup:Form {
                 openFooter.SetBounds(margin+width+gap,top,ClientSize.Width-margin*2-gap-width,Pixels(41));
             }else openFooter.SetBounds(margin,top,ClientSize.Width-margin*2,Pixels(41));
         }
-        settingsButton.Left=ClientSize.Width-Pixels(56);
-        foreach(Control chrome in Controls)if(chrome is Label)chrome.Width=Math.Max(1,settingsButton.Left-chrome.Left-Pixels(10));
+        foreach(Control chrome in Controls)if(chrome is Label)chrome.Width=Math.Max(1,ClientSize.Width-margin-chrome.Left);
         // Clear the previous footer backing when the animated window changes height.
         Invalidate();
     }
@@ -514,9 +563,9 @@ sealed class Popup:Form {
         var destination=new Rectangle(Left,Math.Max(work.Top+Pixels(14),Bottom-height),Width,height);
         contentHeight=height-Pixels(190);
         bool hadCleanup=false;foreach(Control c in body.Controls)if(c is CheckBox&&c.Tag is string){if(!hadCleanup){cleanupSelected.Clear();hadCleanup=true;}if(((CheckBox)c).Checked)cleanupSelected.Add((string)c.Tag);}
-        foreach(Control c in Children(body))c.Dispose();body.Controls.Clear();detailMessage=null;homeStatus=null;connectionCards.Clear();connectionRetry=null;
+        foreach(Control c in Children(body))c.Dispose();body.Controls.Clear();detailMessage=null;gpuButton=null;connectionCards.Clear();connectionRetry=null;
         splitFooter=page=="scan"||page=="connection"||(page=="home"&&tray.UpdateAvailable);
-        settingsButton.Tint=tray.Accent;secondaryFooter.Tint=tray.Accent;openFooter.Tint=tray.Accent;
+        secondaryFooter.Tint=tray.Accent;openFooter.Tint=tray.Accent;
         secondaryFooter.Visible=splitFooter;secondaryFooter.Enabled=false;
         secondaryFooter.Text=page=="scan"?"Clean selected":page=="connection"?"Test again":splitFooter?"● Update available":"";
         secondaryFooter.Primary=page=="scan";secondaryFooter.Height=Pixels(page=="home"?28:41);
@@ -524,7 +573,7 @@ sealed class Popup:Form {
         secondaryFooter.AccessibleName=page=="scan"?"Clean selected":page=="connection"?"Test again":"Update available. Open full app update details";
         if(page=="home"&&splitFooter)secondaryFooter.Enabled=true;
         openFooter.Primary=page!="scan";
-        if(page=="home")Home();else if(page=="settings")Settings();else Detail();
+        if(page=="home")Home();else Detail();
         pageMotion.Start(previous,destination,continuing?offset:Pixels(page=="home"?-8:8),animate);
         renderedPage=page;Invalidate();
         }finally{ResumeLayout();}
@@ -580,28 +629,29 @@ sealed class Popup:Form {
         Button("Disk cleanup",0,52,BodyWidth,step,()=>Open("scan"),body).Symbol="clean";
         Button("Speed test",0,52+step,BodyWidth,step,()=>Open("connection"),body).Symbol="network";
         Button("Restore point",0,52+step*2,BodyWidth,step,()=>Open("restore"),body).Symbol="restore";
-        var gpuButton=Button("GPU drivers",0,52+step*3,BodyWidth,step,()=>Open("drivers"),body);gpuButton.Symbol="gpu";
-        Job driverJob;if(tray.Jobs.TryGetValue("drivers",out driverJob)&&!driverJob.Running&&driverJob.Result!=null&&driverJob.Result.ContainsKey("gpus")){
+        gpuButton=Button("GPU drivers",0,52+step*3,BodyWidth,step,()=>Open("drivers"),body);gpuButton.Symbol="gpu";
+        RefreshDriverStatus();
+        if(showError){
+            var error=Label(powerJob.Message,0,52+step*4,BodyWidth,36,9,false,body);
+            error.AutoEllipsis=true;error.ForeColor=Color.FromArgb(255,185,178);
+        }
+    }
+    void RefreshDriverStatus(){
+        Job driverJob;
+        if(gpuButton==null||gpuButton.IsDisposed||!tray.Jobs.TryGetValue("drivers",out driverJob)||driverJob.Running)return;
+        if(driverJob.Result!=null&&driverJob.Result.ContainsKey("gpus")){
             bool outdated=false,verified=true;int count=0;
             foreach(var raw in (System.Collections.IEnumerable)driverJob.Result["gpus"]){var gpu=(Dictionary<string,object>)raw;string status=Convert.ToString(gpu["status"]);outdated|=status=="update";verified&=status=="current"||status=="ahead";count++;}
             if(outdated){gpuButton.Text="GPU drivers · Out of date";gpuButton.Tint=Color.FromArgb(255,190,61);}
             else if(verified&&count>0){gpuButton.Text="GPU drivers · Up to date";gpuButton.Tint=Color.FromArgb(61,220,151);}
         }
-        homeStatus=Label("",0,52+step*4,BodyWidth,36,9,false,body);homeStatus.AutoEllipsis=true;homeStatus.Visible=false;UpdateHomeStatus();
-    }
-    void UpdateHomeStatus(){
-        if(homeStatus==null||homeStatus.IsDisposed)return;
-        Job powerJob;tray.Jobs.TryGetValue("power",out powerJob);
-        bool failed=powerJob!=null&&!powerJob.Running&&(powerJob.Result==null||powerJob.Result.ContainsKey("error")||powerJob.Result.ContainsKey("__error__"));
-        homeStatus.Text=failed?powerJob.Message:"";
-        homeStatus.Visible=homeStatus.Text!="";body.PerformLayout();
-        homeStatus.ForeColor=failed?Color.FromArgb(255,185,178):Color.FromArgb(176,191,212);
     }
     internal void JobChanged(string action){
         if(page=="home"){
             if(action=="plans"&&plans!=null&&!plans.IsDisposed)RefreshPlans();
-            else if(action=="power"||action=="updates"||action=="drivers")Render();
-            else UpdateHomeStatus();
+            // Worker progress must never replace a shortcut during a click.
+            else if(action=="drivers")RefreshDriverStatus();
+            else if(action=="power"||action=="updates")Render();
             return;
         }
         if(page!=action)return;
@@ -614,11 +664,6 @@ sealed class Popup:Form {
     void FitMessage(Label message){message.Height=Math.Max(Pixels(28),TextRenderer.MeasureText(message.Text,message.Font,new Size(message.Width,int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height+Pixels(12));}
     void Open(string action){page=action;if(!tray.Jobs.ContainsKey(action)){tray.Run(action,null,action=="restore");return;}Render();}
     void Back(){Button("‹",0,0,28,30,()=>{page="home";Render();},body).AccessibleName="Back to Quick actions";}
-    void Settings(){Back();PageTitle("Companion settings","startup",0);
-        AddSymbol("startup",0,55,24,tray.Accent);Label(Program.Setting("Startup","1")=="1"?"Starts in the tray after sign-in":"Opens with the desktop app",36,56,BodyWidth-36,44,10,true,body);
-        AddSymbol("restore",0,110,24,tray.Accent);Label("Automatic updates",36,110,BodyWidth-36,30,11,true,body);
-        Label("Updates install quietly. Open windows keep working until you close them.",36,144,BodyWidth-36,72,10,false,body);
-    }
     void AddSymbol(string symbol,int x,int y,int size,Color tint){var badge=new TraySymbolBadge(symbol,tint);badge.SetBounds(Pixels(x),Pixels(y),Pixels(size),Pixels(size));body.Controls.Add(badge);}
     void PageTitle(string title,string symbol,int y){AddSymbol(symbol,40,y+2,24,tray.Accent);Label(title,76,y,BodyWidth-112,32,15,true,body);}
     void ConnectionCard(Dictionary<string,object> data,string key,string title,string unit,string icon,int x,int y,int width){
@@ -658,7 +703,14 @@ sealed class Popup:Form {
                 foreach(var raw in (System.Collections.IEnumerable)job.Result["gpus"]){
                     var gpu=(Dictionary<string,object>)raw;var card=new TrayGpuCard(gpu);int height=TrayGpuCard.HeightFor(gpu,this,BodyWidth);card.SetBounds(0,Pixels(y),Pixels(BodyWidth),Pixels(height));body.Controls.Add(card);y+=height;
                     string url=DriverLinks.UpdateUrl(gpu),vendor=gpu.ContainsKey("vendor")?Convert.ToString(gpu["vendor"]):"";
-                    if(url!=null){y+=8;Button(gpu.ContainsKey("url")&&url==Convert.ToString(gpu["url"])?"Download update":"Open "+vendor+" drivers",0,y,BodyWidth,36,()=>OpenDriverLink(url,vendor),body,true);y+=36;}
+                    if(url!=null){
+                        y+=8;
+                        if(gpu.ContainsKey("url")&&url==Convert.ToString(gpu["url"])){
+                            var request=new {name=gpu["name"],version=gpu["latest"]};
+                            Button("Download update",0,y,BodyWidth,36,()=>tray.Run("drivers",request,false),body,true);
+                        }else Button("Open "+vendor+" drivers",0,y,BodyWidth,36,()=>OpenDriverLink(url,vendor),body,true);
+                        y+=36;
+                    }
                     y+=12;
                 }
                 if(y==44)Label("No supported GPU detected.",0,44,BodyWidth,36,10,false,body);return;

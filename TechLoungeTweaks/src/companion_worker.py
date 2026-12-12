@@ -107,6 +107,31 @@ def execute(action, payload, emit):
     api._window = None
     api._busy = set()
     api._emit = lambda name, data: emit({'event': name, 'data': data})
+    if action == 'drivers' and payload is not None:
+        # Re-resolve the selected GPU and version. Never accept a URL or
+        # installer path from a command line.
+        import drivers
+        if not isinstance(payload, dict) or set(payload) != {'name', 'version'}:
+            raise ValueError('Select an available driver update.')
+        def label(text):
+            emit({'data': {'label': text}})
+        label('Checking the driver…')
+        gpu = next((g for g in api.check_drivers().get('gpus', [])
+                    if g['name'] == payload['name'] and g['status'] == 'update'
+                    and g['latest'] == payload['version'] and g['url']), None)
+        if not gpu:
+            raise ValueError('The driver offer changed. Check for updates again.')
+        last_percent = -1
+        def progress(frac):
+            nonlocal last_percent
+            percent = int(100 * frac)
+            if percent != last_percent:
+                label(f'Downloading driver… {percent}%')
+                last_percent = percent
+        label('Downloading driver…')
+        path = drivers.download(gpu['url'], gpu['vendor'], progress)
+        drivers.open_installer(path, gpu['vendor'], status=label)
+        return {'message': 'Driver installer opened.'}
     if action == 'clean':
         import cleanup
         cleanup.resolve_categories(payload)  # Validate before any deletion.

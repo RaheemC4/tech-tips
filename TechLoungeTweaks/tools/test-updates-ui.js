@@ -117,6 +117,23 @@ const assert = require('assert');
   assert(await page.evaluate(()=>Number(getComputedStyle(H('themepop')).zIndex)>Number(getComputedStyle(H('toolBackdrop')).zIndex)));
   await page.locator('#themepop .tsw').first().click();
   await page.waitForFunction(()=>calls.filter(c=>c[0]==='tools_overlay_regions').at(-1)[1].length===0);
+  await page.evaluate(async()=>{
+    updateFixture.ready=true;
+    await openUpdates();
+    window.api=async method=>{
+      if(method==='updates_restart')return new Promise(resolve=>window.finishRestart=resolve);
+      return updateFixture;
+    };
+  });
+  await page.click('#updateRestart');
+  assert(await page.locator('#updateRestart').isDisabled());
+  await page.evaluate(()=>finishRestart({ok:false,message:'Finish the current action.'}));
+  await page.waitForSelector('#restartNote:not([hidden])');
+  assert(await page.locator('#updateRestart').isEnabled());
+  await page.click('#updateRestart');
+  await page.evaluate(()=>finishRestart({ok:true}));
+  assert(await page.locator('#restartNote').isHidden());
+  assert.strictEqual(await page.locator('#errbar').count(),0);
   assert.deepStrictEqual(errors,[]);
   console.log('PASS: separate update panel, accurate app/tool labels, bundled Open actions including NVPI, hidden internal components, version colours, update actions, cancellation and navigation.');
  } finally {await browser.close();}

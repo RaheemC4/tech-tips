@@ -46,22 +46,24 @@ async function openUpdates() {
     panel = document.createElement('aside');
     panel.id = 'updatesPanel'; panel.hidden = true;
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Updates');
-    panel.innerHTML = `<header><div class="update-heading"><span class="update-emblem">${UPDATE_ICON}</span><div><div class="update-eyebrow">APP + TOOLS</div><h3>Updates</h3></div></div><button class="update-close" id="closeUpdates" aria-label="Close updates">${svg('close')}</button></header>
-      <div class="update-summary"><i aria-hidden="true"></i><span id="updateSummary" role="status" aria-live="polite">Checking for updates...</span></div>
+    panel.innerHTML = `<header><div><h3>Updates</h3>
+        <span id="updateSummary" role="status" aria-live="polite">Checking for updates…</span></div>
+        <button class="update-close" id="closeUpdates" aria-label="Close updates">${svg('close')}</button>
+      </header>
       <div class="update-body">
       <div id="updateAppRow"></div><div id="updateToolRows"></div>
       <div id="updateOperation" role="status" aria-live="polite" hidden><p id="updateStatus"></p><p id="updateProgress"></p>
         <button class="btn ghost" id="updateCancel" hidden>Cancel download</button></div>
-      <button class="btn" id="updateRestart" hidden>Restart & apply</button>
-
-      </div><footer><button class="update-check" id="updateCheck">${UPDATE_ICON}<span id="updateCheckLabel">Check for updates</span></button><button class="btn" id="updateAll" hidden>Update all</button><span id="updateChecked"></span></footer>`;
+      </div>
+      <div id="restartNote" role="status" hidden></div>
+      <footer><button class="update-check" id="updateCheck">${UPDATE_ICON}<span id="updateCheckLabel">Check for updates</span></button><button class="btn" id="updateAll" hidden>Update all</button><button class="btn" id="updateRestart" hidden>Restart &amp; apply</button><span id="updateChecked"></span></footer>`;
     document.body.appendChild(panel);
     watchShellOverlay(panel);
     H('closeUpdates').onclick = () => { closeUpdates(); H('updatesButton').focus(); };
     H('updateCheck').onclick = () => updateAction('updates_check');
     H('updateAll').onclick = () => updateAction('updates_apply_all');
     H('updateCancel').onclick = () => updateAction('updates_cancel');
-    H('updateRestart').onclick = () => updateAction('updates_restart');
+    H('updateRestart').onclick = restartApp;
   }
   const wasHidden = panel.hidden || panel.inert;
   panel.hidden = false; panel.inert = false;
@@ -101,6 +103,22 @@ function setNvpiOpening(value) {
   if (value) nvpiOpeningTimer = setTimeout(() => setNvpiOpening(false), 95000);
   paintNvpiOpening();
 }
+let restartPending=false, updateRestarting=false;
+async function restartApp() {
+  if (restartPending || updateRestarting) return;
+  restartPending=true;
+  H('restartNote').hidden=true;
+  paintUpdates(updateLast);
+  let result;
+  try { result=await api('updates_restart'); }
+  catch { result=null; }
+  if (result?.ok) return;
+  restartPending=false;
+  paintUpdates(updateLast);
+  H('restartNote').textContent=result?.message || 'Could not restart. Please try again.';
+  H('restartNote').hidden=false;
+}
+
 async function updateAction(method, key) {
   const openingNvpi = method === 'updates_launch' && key === 'nvpi';
   if (openingNvpi) {
@@ -110,10 +128,6 @@ async function updateAction(method, key) {
   try {
   const result = await api(method, ...(key === undefined ? [] : [key]));
   if (result?.ok === false) banner(result.message);
-  if (method === 'updates_restart' && result?.ok) {
-    banner('Restarting TechLoungeTweaks to apply the update...');
-    return; // Do not start another bridge request during native shutdown.
-  }
   if (openingNvpi && (!result || result.ok === false)) setNvpiOpening(false);
   const state = await api('updates_status');
   if (state?.items) { updateLast = state; paintUpdates(state); }
@@ -129,6 +143,9 @@ function versionLabels(item) {
   const older = item.action === 'Update';
   const unavailable = item.check_error || item.status === 'unavailable';
   const latest = !unavailable && item.available && (item.id !== 'app' || /^v?\d+(?:\.\d+)*$/.test(item.available)) ? item.available : null;
+  if (latest && latest===item.installed && !older) {
+    return `<div class="tool-versions"><span class="version-label">Version</span><b>${textEscape(latest)}</b></div>`;
+  }
   const format = value => {
     const match = item.id === 'app' && /^(\d{4}\.\d{2}\.\d{2})\.(\d{6})$/.exec(value || '');
     return match ? `${textEscape(match[1])}<em>Build ${match[2]}</em>` : textEscape(value || 'Unavailable');
@@ -139,12 +156,19 @@ function versionLabels(item) {
 }
 
 function updateRow(item, busy) {
-  return `<div class="update-row ${item.action === 'Update' ? 'update-needed' : ''}"><div class="update-row-info"><strong>${textEscape(item.name)}</strong>${versionLabels(item)}</div>
+  const tool=EXTRA_TOOLS.find(t=>t.id===item.id);
+  const symbol=item.id==='app'?'<img src="mark.svg" alt="">':svg(tool?.icon||'box');
+  return `<div class="update-row ${item.action === 'Update' ? 'update-needed' : ''}">
+    <span class="update-symbol" data-icon="${textEscape(item.id)}">${symbol}</span>
+    <div class="update-row-info"><strong>${item.id==='app'?'Tech Lounge Tweaks':textEscape(item.name)}</strong>${versionLabels(item)}</div>
     <div class="update-actions">${item.launch ? `<button class="btn ghost" data-tool="${textEscape(item.id)}">Open</button>` : ''}
     ${item.action ? `<button class="btn" data-update="${textEscape(item.id)}" ${busy ? 'disabled' : ''}>${item.id === 'app' ? 'Download' : textEscape(item.action)}</button>` : ''}</div></div>`;
 }
 
 function paintUpdates(state) {
+  if(!state)return;
+  if(restartPending && updateRestarting && !state.restarting)restartPending=false;
+  updateRestarting=!!state.restarting;
   const rows = state.items || [];
   const app = rows.find(x => x.id === 'app');
   const tools = rows.filter(x => x.id !== 'app' && x.action === 'Update');
@@ -152,7 +176,7 @@ function paintUpdates(state) {
   const appAvailable = app?.action === 'Update';
   const pill = H('updatesButton');
   if (pill) {
-    const label = state.ready ? 'Restarting when idle' : state.busy ? 'Downloading...' : !state.checking && appAvailable ? 'App update' : !state.checking && tools.length ? tools.length + (tools.length === 1 ? ' tool update' : ' tool updates') : 'Updates';
+    const label = state.ready ? 'Restart to apply' : state.busy ? 'Downloading...' : !state.checking && appAvailable ? 'App update' : !state.checking && tools.length ? tools.length + (tools.length === 1 ? ' tool update' : ' tool updates') : 'Updates';
     H('updatesButtonLabel').textContent = label;
     const count = (appAvailable ? 1 : 0) + tools.length;
     H('updatesButtonCount').hidden = !count || state.checking || state.busy || !!state.ready;
@@ -164,25 +188,31 @@ function paintUpdates(state) {
   paintExtraTools(state);
   if (!H('updatesPanel')) return;
   H('updatesPanel').dataset.state = state.checking ? 'checking' : state.ready || appAvailable || tools.length ? 'available' : app?.status === 'current' ? 'current' : 'unavailable';
-  H('updateSummary').textContent = state.checking ? 'Checking for updates...' : state.ready ? 'App update ready — restarts automatically when idle' : appAvailable ? 'A new app version is available' : app?.status === 'current' ? 'App is up to date' : app?.status === 'unavailable' ? 'App version could not be checked' : 'Checking app version...';
-  const appContent = JSON.stringify([app, state.busy, state.checking]);
+  H('updateSummary').textContent = state.checking ? 'Checking for updates...' : state.ready ? 'Your update is ready to apply' : appAvailable ? 'A new app version is available' : app?.status === 'current' ? 'App is up to date' : app?.status === 'unavailable' ? 'App version could not be checked' : 'Checking app version...';
+  const busy=state.busy || state.checking || restartPending;
+  const appContent = JSON.stringify([app,busy,!!state.ready]);
   if (H('updateAppRow').dataset.content !== appContent) {
     H('updateAppRow').dataset.content = appContent;
-    H('updateAppRow').innerHTML = app ? updateRow({...app, launch:false}, state.busy || state.checking) : '';
+    H('updateAppRow').innerHTML = app ? updateRow({...app, action:state.ready?null:app.action, launch:false},busy) : '';
   }
-  const toolContent = JSON.stringify([visibleTools, state.busy, state.checking]);
+  const toolContent = JSON.stringify([visibleTools,busy]);
   if (H('updateToolRows').dataset.content !== toolContent) {
     H('updateToolRows').dataset.content = toolContent;
-    H('updateToolRows').innerHTML = visibleTools.length ? '<div class="update-label">BUNDLED TOOLS</div>' + visibleTools.map(x => updateRow(x, state.busy || state.checking)).join('') : '';
+    H('updateToolRows').innerHTML = visibleTools.length ? '<div class="update-label">Included tools</div>' + visibleTools.map(x => updateRow(x,busy)).join('') : '';
   }
   H('updatesPanel').querySelectorAll('[data-update]').forEach(b => b.onclick = () => updateAction('updates_apply', b.dataset.update));
   H('updatesPanel').querySelectorAll('[data-tool]').forEach(b => b.onclick = () => updateAction('updates_launch', b.dataset.tool));
-  H('updateCheck').disabled = state.checking || state.busy;
-  H('updateAll').hidden = !rows.some(item => item.action);
-  H('updateAll').disabled = state.checking || state.busy;
+  H('updateCheck').disabled = busy;
+  H('updateAll').hidden = !!state.ready || !rows.some(item => item.action);
+  H('updateAll').disabled = busy;
   H('updateCheckLabel').textContent = state.checking ? 'Checking...' : 'Check for updates';
   H('updateChecked').textContent = state.checked ? 'Checked ' + new Date(state.checked * 1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
-  H('updateRestart').hidden = !state.ready; H('updateRestart').disabled = state.busy;
+  H('updateRestart').hidden = !state.ready;
+  H('updateRestart').disabled = busy || !!state.restarting;
+  H('updateRestart').textContent = restartPending || state.restarting ? 'Applying update…' : 'Restart & apply';
+  H('updateChecked').hidden = !!state.ready || !H('updateAll').hidden;
+  if (!state.ready || state.busy) H('restartNote').hidden=true;
+  for(const button of H('updatesPanel').querySelectorAll('[data-tool]'))button.disabled=restartPending;
   const operation = state.busy || state.message && !state.checking && !state.message.startsWith('Checks finished.') && !state.message.startsWith('App update ready.');
   H('updateOperation').hidden = !operation;
   H('updateStatus').textContent = state.message || '';
@@ -200,7 +230,7 @@ function paintExtraTools(state) {
   H('extraTools').innerHTML = EXTRA_TOOLS.map(tool => {
     const row = state.items?.find(x => x.id === tool.id);
     const open = tool.id === 'openmouse' || row?.launch;
-    return `<div class="card extra-tool"><div class="extra-tool-icon">${svg(tool.icon)}</div><h3>${tool.name}</h3><p>${tool.text}</p>
+    return `<div class="card extra-tool"><div class="extra-tool-icon" data-icon="${tool.id}">${svg(tool.icon)}</div><h3>${tool.name}</h3><p>${tool.text}</p>
       ${tool.id !== 'openmouse' ? versionLabels(row || {}) : ''}
       <div class="row"><button class="btn ghost" data-extra-tool="${tool.id}" ${!open ? 'disabled' : ''}>${tool.id === 'openmouse' ? 'Open in browser' : 'Open'}</button>
       ${row?.action ? `<button class="btn" data-extra-update="${tool.id}" ${state.busy || state.checking ? 'disabled' : ''}>${textEscape(row.action)}</button>` : ''}</div></div>`;

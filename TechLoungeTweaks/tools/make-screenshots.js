@@ -121,6 +121,10 @@ function showDashboard({profile,specs}){
    return null;};},{NV,CAT,DEBLOAT});
  await p.evaluate(showDashboard,{profile:dashboard(),specs:SPECS});
  await p.waitForTimeout(1100);await p.screenshot({path:D+'home.png'});
+ await p.evaluate(()=>openSearch());
+ await p.locator('#matches button').filter({hasText:'Tweaks'}).click();
+ await p.waitForTimeout(320);await p.screenshot({path:D+'search.png'});
+ await p.keyboard.press('Escape');
  await p.locator('#bulkRow .recommended').click();
  await p.waitForTimeout(350);await p.screenshot({path:D+'recommended.png'});
  await p.locator('#recommendDialog .review-link').click();
@@ -162,7 +166,7 @@ function showDashboard({profile,specs}){
  }
  await p.setViewportSize({width:1440,height:1050});
  await p.evaluate(async()=>{APP_GROUP='Game clients';APPCACHE=window.__CAT;await pageApps();});
- await p.screenshot({path:D+'apps-games.png'});
+ await p.waitForTimeout(350);await p.screenshot({path:D+'apps-games.png'});
  for (const theme of ['blue','blurple','purple','red','green','cyan']) {
   await p.evaluate(t=>applyTheme(t),theme);
   for (const group of CAT.groups) {
@@ -179,6 +183,7 @@ function showDashboard({profile,specs}){
       const svg=icon.querySelector('svg');
       if(style.color!==brandColour || !svg || getComputedStyle(svg).fill!==brandColour) errors.push('Wrong brand colour or missing shape');
       if(icon.closest('.app-group:not([hidden])')) {
+       if(!svg.hasAttribute('stroke') && style.maskImage==='none')errors.push('Brand mask missing');
        const bounds=svg && svg.getBBox();
        if(!bounds || bounds.width<=0 || bounds.height<=0) errors.push('Empty visible icon');
       }
@@ -189,7 +194,7 @@ function showDashboard({profile,specs}){
    if(failures.length) throw new Error(JSON.stringify({theme,group,failures}));
   }
   await p.locator('[data-app-category="Game clients"]').click();
-  if (theme==='purple') await p.screenshot({path:D+'apps-games-purple.png'});
+  if (theme==='purple') { await p.waitForTimeout(350);await p.screenshot({path:D+'apps-games-purple.png'}); }
  }
  await p.evaluate(()=>applyTheme('blue'));
  console.log('PASS: all app icon assets and live colours across six themes and every category.');
@@ -238,7 +243,14 @@ function showDashboard({profile,specs}){
   ['Disable Network Offloads','Turns off Chimney, RSC and packet coalescing so packets are not batched by the network card.'],
   ['Disable Firewall Popups',"Stops the 'Windows Defender Firewall has blocked some features' prompt every time a new game launches."]];
  STATE.tweaks.filter(t=>t.category==='Networking').forEach((t,i)=>{t.name=descriptions[i][0];t.desc=descriptions[i][1];t.icon='net';});
- show('Networking');setTimeout(()=>{paintNetResult({grade:'A',verdict:'Great - stays responsive under load',
+ show('Networking');
+ NET_JOB.running=true;
+ py_netprogress({label:'Testing download',frac:.54});
+ py_netlive({stage:'download',res:{idle_ms:7,download_mbps:1684,down_ms:18,grade:'A',live_fields:['download_mbps','grade']}});
+ restoreNetView();
+ });
+ await p.waitForTimeout(600); await p.screenshot({path:D+'network-live.png'});
+ await p.evaluate(()=>{NET_JOB.running=false;setTimeout(()=>{paintNetResult({grade:'A',verdict:'Great - stays responsive under load',
    download_mbps:1684,upload_mbps:141,idle_ms:7,loaded_ms:23,increase_ms:16,idle_jitter:1.1,jitter_ms:3.6,
    idle:{min:6,max:11,med:7,p25:6.5,p75:8,p95:10,jitter:1.1,n:24},
    down:{min:9,max:41,med:18,p25:13,p75:22,p95:30,jitter:3.6,n:44},
@@ -281,7 +293,12 @@ function showDashboard({profile,specs}){
  });
  await p.waitForTimeout(500);await p.screenshot({path:D+'tools.png'});
  await p.evaluate(()=>{paintUpdates(updateLast);openUpdates();});
- await p.waitForTimeout(300);await p.screenshot({path:D+'updates.png'});
+ await p.waitForTimeout(450);await p.screenshot({path:D+'updates.png'});
+ await p.evaluate(()=>{updateLast.ready=true;updateLast.message='';
+   Object.assign(updateLast.items.find(x=>x.id==='app'),{available:'2026.12.11.233121',status:'ready'});
+   paintUpdates(updateLast);
+ });
+ await p.screenshot({path:D+'restart.png'});
   await b.close();
   console.log('screenshots written to docs/');
 })();

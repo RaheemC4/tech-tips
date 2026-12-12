@@ -9,7 +9,6 @@ static class TraySymbols {
             else if(icon=="power"){g.DrawLines(pen,new[]{new Point(13,2),new Point(5,13),new Point(11,13),new Point(10,22),new Point(19,10),new Point(13,10),new Point(13,2)});}
             else if(icon=="network"){g.DrawArc(pen,2,4,20,20,140,260);g.DrawLine(pen,12,14,17,9);g.DrawEllipse(pen,11,13,2,2);}
             else if(icon=="restore"){g.DrawArc(pen,4,4,16,16,225,300);g.DrawLines(pen,new[]{new Point(3,3),new Point(3,9),new Point(9,9)});g.DrawLine(pen,12,7,12,12);g.DrawLine(pen,12,12,16,14);}
-            else if(icon=="startup"){g.DrawRectangle(pen,3,5,18,15);g.DrawLine(pen,3,9,21,9);g.DrawLines(pen,new[]{new Point(9,12),new Point(15,15),new Point(9,18),new Point(9,12)});}
             else if(icon=="check"){g.DrawEllipse(pen,2,2,20,20);g.DrawLines(pen,new[]{new Point(6,12),new Point(10,16),new Point(18,8)});}
             else {g.DrawEllipse(pen,2,2,20,20);g.DrawLine(pen,12,7,12,13);g.DrawEllipse(pen,11.5f,17,1,1);}
         }g.Restore(state);

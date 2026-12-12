@@ -5,7 +5,16 @@ uses). AMD publishes no equivalent, so for Radeon we report the installed
 version and link to the official page.
 """
 
+from contextlib import contextmanager
+import ctypes
 import json
+from pathlib import Path, PureWindowsPath
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
 import os
 import re
 import urllib.parse
@@ -135,7 +144,10 @@ def nvidia_latest(gpu_name):
 def is_official(url, vendor):
     """Only ever hand back a download that really is on the vendor's host."""
     try:
-        host = urllib.parse.urlparse(url).hostname or ""
+        parts = urllib.parse.urlsplit(url)
+        if parts.port not in (None, 443) or parts.username is not None:
+            return False
+        host = parts.hostname or ""
     except Exception:
         return False
     host = host.lower()
@@ -151,45 +163,187 @@ class Cancelled(Exception):
     pass
 
 
+def downloads_folder():
+    """Resolve the current user's Downloads shell folder, including redirects."""
+    folder_id = uuid.UUID('374DE290-123F-4565-9164-39C4925E467B').bytes_le
+    path = ctypes.c_wchar_p()
+    result = ctypes.windll.shell32.SHGetKnownFolderPath(folder_id, 0, None, ctypes.byref(path))
+    if result:
+        raise OSError('Windows could not find your Downloads folder.')
+    try:
+        return Path(path.value)
+    finally:
+        ctypes.windll.ole32.CoTaskMemFree(path)
+
+
 def download(url, vendor, progress=None, should_cancel=None):
-    """Download an installer into Downloads. Returns the path, or raises.
-
-    progress(frac) is called as it goes; should_cancel() is polled and, if it
-    returns True, the partial file is removed and Cancelled is raised."""
     if not is_official(url, vendor):
-        raise ValueError("Refusing to download - not a %s URL" % vendor)
-
-    dest_dir = os.path.join(os.path.expanduser("~"), "Downloads")
-    os.makedirs(dest_dir, exist_ok=True)
-    name = os.path.basename(urllib.parse.urlparse(url).path) or "driver.exe"
-    dest = os.path.join(dest_dir, name)
-
+        raise ValueError('Unexpected driver download address.')
+    name = urllib.parse.urlsplit(url).path.rsplit('/', 1)[-1]
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.()-]*\.exe', name, re.I) or PureWindowsPath(name).is_reserved():
+        raise ValueError('Unexpected driver installer name.')
+    folder = downloads_folder()
+    folder.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=60) as resp:
-        total = int(resp.headers.get("Content-Length") or 0)
+        if not is_official(resp.geturl(), vendor):
+            raise ValueError('Driver download left the vendor website.')
+        total = int(resp.headers.get('Content-Length') or 0)
         got = 0
-        with open(dest, "wb") as fh:
-            while True:
-                if should_cancel and should_cancel():
-                    fh.close()
+        # Keep partial files out of the executable path. Windows rename never
+        # overwrites an existing download, including one from a simultaneous job.
+        with tempfile.NamedTemporaryFile(dir=folder, suffix='.part', delete=False) as fh:
+            partial = Path(fh.name)
+            try:
+                while True:
+                    if should_cancel and should_cancel():
+                        raise Cancelled()
+                    chunk = resp.read(1 << 20)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    got += len(chunk)
+                    if progress and total:
+                        progress(got / total)
+                if not got or (total and got != total):
+                    raise ValueError('Driver download was incomplete. Try again.')
+                fh.close()
+                for n in range(1000):
+                    dest = folder / (name if not n else f'{name[:-4]} ({n}).exe')
                     try:
-                        os.remove(dest)
-                    except Exception:
-                        pass
-                    raise Cancelled()
-                chunk = resp.read(1 << 20)
-                if not chunk:
-                    break
-                fh.write(chunk)
-                got += len(chunk)
-                if progress and total:
-                    progress(got / total)
-    return dest
+                        partial.rename(dest)
+                        return str(dest)
+                    except FileExistsError:
+                        continue
+                raise FileExistsError('Too many copies of this driver in Downloads.')
+            finally:
+                fh.close()
+                partial.unlink(missing_ok=True)
 
 
-def reveal(path):
-    """Open Explorer with the file selected."""
+def _powershell():
+    return Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+
+
+def _publisher(path):
+    # Pass paths as data, including redirected folders containing quotes.
+    script = """$s = Get-AuthenticodeSignature -LiteralPath $env:TLT_DRIVER
+if ($s.Status -ne 'Valid') { exit 1 }
+$s.SignerCertificate.GetNameInfo('SimpleName', $false)"""
+    command = _powershell()
+    result = subprocess.run([str(command), '-NoProfile', '-NonInteractive', '-Command', script],
+                            env=dict(os.environ, TLT_DRIVER=path,
+                                     PSModulePath=str(command.parent / 'Modules')),
+                            capture_output=True,
+                            creationflags=subprocess.CREATE_NO_WINDOW, timeout=90)
+    return result.stdout.decode('ascii', 'replace').strip() if not result.returncode else ''
+
+
+@contextmanager
+def _verified(path, vendor):
+    """Prevent replacement while verifying, unpacking or starting an installer."""
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    handle = kernel.CreateFileW(str(path), 0x80000000, 1, None, 3, 0, None)
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
     try:
-        os.startfile(os.path.dirname(path))
-    except Exception:
-        pass
+        publisher = _publisher(str(path))
+        expected = {'NVIDIA': 'NVIDIA Corporation', 'AMD': 'Advanced Micro Devices, Inc.'}
+        if not publisher or publisher.casefold() != expected.get(vendor, '').casefold():
+            raise ValueError('Could not verify the driver publisher. The installer was not opened.')
+        yield
+    finally:
+        kernel.CloseHandle(ctypes.c_void_p(handle))
+
+
+def _unpack_nvidia(path, folder, report):
+    # Windows libarchive reads the signed 7-Zip self-extractor as an archive.
+    # Only the extracted interactive setup should ever be started.
+    tar = Path(os.environ['SystemRoot']) / 'System32/tar.exe'
+    with subprocess.Popen([str(tar), '-xf', str(path), '-C', str(folder)],
+                          creationflags=subprocess.CREATE_NO_WINDOW,
+                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL) as process:
+        start = time.monotonic()
+        last_second = 0
+        try:
+            while process.poll() is None:
+                elapsed = int(time.monotonic() - start)
+                if elapsed >= 600:
+                    raise TimeoutError('Unpacking the driver took too long. Try again.')
+                if elapsed != last_second:
+                    report(f'Unpacking NVIDIA driver… {elapsed}s')
+                    last_second = elapsed
+                try:
+                    process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+    if (process.returncode or not (folder / 'setup.exe').is_file()
+            or not (folder / 'setup.cfg').is_file() or not (folder / 'Display.Driver').is_dir()):
+        raise ValueError('Could not unpack the NVIDIA driver. Check free space or open the file in Downloads.')
+
+
+def _launch_nvidia(folder):
+    # The tray worker can exit as soon as setup opens. Keep the files in place
+    # until the installer exits, even if the user closes Tech Lounge first.
+    command = _powershell()
+    script = r"""
+$ErrorActionPreference = 'Stop'
+$dir = Get-Item -LiteralPath $env:TLT_DRIVER_DIR
+$root = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'TechLoungeTweaks\DriverSetup'))
+if ($dir.Parent.FullName -ne $root -or $dir.Name -notmatch '^[0-9a-f]{32}$' -or
+    ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 1 }
+$p = Start-Process -FilePath (Join-Path $dir.FullName 'setup.exe') -WorkingDirectory $dir.FullName -PassThru
+[Console]::WriteLine('started')
+$p.WaitForExit()
+$dir.Refresh()
+if ($dir.Exists -and -not ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    Remove-Item -LiteralPath $dir.FullName -Recurse -Force
+}
+"""
+    monitor = subprocess.Popen([str(command), '-NoProfile', '-NonInteractive', '-Command', script],
+                               env=dict(os.environ, TLT_DRIVER_DIR=str(folder),
+                                        PSModulePath=str(command.parent / 'Modules')),
+                               creationflags=subprocess.CREATE_NO_WINDOW,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    with monitor.stdout:
+        if monitor.stdout.readline().strip() != b'started':
+            monitor.wait()
+            raise OSError('NVIDIA setup did not open. You can retry from Downloads.')
+    threading.Thread(target=monitor.wait, name='NVIDIA setup cleanup', daemon=True).start()
+
+
+def open_installer(path, vendor, should_cancel=None, status=None):
+    def report(message):
+        if should_cancel and should_cancel():
+            raise Cancelled()
+        if status:
+            status(message)
+
+    folder = None
+    try:
+        report('Verifying driver publisher…')
+        with _verified(path, vendor):
+            if vendor != 'NVIDIA':
+                report('Opening installer…')
+                os.startfile(path, 'open', cwd=os.environ['SystemRoot'])
+                return
+            report('Unpacking NVIDIA driver…')
+            root = Path(os.environ['LOCALAPPDATA']) / 'TechLoungeTweaks' / 'DriverSetup'
+            stage = root / uuid.uuid4().hex
+            stage.mkdir(parents=True)
+            folder = stage
+            _unpack_nvidia(path, folder, report)
+        report('Checking NVIDIA setup…')
+        with _verified(folder / 'setup.exe', vendor):
+            report('Opening NVIDIA installer…')
+            _launch_nvidia(folder)
+            folder = None  # The launcher now owns this directory.
+    finally:
+        if folder is not None:
+            shutil.rmtree(folder, ignore_errors=True)

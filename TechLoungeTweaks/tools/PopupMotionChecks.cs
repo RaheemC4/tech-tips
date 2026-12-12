@@ -50,6 +50,7 @@ static class PopupMotionChecks {
             popup.JobChanged("plans");
             Require(Plan(popup)==plan&&!plan.IsDisposed&&plan.Focused,"Plan refresh rebuilt the panel or lost focus");
             plan.PerformClick();Pump(30);Require(menu.Visible,"Power selector did not open");
+            CaptureMenu(menu,"tray-power-menu.png");
             popup.JobChanged("plans");
             Require(menu.Visible&&Plan(popup)==plan,"Plan refresh closed an open menu");
             // Model the native menu dismissing itself on the selector's mouse-down,
@@ -88,7 +89,7 @@ static class PopupMotionChecks {
                 int reserve=(int)Math.Round(56*PopupDpi.PointerScale());
                 Require(item.Width>=TextRenderer.MeasureText(item.Text,menu.Font).Width+reserve,"Menu clipped its icon/text padding");
             }
-            menu.Items[0].Select();Require(menu.Items[0].Selected,"Menu selection failed");menu.Items[0].PerformClick();Require(invoked,"Menu action failed");menu.Close();
+            menu.Items[0].Select();CaptureMenu(menu,"tray-menu.png");Require(menu.Items[0].Selected,"Menu selection failed");menu.Items[0].PerformClick();Require(invoked,"Menu action failed");menu.Close();
             var entries=new List<object>();for(int i=0;i<12;i++)entries.Add(new Dictionary<string,object>{{"id","fixture"+i},{"name","Temporary files "+i},{"human","225 MB"},{"default",true}});
             tray.Jobs["scan"]=new Job{Result=new Dictionary<string,object>{{"items",entries.ToArray()}}};
             using(var popup=new Popup(tray)){
@@ -140,12 +141,24 @@ static class PopupMotionChecks {
                 tray.SetUpdateAvailable(false);Require(FindButton(popup,"● Update available")==null&&FindButton(popup,"Updates")==null,"Tray retained a redundant update control");
                 Require(FindButton(popup,"Open app").Width==popup.ClientSize.Width-popup.Pixels(40),"Normal footer retained the empty update column");Capture(popup,"companion.png");
                 var pageField=typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
-                pageField.SetValue(popup,"settings");popup.Render();Pump(340);Capture(popup,"tray-settings.png");
                 tray.Jobs["restore"]=new Job{Message="Restore point created.",Result=new Dictionary<string,object>{{"ok",true}}};pageField.SetValue(popup,"restore");popup.Render();Pump(340);Capture(popup,"tray-restore.png");
                 foreach(Control control in viewport.Controls)Require(control.Bottom<=viewport.Height,"Secondary page overflowed the viewport");
                 Require(Math.Abs(Popup.FontFor(10,false,1.5f).Size/Popup.FontFor(10,false,1).Size-1.5)<.01,"Font scale did not match the popup DPI");
                 popup.Dispose();
             }
+        }
+    }
+    static void CaptureMenu(ContextMenuStrip menu,string filename){
+        string directory=Environment.GetEnvironmentVariable("TLT_TRAY_FIXTURES");
+        if(string.IsNullOrEmpty(directory))return;
+        using(var image=new Bitmap(menu.Width,menu.Height))
+        using(var clipped=new Bitmap(menu.Width,menu.Height)){
+            menu.DrawToBitmap(image,menu.ClientRectangle);
+            using(var g=Graphics.FromImage(clipped)){
+                g.SetClip(menu.Region,System.Drawing.Drawing2D.CombineMode.Replace);
+                g.DrawImageUnscaled(image,0,0);
+            }
+            clipped.Save(Path.Combine(directory,filename),System.Drawing.Imaging.ImageFormat.Png);
         }
     }
     static void SaveFixture(Popup popup,string path){
@@ -155,7 +168,43 @@ static class PopupMotionChecks {
     static Button FindButton(Control parent,string prefix){
         foreach(Control c in parent.Controls){if(c is Button&&(c.Text.StartsWith(prefix)||c.AccessibleName==prefix))return (Button)c;var child=FindButton(c,prefix);if(child!=null)return child;}return null;
     }
+    static void DownloadWhileBrowsing(){
+        // Drive the real click handlers with preview jobs. No worker or installer runs.
+        using(var tray=new Tray(true))using(var popup=new Popup(tray)){
+            tray.Window=popup;
+            tray.Jobs["scan"]=new Job{Running=true};
+            var speed=tray.Jobs["connection"]=new Job{Running=true};
+            var gpu=new Dictionary<string,object>{{"name","GPU"},{"vendor","NVIDIA"},{"installed","1"},{"latest","2"},{"status","update"},{"url","https://us.download.nvidia.com/Windows/fixture.exe"}};
+            tray.Jobs["drivers"]=new Job{Result=new Dictionary<string,object>{{"gpus",new object[]{gpu}}}};
+            popup.Show();
+            foreach(var title in new[]{"Disk cleanup","Speed test"}){
+                FindButton(popup,title).PerformClick();
+                FindButton(popup,"‹").PerformClick();
+            }
+            FindButton(popup,"GPU drivers").PerformClick();
+            FindButton(popup,"Download update").PerformClick();
+            var download=tray.Jobs["drivers"];
+            Require(download.Running,"Download did not start");
+            FindButton(popup,"‹").PerformClick();
+            var cleanup=FindButton(popup,"Disk cleanup");
+            for(int percent=0;percent<=100;percent++){
+                tray.ApplyProgress("drivers",download,new Dictionary<string,object>{{"label","Downloading driver… "+percent+"%"}});
+                tray.ApplyProgress("connection",speed,new Dictionary<string,object>{{"label","Testing… "+percent}});
+                Require(!cleanup.IsDisposed,"Driver progress replaced Disk cleanup at "+percent+"%");
+            }
+            cleanup.PerformClick();
+            Require(FindButton(popup,"‹")!=null,"Disk cleanup stopped responding during download");
+            FindButton(popup,"‹").PerformClick();
+            FindButton(popup,"GPU drivers").PerformClick();
+            Require(tray.Jobs["drivers"]==download&&download.Message.EndsWith("100%"),"Reopening lost the active download");
+            FindButton(popup,"‹").PerformClick();
+            var button=FindButton(popup,"GPU drivers");
+            download.Running=false;download.Message="Driver installer opened.";tray.RefreshJob("drivers");
+            Require(!button.IsDisposed,"Driver completion replaced the home controls");
+        }
+    }
     static void ResponsiveProgress(){
+        DownloadWhileBrowsing();
         using(var tray=new Tray(true))using(var popup=new Popup(tray)){
             tray.Window=popup;var job=new Job{Running=true,Message="Measuring idle latency"};tray.Jobs["connection"]=job;
             typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(popup,"connection");popup.Render();popup.Show();Pump(420);
@@ -252,10 +301,10 @@ static class PopupMotionChecks {
             Require(!original.Bounds.IntersectsWith(FindButton(popup,"Clean selected").Bounds),"Hidden-to-visible cleanup overlapped its footer");
             var stableBounds=popup.Bounds;int stableFooterTop=original.PointToScreen(Point.Empty).Y;
             using(var resize=new ResizeProbe(popup)){
-            foreach(string route in new[]{"scan","home","connection","scan","settings","drivers","scan","home"}){
+            foreach(string route in new[]{"scan","home","connection","scan","home","drivers","scan","home"}){
                 page.SetValue(popup,route);popup.Render();Pump(340,()=>{Require(popup.Left==stableBounds.Left&&popup.Width==stableBounds.Width&&Math.Abs(popup.Bottom-stableBounds.Bottom)<=1&&Math.Abs(original.PointToScreen(Point.Empty).Y-stableFooterTop)<=1,"Navigation moved the anchored footer during "+route+": "+stableBounds+" to "+popup.Bounds+", footer "+stableFooterTop+" to "+original.PointToScreen(Point.Empty).Y);});
                 Require(object.ReferenceEquals(original,FindButton(popup,"Open app"))&&original.Handle==handle,"Navigation recreated the footer HWND");
-                Require(popup.Controls.Count==6,"Navigation duplicated native header/footer controls");
+                Require(popup.Controls.Count==5,"Expected a content panel, two header labels and two footer buttons");
                 using(var actual=new Bitmap(popup.Width,popup.Height,System.Drawing.Imaging.PixelFormat.Format24bppRgb))
                 using(var expected=new Bitmap(popup.Width,popup.Height,System.Drawing.Imaging.PixelFormat.Format24bppRgb)){
                     using(var graphics=Graphics.FromImage(actual))graphics.CopyFromScreen(popup.Location,Point.Empty,popup.Size);

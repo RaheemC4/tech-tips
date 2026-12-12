@@ -9,6 +9,23 @@ import companion_worker as worker
 
 
 class CompanionWorkerTests(unittest.TestCase):
+    def test_driver_uses_fresh_offer_and_opens_installer(self):
+        gpu = dict(name='NVIDIA', vendor='NVIDIA', latest='1', status='update', url='https://us.download.nvidia.com/test.exe')
+        data = {'name':'NVIDIA', 'version':'1'}
+        events = []
+        with patch('main.Api.check_drivers', return_value={'gpus':[gpu]}), \
+                patch('drivers.download', return_value='test.exe') as download, patch('drivers.open_installer') as launch:
+            for invalid in [dict(data, url='override'), dict(data, version='2')]:
+                with self.assertRaises(ValueError):
+                    worker.execute('drivers', invalid, events.append)
+            download.assert_not_called()
+            worker.execute('drivers', data, events.append)
+            self.assertEqual(download.call_args.args[:2], (gpu['url'], 'NVIDIA'))
+            self.assertEqual(launch.call_count, 1)
+            self.assertEqual(launch.call_args.args, ('test.exe', 'NVIDIA'))
+            launch.call_args.kwargs['status']('Unpacking NVIDIA driver…')
+            self.assertEqual(events[-1]['data']['label'], 'Unpacking NVIDIA driver…')
+
     def test_power_listing_preserves_local_names_and_active_state(self):
         text = 'Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced) *\n'
         with patch.object(worker, 'power', return_value=text):

@@ -74,9 +74,19 @@ static class InstallerUpdates {
         string cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TechLoungeTweaks","UpdateCache",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(cache);
         try {
             string zip=Path.Combine(cache,"update.zip");
-            using(var response=Open(url))using(var input=response.GetResponseStream())using(var output=File.Create(zip))Copy(input,output,Limit);
             string setup=Path.Combine(cache,"TechLoungeTweaks-Setup.exe");
-            VerifyAndExtract(zip,expected,setup);
+            string staged=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "TechLoungeTweaks","Updates","pending-installer.zip");
+            bool reused=false;
+            if(File.Exists(staged) && new FileInfo(staged).Length<=Limit){
+                // Always verify independently against BOTH published digests.
+                try{VerifyAndExtract(staged,expected,setup);reused=true;}
+                catch(IOException){if(File.Exists(setup))File.Delete(setup);}
+            }
+            if(!reused){
+                using(var response=Open(url))using(var input=response.GetResponseStream())using(var output=File.Create(zip))Copy(input,output,Limit);
+                VerifyAndExtract(zip,expected,setup);
+            }
             // Never start a second installation if another updater advanced the pointer.
             if(!String.Equals(current,Path.GetFileName(Program.Current),StringComparison.Ordinal)){retry=true;return "Installed version changed. Checking again shortly.";}
             using(var install=Process.Start(new ProcessStartInfo(setup,"/S /UPDATE /D="+Program.Root){UseShellExecute=false,CreateNoWindow=true})){
@@ -85,7 +95,10 @@ static class InstallerUpdates {
             }
             if(!String.Equals(latest,Path.GetFileName(Program.Current),StringComparison.Ordinal))
                 throw new IOException("Installer did not select the expected release.");
+            if(reused)try{File.Delete(staged);}catch(IOException){}catch(UnauthorizedAccessException){}
+            if(tray.Exiting)return "Update installed.";
             Program.Start(Path.Combine(Program.Root,"TechLounge.exe"),"--handoff");
+            tray.HandoffStarted=true;
             // New tray waits for this instance to release its mutex.
             tray.Post(()=>Application.ExitThread());
             return "Update installed.";

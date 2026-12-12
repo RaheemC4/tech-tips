@@ -8,11 +8,10 @@ async function confirmAction(title, message, yes = 'Continue') {
     showModal(`<div class="modal-card" role="dialog" aria-modal="true"><h2>${textEscape(title)}</h2>
       <p style="margin:14px 0;line-height:1.6;color:var(--muted)">${textEscape(message)}</p>
       <div class="row"><button class="btn" id="confirmActionYes">${textEscape(yes)}</button>
-      <button class="btn ghost" id="confirmActionNo">Cancel</button></div></div>`);
+      <button class="btn ghost" id="confirmActionNo">Cancel</button></div></div>`, () => finish(false));
     const finish = result => { closeModal(); resolve(result); };
     H('confirmActionYes').onclick = () => finish(true);
     H('confirmActionNo').onclick = () => finish(false);
-    H('modal').onclick = e => { if (e.target === H('modal')) finish(false); };
     H('confirmActionNo').focus();
   });
 }

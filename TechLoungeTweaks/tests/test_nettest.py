@@ -144,6 +144,8 @@ class NetworkTest(unittest.TestCase):
             result = nettest.run_test(on_live=lambda stage, data: live.append((stage, data)))
         self.assertEqual([stage for stage, _ in live], ["idle", "download", "download", "upload", "upload"])
         self.assertEqual(live[1][1]["download_mbps"], 20)
+        self.assertEqual(live[1][1]["down_ms"], 9)
+        self.assertEqual(live[-1][1]["up_ms"], 11)
         self.assertEqual(live[2][1]["download_mbps"], 30)
         self.assertEqual(live[-1][1]["upload_mbps"], 30)
         self.assertEqual(live[-1][1]["grade"], "A+")

@@ -1,4 +1,4 @@
-https://github.com/user-attachments/assets/6bf92ab5-1fd1-4f38-9749-7dee50fdb9bd
+https://github.com/user-attachments/assets/8d8ecb2f-5e60-4093-8ae9-647d72ed4dc1
 
 # Tech Lounge Tweaks
 
@@ -18,7 +18,7 @@ Designed for Windows 11 x64. NVIDIA hardware is only needed for NVIDIA-specific 
 
 ## Find your way around
 
-Open **Tweaks** and pick a category, or press **Ctrl + K** to search for a setting or tool. Use the pin beside any switch to keep it on **Overview**. You can pin up to six. **More tools** holds the specialist utilities.
+Open **Tweaks** and pick a category, or press **Ctrl + K** to search for a setting or tool. Select a category to browse inside search. Use the back arrow to return to your previous results. Use the pin beside any switch to keep it on **Overview**. You can pin up to six. **More tools** holds the specialist utilities.
 
 ![Tweak categories, descriptions and pin controls](docs/tweaks.png)
 
@@ -26,7 +26,7 @@ Open **Tweaks** and pick a category, or press **Ctrl + K** to search for a setti
 
 ## Choose what to change
 
-**Apply Recommended** opens a short checklist. Choose **Review tweaks** to switch off a whole group or expand it and skip individual changes. Switching something off here leaves it alone. **Apply changes** runs your selection once. The standard preset includes removing 11 built-in apps for all users and clearing existing Start pins once per profile. You can skip either action.
+**Apply Recommended** opens a short checklist. Click outside it or press **Esc** to cancel. Choose **Review tweaks** to switch off a whole group or expand it and skip individual changes. Switching something off here leaves it alone. **Apply changes** runs your selection once. The standard preset includes removing 11 built-in apps for all users and clearing existing Start pins once per profile. You can skip either action.
 
 **Recommended leaves Windows Update alone.** If updates are already paused, resume them in Windows Settings or switch off **Tweaks → System → Pause Windows Updates**. The separate **Apply All** preset still includes a pause and other high-impact changes. Read its confirmation carefully.
 
@@ -38,15 +38,23 @@ The score includes optional tweaks. As it changes, the moon moves over the mount
 
 ## Quick actions
 
-Pick a power plan, check drivers, run a speed test, scan for files to clean up or create a restore point from the tray. **Open app** takes you to the full toolkit. The header shows the last count verified by the desktop app.
+Pick a power plan, check drivers, run a speed test, scan for files to clean up or create a restore point from the tray. **Open app** takes you to the full toolkit. The header shows the last count verified by the desktop app. Use the back arrow to switch tools while a scan, speed test or driver download continues.
 
 ![Quick actions in the system tray](docs/companion.png)
+
+**Speed test** shows live download, upload and latency readings. The grade is an estimate until the test finishes.
+
+In **Drivers**, **Download & open installer** saves the file to the Downloads folder you set in File Explorer. For NVIDIA drivers, the app checks the publisher, unpacks the files automatically and opens the verified NVIDIA installer. You choose the components and whether to continue.
+
+Right-click the tray icon and choose **Exit companion** to close the desktop app, its floating tools and the tray together. Save any work when prompted.
 
 ## Automatic updates
 
 Setup registers the tray companion to start quietly about 30 seconds after sign-in. It checks for releases after another 30 seconds and normally every 15 minutes after that. An existing opt-out is preserved during a background upgrade.
 
 On the current update feed, the standard-user tray checks the GitHub release digest and the downloaded ZIP against the manifest before installing. It installs alongside the running version without opening setup. An open desktop window keeps working. The next launch uses the new files. Offline checks retry later.
+
+To switch immediately when an update is ready, open the bell and select **Restart & apply**. The app closes and reopens with the new version. Windows may ask for administrator approval.
 
 **Older installations and portable copies** still on the legacy feed need the latest GitHub setup once to move to automatic updates.
 

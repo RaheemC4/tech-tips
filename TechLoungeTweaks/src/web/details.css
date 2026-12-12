@@ -1,0 +1,145 @@
+/* The WebView has a light system scrollbar even when Windows is in dark mode. */
+:root { color-scheme:dark }
+@supports selector(::-webkit-scrollbar) {
+  body *, #scroll, #navlist, .update-body { scrollbar-color:auto; scrollbar-width:auto }
+  ::-webkit-scrollbar { width:10px; height:10px }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent }
+  ::-webkit-scrollbar-button { display:none; width:0; height:0 }
+  ::-webkit-scrollbar-thumb, #scroll::-webkit-scrollbar-thumb, #navlist::-webkit-scrollbar-thumb {
+    background:#919eb459; border:3px solid transparent; border-radius:10px; background-clip:padding-box
+  }
+  ::-webkit-scrollbar-thumb:hover, #scroll::-webkit-scrollbar-thumb:hover { background:#abbddd99; background-clip:padding-box }
+  #navlist::-webkit-scrollbar { width:9px }
+}
+#searchDialog { overflow:hidden; max-height:80vh }
+#searchDialog .search-top { padding:15px 18px; gap:12px }
+#searchIcon svg { display:block }
+#query { min-width:0; padding:4px 0 }
+#query::placeholder { color:#a6b0c4; opacity:1 }
+#searchDialog #searchBack { flex:none; padding:6px; margin-left:-5px; border:0; background:#ffffff0c }
+#searchBack svg { transform:rotate(180deg) }
+#searchDialog [hidden] { display:none }
+#searchDialog .search-top button:hover { background:#ffffff18 }
+#matches { padding:8px; overflow-x:hidden; overscroll-behavior:contain; max-height:min(55vh,460px) }
+#matches button { padding:10px 14px; border-radius:10px; font-weight:500; gap:13px }
+#matches button span { flex:1; min-width:0; overflow-wrap:anywhere }
+#matches button:hover, #matches button:focus-visible {
+  background:color-mix(in srgb,var(--accent) 14%,transparent); color:var(--text); outline-offset:-2px
+}
+#matches button:hover svg, #matches button:focus-visible svg { color:var(--accent-3) }
+#matches button svg:last-child { width:15px; opacity:.7 }
+#matches button:active { transform:scale(.985) }
+#matches p { text-align:center }
+#recommendDialog:focus { outline:none }
+
+/* Only the current measurement moves. */
+.speed-reading { margin-top:13px; --metric:#56ddc5 }
+.speed-reading[data-phase=upload] { --metric:#b89bff }
+.speed-reading .row>span { display:inline-flex; gap:6px; align-items:center; font-size:12px; color:var(--muted) }
+.speed-reading svg { width:16px; height:16px; color:var(--metric); transform:rotate(90deg) }
+.speed-reading[data-phase=upload] svg { transform:rotate(-90deg) }
+#netMetrics .speed-reading .bar i { background:var(--metric)!important }
+#netMetrics .bar i, #netBar { transition:width .22s var(--move) }
+#netMetrics b { font-variant-numeric:tabular-nums; white-space:nowrap }
+#netMetrics .label,.network-activities .label { text-transform:none; letter-spacing:-.015em; font:600 14px Inter; color:var(--text) }
+.latency-readings { justify-content:space-between; gap:6px }
+#netMetrics .latency-readings b { font-size:clamp(14px,1.4vw,20px)!important }
+#netMetrics[data-phase=idle] [data-phase=idle] b,
+#netMetrics[data-phase=download] [data-phase=download] b,
+#netMetrics[data-phase=upload] [data-phase=upload] b { color:var(--metric,var(--accent-3)) }
+#netStatus.testing { display:inline-flex; gap:8px; align-items:center }
+#netStatus.testing::before { content:''; width:7px; height:7px; border-radius:50%; background:var(--accent-2) }
+@media(prefers-reduced-motion:no-preference) {
+  body:not(.quiet) #netStatus.testing::before { animation:live-dot 1s ease-in-out infinite alternate }
+}
+@keyframes live-dot { to { opacity:.52; transform:scale(.78) } }
+@media(prefers-reduced-motion:reduce) { #netMetrics .bar i, #netBar { transition:none } }
+body.quiet #netMetrics .bar i,body.quiet #netBar { transition:none }
+
+
+span.app-brand-icon.smooth { mask-size:100% 100%; mask-repeat:no-repeat; background:currentColor }
+.app-brand-icon.smooth svg { opacity:0 }
+.apps-categories .btn.ghost[aria-pressed=true] { color:var(--accent-3); background:color-mix(in srgb,var(--accent) 16%,transparent); border:1px solid color-mix(in srgb,var(--accent) 32%,transparent) }
+
+
+/* Updates shares the desktop's neutral surface and the companion header. */
+#updatesPanel {
+  --edge:20px; --top:calc(62px + clamp(35px,4.75vh,49px));
+  position:fixed; top:var(--top); right:var(--space); z-index:1200;
+  width:min(522px,calc(100vw - var(--space)*2)); max-height:calc(100vh - var(--top) - 14px);
+  display:flex; flex-direction:column; overflow:hidden; padding:0;
+  background:var(--surface); color:var(--text); border:1px solid #ffffff18;
+  border-radius:20px; box-shadow:0 20px 62px #0008,0 3px 9px #0003; transform-origin:top right;
+}
+#updatesPanel[hidden], #updatesPanel [hidden] { display:none }
+#updatesPanel header, #updatesPanel footer, .update-row, .update-actions, .update-check, #updateOperation {
+  display:flex; align-items:center; gap:10px
+}
+#updatesPanel header {
+  justify-content:space-between; padding:20px var(--edge); flex:none;
+  background:linear-gradient(90deg,#181f33 5%,#181f33d9 33%,transparent 83%),url(alpine.webp) center 51%/cover;
+}
+#updatesPanel h3 { font-size:22px; font-weight:660; letter-spacing:-.04em; margin:0 0 4px }
+#updateSummary { color:#d4e1ff; font-size:12px; text-shadow:0 1px 6px #000 }
+#updatesPanel .update-close {
+  width:30px; height:30px; border-radius:50%; cursor:pointer; color:white;
+  border:1px solid #ffffff26; background:#070c20a6; align-self:flex-start;
+}
+#updatesPanel .update-close:hover { background:#283859 }
+.update-body { padding:0 var(--edge); overflow-y:auto; min-height:0; overscroll-behavior:contain }
+.update-row { padding:11px 0; gap:12px }
+#updateAppRow .update-row { padding-block:16px }
+.update-row+.update-row, #updateToolRows:not(:empty) { border-top:1px solid #ffffff0e }
+.update-label { color:var(--muted); font-size:12px; font-weight:580; padding-top:13px }
+.update-symbol { width:34px; height:34px; display:grid; place-items:center; flex:none }
+.update-symbol img { width:100%; height:100% }
+.update-symbol svg, .extra-tool-icon svg {
+  color:var(--ink,var(--accent-3)); width:32px; height:32px; padding:7px;
+  background:color-mix(in srgb,currentColor 11%,transparent); border-radius:10px
+}
+[data-icon="treesize"] { --ink:#58e1c6 }
+[data-icon="dlss"] { --ink:#bb99ff }
+[data-icon="bcu"] { --ink:#ffb874 }
+[data-icon="nvpi"] { --ink:#ade67e }
+.update-row-info { min-width:0; flex:1 }
+.update-row strong { display:block; margin-bottom:4px; font:600 13px/1.3 Inter }
+.tool-versions, .tool-versions>span { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 6px }
+.tool-versions { font-size:11.5px; color:var(--muted); line-height:1.35 }
+.tool-versions b { font-weight:500; font-variant-numeric:tabular-nums }
+.tool-versions em { margin-left:4px; font-style:normal; font-size:10px }
+.tool-versions>span+span::before { content:'›'; color:#7886a3; margin:0 4px }
+.version-latest { color:#78eac3 }
+.update-row small { display:none }
+.update-actions { justify-content:flex-end; flex-wrap:wrap; gap:6px }
+#updatesPanel .btn,#updateCheck {
+  border-radius:9px; font:590 12px Inter; padding:9px 14px; cursor:pointer; white-space:nowrap;
+  transition:background-color .16s ease,transform .2s var(--move)
+}
+#updatesPanel .btn:not(.ghost), #updateCheck {
+  border:1px solid #ffffff18; background:linear-gradient(#ffffff12,transparent),var(--accent); color:white;
+}
+#updatesPanel .btn.ghost,#updatesPanel footer:has(.btn:not([hidden])) #updateCheck {
+  color:#e0e6f4; background:#ffffff0c; border:1px solid #ffffff0f
+}
+#updatesPanel button:hover:not(:disabled) { filter:brightness(1.15) }
+#updatesPanel button:disabled { cursor:default; opacity:.6 }
+#updatesPanel button:focus-visible { outline-offset:-2px }
+#updatesPanel footer { justify-content:space-between; flex:none; padding:13px var(--edge); border-top:1px solid var(--stroke); background:#ffffff03 }
+#updateChecked, #updateProgress { font-size:11px; color:var(--muted) }
+#updateOperation { margin:8px 0 12px; font-size:12px; flex-wrap:wrap; line-height:1.4 }
+#updateStatus { flex:1 0 100% }
+#restartNote { font-size:12px; padding:10px var(--edge); color:#ffc587 }
+#updatesPanel #updateCancel { padding:6px 10px }
+#updatesPanel #updateRestart { flex-shrink:0 }
+#updateCheck:active, .update-close:active { transform:scale(.97) }
+@media(max-height:820px) {
+  #updatesPanel header { padding-block:14px }
+  #updatesPanel footer, #updateAppRow .update-row { padding-block:11px }
+  .update-row { padding-block:8px }
+}
+@media(max-height:590px) {
+  #updatesPanel { --top:68px; --edge:14px }
+  #updatesPanel header { padding-block:10px }
+  #updatesPanel h3 { font-size:18px }
+}
+
