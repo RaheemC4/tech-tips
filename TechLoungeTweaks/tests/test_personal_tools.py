@@ -24,6 +24,7 @@ class PersonalToolsTests(unittest.TestCase):
         with patch('psutil.process_iter',return_value=[process]):
             self.assertTrue(conflicting_copy(Path('bundle/DriverBooster.exe')))
             self.assertFalse(conflicting_copy(Path('other/DriverBooster.exe')))
+            self.assertTrue(conflicting_copy(Path('other/DriverBooster.exe'),include_same=True))
 
     def test_changed_personal_executable_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -74,7 +75,7 @@ class PersonalToolsTests(unittest.TestCase):
             self.assertTrue(all(call.args[0] for call in remote.call_args_list))
 
     def test_main_window_filters_preserve_custom_headers(self):
-        for key, title in [('treesize','TreeSize'), ('driverbooster','Driver Booster')]:
+        for key, title in [('treesize','TreeSize'), ('driverbooster','Driver Booster'), ('openmouse','OpenMouse Desktop')]:
             self.assertTrue(is_main_tool_window(key,title))
             self.assertFalse(is_main_tool_window(key,'Settings'))
             self.assertFalse(should_suppress(key,'',0,0,200000,False))

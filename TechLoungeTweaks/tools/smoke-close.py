@@ -18,10 +18,21 @@ api._window = window
 def prepare_native_window():
     global initial_work
     from System.Windows.Forms import Screen, Cursor
-    initial_work=Screen.FromPoint(Cursor.Position).WorkingArea
+    initial_screen = Screen.FromPoint(Cursor.Position)
+    initial_work = initial_screen.WorkingArea
     from native_frame import NativeFrame
     api._native_frame = NativeFrame(window.native.Handle.ToInt64())
-    centre_window(window)
+    # Exercise cross-monitor DPI changes while the fixture is still hidden.
+    # Keep the initial pointer display for the visible close and restore checks.
+    for screen in Screen.AllScreens:
+        if screen.DeviceName == initial_screen.DeviceName:
+            continue
+        centre_window(window, screen)
+        work, bounds = screen.WorkingArea, window.native.Bounds
+        assert work.Contains(bounds), ('Window exceeds destination work area', work, bounds)
+        assert abs(bounds.Left + bounds.Right - work.Left - work.Right) <= 1, ('Horizontal centre', work, bounds)
+        assert abs(bounds.Top + bounds.Bottom - work.Top - work.Bottom) <= 1, ('Vertical centre', work, bounds)
+    centre_window(window, initial_screen)
 window.events.before_show += prepare_native_window
 window.events.closing += api._on_closing
 closed = threading.Event()

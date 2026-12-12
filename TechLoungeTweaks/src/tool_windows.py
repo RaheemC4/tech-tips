@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import threading
 import time
+from tool_dialogs import ToolDialogs
 
 
 def handoff_focus(user, owner, tool):
@@ -44,6 +45,7 @@ def handoff_focus(user, owner, tool):
 
 
 def is_main_tool_window(key, title):
+    if key == 'openmouse': return title == 'OpenMouse Desktop'
     if key == 'driverbooster': return title.lower().startswith(('driver booster', 'iobit driver booster'))
     if key == 'treesize': return title == 'TreeSize' or title.startswith('TreeSize ') or title.endswith(' - TreeSize')
     # BCU's welcome/news/legend windows are not its main application surface.
@@ -81,7 +83,7 @@ def inset_rect(rect, dpi=96):
 
 def caption_holes(key, width, dpi):
     """Remove only custom window buttons; keep menus and ribbon controls."""
-    dimensions = {'driverbooster': (112, 32), 'treesize': (26, 24)}
+    dimensions = {'driverbooster': (112, 32), 'treesize': (26, 24), 'openmouse': (138, 32)}
     if key not in dimensions: return []
     w, h = dimensions[key]
     return [(max(0, width-round(w*dpi/96)), 0, width, round(h*dpi/96))]
@@ -89,7 +91,7 @@ def caption_holes(key, width, dpi):
 
 def chrome_insets(user, hwnd, key, dpi):
     # Custom app headers contain menus and must remain fully accessible.
-    if key in ('driverbooster', 'treesize'): return 0, 0, 0
+    if key in ('driverbooster', 'treesize', 'openmouse'): return 0, 0, 0
     rect=wintypes.RECT();user.GetWindowRect(hwnd,ctypes.byref(rect))
     origin=wintypes.POINT(0,0)
     user.ClientToScreen.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.POINT)]
@@ -236,7 +238,7 @@ class WindowLink:
     Expected rectangles absorb our own queued location events, preventing a
     feedback loop. Windows events drive movement rather than a snap-back timer.
     """
-    def __init__(self, user, owner, tool, visible=lambda: True, surface=None):
+    def __init__(self, user, owner, tool, visible=lambda: True, surface=None, on_popup=None):
         self.user, self.owner, self.tool = user, owner, tool
         self.visible = visible
         self.surface = surface
@@ -247,6 +249,7 @@ class WindowLink:
         self.hooks = []
         self.callback = None
         self.pending_events = []
+        self.dialogs = ToolDialogs(self, on_popup) if on_popup else None
 
     def rect(self, hwnd):
         value = wintypes.RECT()
@@ -259,9 +262,16 @@ class WindowLink:
         if not bounds: return
         geometry = self.surface.geometry if self.surface else inset_rect
         desired = geometry(bounds, self.user.GetDpiForWindow(self.owner) or 96)
-        self.user.SetWindowPos(self.tool, None, *desired, 0x0014)
+        # GPUI applies its standalone minimum in WM_WINDOWPOSCHANGING. The
+        # host owns the bounds here, including on short, high-DPI screens.
+        flags = 0x0014
+        if self.surface and self.surface.key == 'openmouse':
+            flags |= 0x0400  # SWP_NOSENDCHANGING
+        self.user.SetWindowPos(self.tool, None, *desired, flags)
         if self.surface: self.surface.apply_crop()
         self.owner_rect, self.tool_rect = self.rect(self.owner), self.rect(self.tool)
+        if self.dialogs:
+            self.dialogs.follow()
 
     def changed(self, source):
         if self.updating or not self.visible(): return
@@ -299,6 +309,8 @@ class WindowLink:
                 # A further tool drag can arrive while SetWindowPos moves the
                 # owner. Cache only the tool position we actually propagated.
                 self.owner_rect, self.tool_rect = self.rect(self.owner), tool
+                if self.dialogs:
+                    self.dialogs.follow()
         finally:
             self.updating = False
 
@@ -311,7 +323,10 @@ class WindowLink:
             wintypes.HWND, wintypes.LONG, wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
         @callback_type
         def event(hook, code, hwnd, object_id, child_id, thread_id, timestamp):
-            if hwnd not in (self.owner, self.tool) or object_id or child_id: return
+            if not hwnd or object_id or child_id: return
+            if hwnd not in (self.owner, self.tool):
+                if not self.dialogs or (code != 0x8002 and hwnd not in self.dialogs.items):
+                    return
             # Never resize foreign windows inside a WinEvent callback. These
             # callbacks can re-enter while Windows is negotiating DPI/layout.
             self.pending_events.append((code, hwnd))
@@ -320,18 +335,31 @@ class WindowLink:
             callback_type,wintypes.DWORD,wintypes.DWORD,wintypes.DWORD]
         u.SetWinEventHook.restype = wintypes.HANDLE
         u.UnhookWinEvent.argtypes = [wintypes.HANDLE]
-        for first, last in ((0x800B,0x800B),(0x000A,0x000B)):
+        ranges = [(0x800B,0x800B),(0x000A,0x000B)]
+        if self.dialogs:
+            ranges.append((0x8001,0x8002))  # Destroy/show, including unowned tool dialogs.
+        for first, last in ranges:
             handle = u.SetWinEventHook(first,last,None,event,0,0,0)
             if not handle:
                 self.close()
                 raise ctypes.WinError(ctypes.get_last_error())
             self.hooks.append(handle)
+        if self.dialogs:
+            self.dialogs.discover()
 
     def process_events(self):
         u = self.user
         events, self.pending_events = self.pending_events, []
         # Read final rectangles after the native notification has returned.
         for code, hwnd in events:
+            if self.dialogs and hwnd not in (self.owner, self.tool):
+                if code == 0x8001:
+                    self.dialogs.items.pop(hwnd, None)
+                elif code == 0x8002:
+                    self.dialogs.shown(hwnd)
+                elif code in (0x800B, 0x000B):
+                    self.dialogs.place(hwnd, moved=True)
+                continue
             if code == 0x000A:
                 self.dragging = hwnd
             elif code == 0x000B:
@@ -368,6 +396,8 @@ class WindowLink:
     def close(self):
         for handle in self.hooks: self.user.UnhookWinEvent(handle)
         self.hooks.clear()
+        if self.dialogs:
+            self.dialogs.close()
 
 
 class FloatingTools:
@@ -387,6 +417,8 @@ class FloatingTools:
     def focus(self, key):
         with self.lock:
             window = self.windows.get(key)
+            if not window and key in self.active:
+                return True  # The initial launch is still attaching.
             if window and self._native().IsWindow(window[0]):
                 self.reveals.add(key)
                 return True
@@ -397,12 +429,25 @@ class FloatingTools:
             others = [name for name in self.windows if name != key and name not in self.hidden]
         for name in others: self.hide(name)
 
+    def _popup_shown(self, key, hwnd):
+        """A background operation can finish after its session has been hidden."""
+        user = self._native()
+        with self.lock:
+            if key not in self.hidden or key in self.closing:
+                return True
+            if hwnd not in self.hidden[key]:
+                self.hidden[key].append(hwnd)
+        user.SetWindowPos(hwnd,None,0,0,0,0,0x0297)
+        return False
+
     def hide(self, key):
         """Hide the main window and owned dialogs without stopping their processes."""
         user = self._native()
         with self.lock:
             window = self.windows.get(key)
             if not window or not user.IsWindow(window[0]): return False
+            if key in self.hidden:
+                return True
             handles = []
             callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
             @callback_type
@@ -433,6 +478,11 @@ class FloatingTools:
             self.closing[key] = time.monotonic()
             self.close_prompts.discard(key)
         user=self._native()
+        if not user.IsWindowEnabled(hwnd) or (key == 'openmouse' and has_close_dialog(user, hwnd)):
+            with self.lock:
+                self.closing.pop(key,None)
+                self.reveals.add(key)
+            return {'ok': False, 'message': 'Finish the open dialog before closing this tool.'}
         # Activating a dying owned window leaves Windows choosing an unrelated
         # foreground app. Hand focus to the host BEFORE requesting tool closure.
         owner=user.GetWindowLongPtrW(hwnd,-8)
@@ -443,7 +493,19 @@ class FloatingTools:
         # WinForms activation can otherwise select the still-visible tool.
         self.on_return_focus()
         user.PostMessageW.argtypes=[wintypes.HWND,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM]
-        return {'ok': bool(user.PostMessageW(hwnd,0x0010,0,0))}
+        if key == 'openmouse':
+            # WM_CLOSE only hides OpenMouse in its own tray. End its GUI loop
+            # normally so GPUI returns to main and runs macro_runner::shutdown.
+            thread = user.GetWindowThreadProcessId(hwnd, None)
+            posted = thread and user.PostThreadMessageW(thread, 0x0012, 0, 0)
+        else:
+            posted = user.PostMessageW(hwnd, 0x0010, 0, 0)
+        if not posted:
+            with self.lock:
+                self.closing.pop(key, None)
+                self.reveals.add(key)
+            return {'ok': False, 'message': 'Could not close the tool. Please try again.'}
+        return {'ok': True}
 
     def has_open_windows(self):
         if os.name != 'nt':
@@ -471,6 +533,8 @@ class FloatingTools:
         user.GetWindowTextW.argtypes=[wintypes.HWND,wintypes.LPWSTR,ctypes.c_int]
         user.IsWindow.argtypes = [wintypes.HWND]
         user.IsWindowVisible.argtypes = [wintypes.HWND]
+        user.IsWindowEnabled.argtypes = [wintypes.HWND]
+        user.PostThreadMessageW.argtypes = [wintypes.DWORD,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM]
         user.IsZoomed.argtypes = [wintypes.HWND]
         user.IsIconic.argtypes = [wintypes.HWND]
         user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
@@ -479,6 +543,8 @@ class FloatingTools:
         user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
         user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
         user.GetAncestor.restype = wintypes.HWND
+        user.GetLastActivePopup.argtypes = [wintypes.HWND]
+        user.GetLastActivePopup.restype = wintypes.HWND
         user.GetSystemMenu.argtypes = [wintypes.HWND, wintypes.BOOL]
         user.GetSystemMenu.restype = wintypes.HMENU
         user.EnableMenuItem.argtypes = [wintypes.HMENU, wintypes.UINT, wintypes.UINT]
@@ -523,7 +589,12 @@ class FloatingTools:
                         process_ids.update(p.pid for p in psutil.Process(pid).children(recursive=True))
                     except psutil.Error:
                         pass
-                    if folder:
+                    if key == 'openmouse':
+                        # Never attach to a separate copy or to its installer.
+                        if not psutil.pid_exists(pid):
+                            break
+                        process_ids = {pid}
+                    elif folder:
                         for process in psutil.process_iter(['pid', 'exe']):
                             try:
                                 if process.info['exe'] and Path(process.info['exe']).is_relative_to(Path(folder)):
@@ -585,7 +656,7 @@ class FloatingTools:
                         # NVPI owns its WPF nonclient rendering. Forcing DWM to
                         # recreate that frame on attach can flash its compositor;
                         # our window region already supplies the rounded outline.
-                        if key != 'nvpi':
+                        if key not in ('nvpi', 'openmouse'):
                             dwm.DwmSetWindowAttribute(hwnd, 2, ctypes.byref(enabled), 4)
                             dwm.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(enabled), 4)
                     except OSError:
@@ -596,11 +667,13 @@ class FloatingTools:
                             menu_states[command] = user.EnableMenuItem(menu, command, 1)
                     if guard: guard.prepare(hwnd)
                     surface = ToolSurface(user, hwnd, key, owner, lambda: self.overlay_regions, folder)
-                    link = WindowLink(user, owner, hwnd, lambda: key not in self.hidden and (key not in self.closing or time.monotonic()-self.closing[key] > .25) and not self.stop.is_set(), surface)
+                    link = WindowLink(user, owner, hwnd,
+                        lambda: key not in self.hidden and not self.stop.is_set(),
+                        surface, lambda popup: self._popup_shown(key, popup))
                     link.start()
                     user.SetWindowPos(hwnd,None,0,0,0,0,0x0257)
                     if guard: guard.reveal(hwnd,owner)
-                    user.SetForegroundWindow(hwnd)
+                    user.SetForegroundWindow(link.dialogs.focus_target())
                     self.on_visibility(key, True)
                 # Slow shutdown is not a veto. The previous .75-second timer
                 # reactivated BCU while it was exiting, undoing the focus handoff.
@@ -617,10 +690,19 @@ class FloatingTools:
                     with self.lock:
                         hidden = self.hidden.pop(key, [])
                     user.ShowWindow(hwnd, 9)
-                    for handle in hidden:
-                        if handle != hwnd and user.IsWindow(handle): user.ShowWindow(handle,5)
-                    user.SetForegroundWindow(hwnd)
+                    for handle in reversed(hidden):
+                        if handle != hwnd and user.IsWindow(handle) and link.dialogs.owned(handle):
+                            user.ShowWindow(handle, 8)  # Show without stealing modal focus.
+                    link.dialogs.follow()
+                    user.SetForegroundWindow(link.dialogs.focus_target())
                     self.on_visibility(key,True)
+                if key == 'openmouse' and not user.IsIconic(owner):
+                    # OpenMouse can show/hide itself from its own tray icon.
+                    if key in self.hidden and user.IsWindowVisible(hwnd) and key not in self.closing:
+                        self.hide_others(key)
+                        self.reveals.add(key)
+                    elif key not in self.hidden and not user.IsWindowVisible(hwnd):
+                        self.hide(key)
                 if user.IsIconic(hwnd) and not user.IsIconic(owner) and key not in self.hidden:
                     self.hide(key)
         finally:

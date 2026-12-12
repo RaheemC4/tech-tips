@@ -24,6 +24,7 @@ const NET=[
    const items=[{id:'app',name:'TechLoungeTweaks',installed:'2026.10.18.052434',available:'2026.10.18.052434',status:'current'},
     {id:'driverbooster',name:'IObit Driver Booster',installed:'13.5.1.400',local:true,launch:true},
     {id:'treesize',name:'TreeSize Professional',installed:'9.8.0.2301',local:true,launch:true},
+    {id:'openmouse',name:'OpenMouse Desktop',installed:'1.8.0',available:'1.8.0',launch:true},
     ...[['dlss','DLSS Swapper','v1.2.6.1'],['bcu','Bulk Crap Uninstaller','v6.3'],['nvpi','NVIDIA Profile Inspector','v7.2.1.6']].map(([id,name,version])=>({id,name,installed:version,available:version,launch:true}))];
    window.updateFixture={items,busy:false,checking:false,checked:Date.now()/1000,message:'Checks finished.'};
    window.pywebview={api:{init:async()=>{if(document.readyState!=='complete')await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));return {tweaks:NET.map(([name,desc],i)=>({key:'net'+i,name,desc,category:'Networking',applied:true,icon:'net'})),categories:['Networking'],admin:true,specs:{},scanning:false};},
@@ -48,7 +49,7 @@ const NET=[
    assert.strictEqual(await page.locator('#netTweakGrid .card').count(),4);
    await fit('#scroll','Networking '+JSON.stringify(viewport));
    await page.evaluate(()=>openUpdates());await page.waitForSelector('#updatesPanel:not([hidden])');
-   assert.strictEqual(await page.locator('#updateToolRows .update-row').count(),5);
+   assert.strictEqual(await page.locator('#updateToolRows .update-row').count(),6);
    await fit('#updatesPanel .update-body','Updates current '+JSON.stringify(viewport));
    await page.evaluate(()=>{updateFixture.busy=true;updateFixture.progress=.42;updateFixture.message='Downloading the app update. You can keep using the app while it finishes.';updateFixture.items.filter(x=>!x.local).forEach(x=>{x.action='Update';x.available=x.id==='app'?'2026.10.19.215654':'v9.9.9';if(x.id!=='app')x.rollback=true;});paintUpdates(updateFixture);});
    await fit('#updatesPanel .update-body','Updates downloading '+JSON.stringify(viewport));
@@ -70,6 +71,6 @@ const NET=[
    await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'updates-fit.png')});
   }
   assert.deepStrictEqual(errors,[]);
-  console.log('PASS: full ten-row NVIDIA profile, four network tweaks and completed results, all five update tools, downloading/cancellation and restart states fit without scrolling at three desktop viewports.');
+  console.log('PASS: full ten-row NVIDIA profile, four network tweaks and completed results, all six update tools, downloading/cancellation and restart states fit without scrolling at three desktop viewports.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

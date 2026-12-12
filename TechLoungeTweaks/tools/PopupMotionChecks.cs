@@ -7,6 +7,7 @@ using System.Windows.Forms;
 
 namespace TechLounge {
 static class PopupMotionChecks {
+    static bool navigationOnly;
     static void Pump(int duration,Action sample=null){
         var watch=Stopwatch.StartNew();
         while(watch.ElapsedMilliseconds<duration){Application.DoEvents();if(sample!=null)sample();System.Threading.Thread.Sleep(4);}
@@ -78,6 +79,32 @@ static class PopupMotionChecks {
             outside.Show();outside.Activate();Pump(300);Require(popup.IsDisposed,"Outside activation did not finish dismissal");
         }
     }
+    static void MenuAlignment(ContextMenuStrip menu){
+        // Inspect painted text and icon ink, not just the control rectangles.
+        float scale=PopupDpi.PointerScale();
+        using(var image=new Bitmap(menu.Width,menu.Height)){
+            menu.DrawToBitmap(image,menu.ClientRectangle);
+            foreach(ToolStripItem item in menu.Items){
+                if(!(item.Tag is string))continue;
+                int top=image.Height,bottom=-1,left=image.Width,right=-1;
+                int textTop=image.Height,textBottom=-1,textLeft=image.Width;
+                for(int y=item.Bounds.Top;y<item.Bounds.Bottom;y++)for(int x=0;x<image.Width;x++){
+                    Color pixel=image.GetPixel(x,y);
+                    if(pixel.R<115&&pixel.G<115&&pixel.B<115)continue;
+                    if(x<35*scale){
+                        top=Math.Min(top,y);bottom=Math.Max(bottom,y);
+                        left=Math.Min(left,x);right=Math.Max(right,x);
+                    }else{
+                        textTop=Math.Min(textTop,y);textBottom=Math.Max(textBottom,y);
+                        textLeft=Math.Min(textLeft,x);
+                    }
+                }
+                Require(right>=left&&textBottom>=textTop&&Math.Abs((left+right)/2f-22*scale)<2&&
+                    Math.Abs(textLeft-41*scale)<2*scale&&Math.Abs(top+bottom-textTop-textBottom)<=4*scale,
+                    item.Text+" icon or text drifted from the menu grid");
+            }
+        }
+    }
     static void Appearance(){
         using(var tray=new Tray(true))using(var menu=tray.CreateMenu()){
             bool invoked=false;
@@ -86,11 +113,12 @@ static class PopupMotionChecks {
             menu.Show(new Point(40,40));Pump(40);
             Require(menu.Region!=null&&!menu.Region.IsVisible(0,0),"Menu corners remained square");
             foreach(ToolStripItem item in menu.Items)if(!(item is ToolStripSeparator)){
+                Require(item.Bounds.Left==menu.ClientSize.Width-item.Bounds.Right,"Menu row has uneven horizontal gutters");
                 int reserve=(int)Math.Round(56*PopupDpi.PointerScale());
                 Require(item.Width>=TextRenderer.MeasureText(item.Text,menu.Font).Width+reserve,"Menu clipped its icon/text padding");
             }
-            menu.Items[0].Select();CaptureMenu(menu,"tray-menu.png");Require(menu.Items[0].Selected,"Menu selection failed");menu.Items[0].PerformClick();Require(invoked,"Menu action failed");menu.Close();
-            var entries=new List<object>();for(int i=0;i<12;i++)entries.Add(new Dictionary<string,object>{{"id","fixture"+i},{"name","Temporary files "+i},{"human","225 MB"},{"default",true}});
+            menu.Items[0].Select();MenuAlignment(menu);CaptureMenu(menu,"tray-menu.png");Require(menu.Items[0].Selected,"Menu selection failed");menu.Items[0].PerformClick();Require(invoked,"Menu action failed");menu.Close();
+            var entries=new List<object>();for(int i=0;i<12;i++)entries.Add(new Dictionary<string,object>{{"id","fixture"+i},{"name","Temporary files "+i},{"human","225 MB"},{"bytes",225L*1024*1024},{"default",true}});
             tray.Jobs["scan"]=new Job{Result=new Dictionary<string,object>{{"items",entries.ToArray()}}};
             using(var popup=new Popup(tray)){
                 typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(popup,"scan");popup.Render();popup.Show();Pump(420);
@@ -98,9 +126,9 @@ static class PopupMotionChecks {
                 Require(!viewport.AutoScroll,"Native scrollbar chrome remained enabled");
                 int rows=0;foreach(Control c in viewport.Controls)if(c is CheckBox&&c.Visible&&c.Bottom<=viewport.Height)rows++;
                 Require(rows==12,"Cleanup did not show every complete row together");
-                Button clean=null;foreach(Control c in popup.Controls)if(c is Button&&c.Text.StartsWith("Clean selected"))clean=(Button)c;
+                Button clean=null;foreach(Control c in popup.Controls)if(c is Button&&c.Text.StartsWith("Clean up "))clean=(Button)c;
                 Require(clean!=null&&clean.Bottom<=popup.ClientSize.Height,"Cleanup action did not stay in the footer");
-                if(Array.Exists(FontFamily.Families,f=>f.Name=="Segoe UI Variable Text"))Require(Popup.FontFor(10,false).Name=="Segoe UI Variable Text","Tray did not match the app font family");
+                Require(Popup.FontFor(10,false).Name.StartsWith("TL Orbit Text"),"Tray failed to load the private Inter text face");
                 CheckBox last=null;foreach(Control c in viewport.Controls)if(c is CheckBox)last=(CheckBox)c;
                 Require(FindButton(popup,"Next")==null&&FindButton(popup,"Previous")==null,"Cleanup retained pagination");
                 Require(last!=null&&last.Visible&&last.Focus(),"Last cleanup option was not visible/focusable");
@@ -110,31 +138,33 @@ static class PopupMotionChecks {
                 // Keep the twelve-row stress check above. The guide shows the nine real categories.
                 if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TLT_TRAY_FIXTURES"))){
                     string[] labels={"Your temp files","Windows temp files","Windows Update cache","Delivery Optimization","Crash dumps","Thumbnail cache","Windows error reports","Prefetch data","Recycle Bin"};
-                    string[] sizes={"286 MB","117 MB","924 MB","168 MB","42 MB","81 MB","23 MB","16 MB","372 MB"};
+                    string[] sizes={"7.9 GB","0 B","0 B","0 B","475.7 MB","8.1 MB","0 B","0 B","3.8 GB"};
+                    long[] bytes={8489562048,0,0,0,498807603,8493465,0,0,4080218931};
+                    string[] ids={"user_temp","windows_temp","update_cache","delivery_cache","crash_dumps","thumbnails","error_reports","prefetch","recycle"};
                     entries.Clear();
-                    for(int i=0;i<labels.Length;i++)entries.Add(new Dictionary<string,object>{{"id","example"+i},{"name",labels[i]},{"human",sizes[i]},{"default",i<7}});
+                    for(int i=0;i<labels.Length;i++)entries.Add(new Dictionary<string,object>{{"id",ids[i]},{"name",labels[i]},{"human",sizes[i]},{"bytes",bytes[i]},{"default",i<7}});
                     tray.Jobs["scan"]=new Job{Result=new Dictionary<string,object>{{"items",entries.ToArray()}}};
-                    popup.Render();Capture(popup,"tray-cleanup.png");
+                    popup.Render();Pump(320);Capture(popup,"tray-cleanup.png");
                 }
                 tray.Jobs["clean"]=new Job{Message="Freed 1.6 GB. Skipped 514 files in use or protected by Windows."};
                 typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(popup,"clean");popup.Render();Pump(30);
-                Button review=null;Label result=null;foreach(Control c in viewport.Controls){if(c is Button&&c.Text=="Review cleanup")review=(Button)c;if(c is Label&&c.Text.StartsWith("Freed 1.6"))result=(Label)c;}
+                Button review=FindButton(popup,"Review cleanup");Label result=null;foreach(Control c in viewport.Controls){if(c is Label&&c.Text.StartsWith("Freed 1.6"))result=(Label)c;}
                 Require(result!=null&&result.Height<=popup.Pixels(65),"Short result reserved an oversized empty text area: "+(result==null?"missing":result.Height+" width="+result.Width+" scale80="+popup.Pixels(80)+" font="+result.Font.Size));
-                Require(review!=null&&review.Bottom<=viewport.Height,"Review cleanup still required scrolling");Capture(popup,"tray-result.png");
+                Require(review!=null&&review.Top>=viewport.Bottom&&review.Bottom<=popup.ClientSize.Height,"Review cleanup still required scrolling");Capture(popup,"tray-result.png");
                 var current=new Dictionary<string,object>{{"name","NVIDIA GeForce RTX 5090"},{"installed","617.42"},{"latest","617.42"},{"status","current"}};
                 var unknown=new Dictionary<string,object>{{"name","Intel UHD Graphics 770"},{"installed","32.0.101.7088"},{"latest",null},{"status","unknown"}};
                 tray.Jobs["drivers"]=new Job{Result=new Dictionary<string,object>{{"gpus",new object[]{current,unknown}}}};
                 typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(popup,"drivers");popup.Render();Pump(340);
                 int cards=0;bool unknownLabel=false;foreach(Control c in viewport.Controls)if(c is TrayGpuCard){var card=(TrayGpuCard)c;cards++;Require(card.Green==(card.StatusText=="Up to date"),"Unverified GPU status was represented as current");unknownLabel|=card.StatusText=="Couldn’t verify";}
                 Require(cards==2&&unknownLabel,"Driver cards lost a GPU or misrepresented unknown status");Capture(popup,"tray-drivers.png");
-                var checkAgain=FindButton(popup,"Check again");Require(checkAgain.Focus(),"Driver recheck lost keyboard focus");Pump(30);Require(checkAgain.Top>=0&&checkAgain.Bottom<=viewport.Height,"Driver recheck was clipped");
+                var checkAgain=FindButton(popup,"Check again");Require(checkAgain.Focus(),"Driver recheck lost keyboard focus");Pump(30);Require(checkAgain.Top>=0&&checkAgain.Bottom<=checkAgain.Parent.Height,"Driver recheck was clipped");
                 var outdated=new Dictionary<string,object>{{"name","NVIDIA GeForce RTX 5090"},{"vendor","NVIDIA"},{"installed","617.20"},{"latest","617.42"},{"status","update"},{"url","https://us.download.nvidia.com/Windows/fixture.exe"}};
                 tray.Jobs["drivers"]=new Job{Result=new Dictionary<string,object>{{"gpus",new object[]{outdated}}}};popup.Render();Pump(340);
-                Require(FindButton(popup,"Download update")!=null,"Outdated GPU lacked a download action");Capture(popup,"tray-drivers-update.png");
+                Require(FindButton(popup,"Download driver")!=null,"Outdated GPU lacked a download action");Capture(popup,"tray-drivers-update.png");
                 outdated["name"]="NVIDIA GeForce RTX 5090 Laptop GPU";popup.Render();Pump(340);
-                Require(FindButton(popup,"Check again").Bottom<=viewport.Height,"Long GPU name clipped the update actions");Capture(popup,"tray-drivers-long-name.png");
+                Require(FindButton(popup,"Download driver").Top>=viewport.Bottom,"Long GPU name clipped the update actions");Capture(popup,"tray-drivers-long-name.png");
                 outdated["name"]="NVIDIA GeForce RTX 5090";popup.Render();Pump(340);
-                Require(Popup.FontFor(10,true).Bold||Popup.FontFor(10,true).Name.Contains("Semibold"),"Tray emphasis lost its semibold weight");
+                Require(Popup.FontFor(10,true).Bold||Popup.FontFor(10,true).Name.Contains("SemiBold"),"Tray emphasis lost its semibold weight");
                 tray.Window=popup;tray.SetUpdateAvailable(true);Require(FindButton(popup,"● Update available")==null,"Update indicator appeared outside Quick actions");
                 typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(popup,"home");popup.Render();
                 Require(FindButton(popup,"● Update available")!=null,"Available update lacked its compact indicator");Capture(popup,"tray-update-indicator.png");
@@ -162,11 +192,38 @@ static class PopupMotionChecks {
         }
     }
     static void SaveFixture(Popup popup,string path){
+        if(navigationOnly)return;
         using(var bitmap=popup.Snapshot())bitmap.Save(path);
     }
-    static void Capture(Popup popup,string name){string directory=Environment.GetEnvironmentVariable("TLT_TRAY_FIXTURES");if(string.IsNullOrEmpty(directory))return;Pump(340);SaveFixture(popup,Path.Combine(directory,name));}
+    static void Capture(Popup popup,string name){string directory=Environment.GetEnvironmentVariable("TLT_TRAY_FIXTURES");if(string.IsNullOrEmpty(directory))return;popup.ActiveControl=null;Pump(340);SaveFixture(popup,Path.Combine(directory,name));}
     static Button FindButton(Control parent,string prefix){
         foreach(Control c in parent.Controls){if(c is Button&&(c.Text.StartsWith(prefix)||c.AccessibleName==prefix))return (Button)c;var child=FindButton(c,prefix);if(child!=null)return child;}return null;
+    }
+    static GlassButton Dock(Popup popup,string title){
+        foreach(Control child in popup.Controls){
+            var button=child as GlassButton;
+            if(button!=null&&button.DockItem&&button.Text==title)return button;
+        }
+        throw new Exception("Missing tray tab: "+title);
+    }
+    static TrayReading Reading(Control parent,string route){
+        var reading=parent as TrayReading;
+        if(reading!=null&&reading.Route==route)return reading;
+        foreach(Control child in parent.Controls){
+            var found=Reading(child,route);
+            if(found!=null)return found;
+        }
+        return null;
+    }
+    static void VerifyHome(Popup popup){
+        var plan=Plan(popup);
+        Require(plan!=null&&plan.Enabled&&plan.ContextMenuStrip!=null,"Home lost its power plan selector");
+        foreach(Control child in plan.Parent.Controls)
+            Require(child==plan||(!(child is ButtonBase)&&!child.TabStop),"Home retained an extra interactive shortcut");
+        foreach(var route in new[]{"scan","connection","restore","drivers"}){
+            var reading=Reading(plan.Parent,route);
+            Require(reading!=null&&reading.Visible&&!reading.TabStop,"Missing read-only Home status for "+route);
+        }
     }
     static void DownloadWhileBrowsing(){
         // Drive the real click handlers with preview jobs. No worker or installer runs.
@@ -177,30 +234,32 @@ static class PopupMotionChecks {
             var gpu=new Dictionary<string,object>{{"name","GPU"},{"vendor","NVIDIA"},{"installed","1"},{"latest","2"},{"status","update"},{"url","https://us.download.nvidia.com/Windows/fixture.exe"}};
             tray.Jobs["drivers"]=new Job{Result=new Dictionary<string,object>{{"gpus",new object[]{gpu}}}};
             popup.Show();
-            foreach(var title in new[]{"Disk cleanup","Speed test"}){
-                FindButton(popup,title).PerformClick();
-                FindButton(popup,"‹").PerformClick();
+            foreach(var title in new[]{"Cleanup","Speed"}){
+                Dock(popup,title).PerformClick();
+                Dock(popup,"Home").PerformClick();
             }
-            FindButton(popup,"GPU drivers").PerformClick();
-            FindButton(popup,"Download update").PerformClick();
+            Dock(popup,"Drivers").PerformClick();
+            FindButton(popup,"Download driver").PerformClick();
             var download=tray.Jobs["drivers"];
             Require(download.Running,"Download did not start");
-            FindButton(popup,"‹").PerformClick();
-            var cleanup=FindButton(popup,"Disk cleanup");
+            Dock(popup,"Home").PerformClick();
+            var cleanup=Reading(popup,"scan");
+            Require(cleanup!=null&&cleanup.Busy,"Home lost the running scan");
             for(int percent=0;percent<=100;percent++){
                 tray.ApplyProgress("drivers",download,new Dictionary<string,object>{{"label","Downloading driver… "+percent+"%"}});
                 tray.ApplyProgress("connection",speed,new Dictionary<string,object>{{"label","Testing… "+percent}});
                 Require(!cleanup.IsDisposed,"Driver progress replaced Disk cleanup at "+percent+"%");
             }
-            cleanup.PerformClick();
-            Require(FindButton(popup,"‹")!=null,"Disk cleanup stopped responding during download");
-            FindButton(popup,"‹").PerformClick();
-            FindButton(popup,"GPU drivers").PerformClick();
+            Dock(popup,"Cleanup").PerformClick();
+            Require(Dock(popup,"Cleanup").Selected,"Disk cleanup stopped responding during download");
+            Dock(popup,"Home").PerformClick();
+            Dock(popup,"Drivers").PerformClick();
             Require(tray.Jobs["drivers"]==download&&download.Message.EndsWith("100%"),"Reopening lost the active download");
-            FindButton(popup,"‹").PerformClick();
-            var button=FindButton(popup,"GPU drivers");
+            Dock(popup,"Home").PerformClick();
+            var drivers=Reading(popup,"drivers");
+            Require(drivers!=null&&drivers.Busy,"Driver download lost its Home progress");
             download.Running=false;download.Message="Driver installer opened.";tray.RefreshJob("drivers");
-            Require(!button.IsDisposed,"Driver completion replaced the home controls");
+            Require(!drivers.IsDisposed&&!drivers.Busy,"Driver completion replaced the Home reading or left it busy");
         }
     }
     static void ResponsiveProgress(){
@@ -208,12 +267,12 @@ static class PopupMotionChecks {
         using(var tray=new Tray(true))using(var popup=new Popup(tray)){
             tray.Window=popup;var job=new Job{Running=true,Message="Measuring idle latency"};tray.Jobs["connection"]=job;
             typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(popup,"connection");popup.Render();popup.Show();Pump(420);
-            var back=FindButton(popup,"‹");Require(back!=null,"Connection screen lacked Back");
+            var back=Dock(popup,"Home");Require(back.Enabled,"Connection screen lacked an active Home tab");
             for(int i=0;i<100;i++){job.Message="Testing download "+i;popup.JobChanged("connection");Require(!back.IsDisposed,"Progress replaced the navigation controls");}
-            back.PerformClick();var connection=FindButton(popup,"Speed test");Require(connection!=null&&job.Running,"Back did not leave the running test");
+            back.PerformClick();var connection=Reading(popup,"connection");Require(connection!=null&&connection.Busy&&job.Running,"Home did not retain the running test");
             for(int i=0;i<100;i++){job.Message="Testing upload "+i;popup.JobChanged("connection");Require(!connection.IsDisposed,"Background progress rebuilt the home screen");}
-            connection.PerformClick();Require(object.ReferenceEquals(tray.Jobs["connection"],job),"Reopening started a second connection test");
-            Require(FindButton(popup,"‹")!=null,"Could not return to the running test");
+            Dock(popup,"Speed").PerformClick();Require(object.ReferenceEquals(tray.Jobs["connection"],job),"Reopening started a second connection test");
+            Require(Dock(popup,"Speed").Selected,"Could not return to the running test");
             popup.Close();Pump(40);popup.Reveal();Pump(750);
             var viewport=(Control)typeof(Popup).GetField("body",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(popup);
             Require(!popup.IsDisposed&&viewport.Left==popup.Pixels(20),"Interrupted page motion did not settle after close/reopen");
@@ -245,33 +304,112 @@ static class PopupMotionChecks {
             Pump(40);Require(probe.Frames>0&&window.Visible&&body.Visible,"Atomic redraw failed to restore the visible page");
         }
     }
+    static GlassButton PrimaryButton(Popup popup){
+        GlassButton action=null;
+        int count=0,selected=0;
+        foreach(Control c in popup.Controls){
+            var b=c as GlassButton;
+            if(b==null||!b.Visible)continue;
+            if(b.Primary){Require(action==null,"Duplicate primary action");action=b;}
+            if(b.DockItem){
+                count++;
+                if(b.Selected)selected++;
+                Require(b.Bottom<=popup.ClientSize.Height&&b.Enabled,"Unreachable tab");
+            }
+        }
+        Require(count==5&&selected==1,"Expected five tabs and one active page");
+        Require(action!=null&&action.Top==popup.ClientSize.Height-popup.Pixels(120)&&
+            action.Height==popup.Pixels(40),"Action moved out of the fixed footer");
+        return action;
+    }
+    static void UpdateNavigation(){
+        using(var tray=new Tray(true))using(var popup=new Popup(tray)){
+            tray.Window=popup;popup.Show();Pump(340);
+            var options=(ContextMenuStrip)typeof(Popup).GetField("options",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(popup);
+            Action<bool,bool> verifyMenu=(open,updates)=>{
+                FindButton(popup,"More actions").PerformClick();Pump(60);
+                Require(options.Visible&&options.Items[0].Visible==open&&options.Items[1].Visible==updates,"Menu duplicated or lost an action");
+                int height=options.Padding.Vertical;
+                foreach(ToolStripItem item in options.Items)if(item.Visible)height+=item.Height;
+                Require(options.Items[3].Visible&&options.Height==height,"Menu retained space for a hidden action");
+            };
+            verifyMenu(false,true);
+            options.Items[1].PerformClick();options.Close();Pump(340);
+            var action=PrimaryButton(popup);
+            Require(action.Text=="Check now"&&!tray.Jobs.ContainsKey("updates"),"Opening Updates started work or left the tray");
+            verifyMenu(true,false);options.Close();Pump(70);
+            tray.Jobs["updates"]=new Job{Running=true,Message="Checking for updates…"};tray.RefreshJob("updates");
+            Require(!action.Enabled&&action.Text=="In progress","Running update offered a duplicate check");
+            tray.Jobs["updates"]=new Job{Failed=true,Message="Will retry later.",Completed=DateTime.Now};tray.RefreshJob("updates");
+            Require(action.Enabled&&action.Text=="Check now","Update retry was unavailable");
+            Dock(popup,"Speed").PerformClick();Pump(320);
+            verifyMenu(true,true);options.Close();Pump(70);
+            Dock(popup,"Home").PerformClick();Pump(320);
+            verifyMenu(false,true);options.Close();
+            tray.SetUpdateAvailable(true);FindButton(popup,"● Update available").PerformClick();
+            Require(action.Text=="Check now","Update indicator failed to open tray status");
+        }
+    }
+    static void NavigateDock(){
+        UpdateNavigation();
+        using(var tray=new Tray(true))using(var popup=new Popup(tray)){
+            tray.Window=popup;
+            popup.Show();Pump(340);
+            VerifyHome(popup);
+            var action=PrimaryButton(popup);
+            foreach(string title in new[]{"Speed","Restore","Home","Restore","Speed","Home"}){
+                var tab=Dock(popup,title);
+                tab.PerformClick();
+                Require(tab.Selected&&action==PrimaryButton(popup),"Tab selection or action surface changed");
+                Require(action.Text==(title=="Home"?"Open app":title=="Speed"?"Start test":"Create point"),"Wrong action for "+title);
+            }
+            Require(!tray.Jobs.ContainsKey("restore")&&!tray.Jobs.ContainsKey("connection"),"Opening a tab started a task");
+        }
+    }
     static void CleanupFooter(){
+        NavigateDock();
         using(var tray=new Tray(true))using(var popup=new Popup(tray)){
             tray.Window=popup;popup.Show();Pump(420);
             var page=typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
             var body=(TrayBodyPanel)typeof(Popup).GetField("body",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(popup);
             Action verify=()=>{
-                var clean=FindButton(popup,"Clean selected");var open=FindButton(popup,"Open app");
-                Require(clean!=null&&open!=null,"Cleanup footer changed its button count while loading");
-                Require(!clean.Bounds.IntersectsWith(open.Bounds),"Cleanup footer buttons overlapped");
-                Require(open.Left-clean.Right==popup.Pixels(12),"Cleanup footer gap changed during animation");
-                Require(Math.Abs(clean.Width-open.Width)<=1&&clean.Top==open.Top&&clean.Height==open.Height,"Cleanup footer buttons lost equal sizing/alignment");
+                var clean=PrimaryButton(popup);
+                Require(clean.Left==popup.Pixels(20)&&clean.Right==popup.ClientSize.Width-popup.Pixels(20),"Cleanup button lost its equal margins");
                 Require(body.Bottom<=clean.Top-popup.Pixels(12),"Cleanup rows overlapped the footer");
-                Require(open.Right<=popup.ClientSize.Width-popup.Pixels(20)&&open.Bottom<=popup.ClientSize.Height-popup.Pixels(16),"Footer left the popup bounds");
-                Require(((GlassButton)clean).Primary&&!((GlassButton)open).Primary,"Cleanup footer did not distinguish primary/secondary actions");
             };
             tray.Jobs["scan"]=new Job{Running=true,Message="Scanning disk"};page.SetValue(popup,"scan");popup.Render();
-            Pump(350,verify);Require(!FindButton(popup,"Clean selected").Enabled,"Cleanup was enabled before scan results");
+            Pump(350,verify);Require(!PrimaryButton(popup).Enabled,"Cleanup was enabled before scan results");
             var names=new[]{"Your temp files","Windows temp files","Windows Update cache","Delivery Optimization","Crash dumps","Thumbnail cache","Windows error reports","Prefetch data","Recycle Bin"};
             var sizes=new[]{"285.2 MB","116 B","0 B","1.5 MB","0 B","0 B","0 B","0 B","3.2 MB"};
-            var entries=new List<object>();for(int i=0;i<names.Length;i++)entries.Add(new Dictionary<string,object>{{"id","fixture"+i},{"name",names[i]},{"human",sizes[i]},{"default",i<7}});
+            long[] bytes={299053875,116,0,1572864,0,0,0,0,3355443};
+            var entries=new List<object>();for(int i=0;i<names.Length;i++)entries.Add(new Dictionary<string,object>{{"id","fixture"+i},{"name",names[i]},{"human",sizes[i]},{"bytes",bytes[i]},{"default",i<7}});
             tray.Jobs["scan"]=new Job{Result=new Dictionary<string,object>{{"items",entries.ToArray()}}};popup.Render();Pump(80,verify);
-            Require(FindButton(popup,"Clean selected").Enabled,"Cleanup did not enable after a selected result");
+            Require(PrimaryButton(popup).Enabled,"Cleanup did not enable after a selected result");
+            var empty=FindButton(popup,"5 empty categories");Require(empty!=null,"Unused categories were not folded");
+            empty.PerformClick();Pump(320);
+            int disabled=0;
+            foreach(Control c in body.Controls)if(c is CheckBox&&!c.Enabled)disabled++;
+            Require(disabled==5,"Empty categories should be visible and unavailable after expanding");
+            FindButton(popup,"Hide empty categories").PerformClick();Pump(320);
             foreach(Control c in body.Controls)if(c is CheckBox)((CheckBox)c).Checked=false;
-            Require(!FindButton(popup,"Clean selected").Enabled,"Empty cleanup selection remained actionable");
+            Require(!PrimaryButton(popup).Enabled,"Empty cleanup selection remained actionable");
             foreach(Control c in body.Controls)if(c is CheckBox){((CheckBox)c).Checked=true;break;}
-            Require(FindButton(popup,"Clean selected").Enabled,"Re-selecting a category did not restore cleanup");
-            page.SetValue(popup,"home");popup.Render();Pump(55);page.SetValue(popup,"scan");popup.Render();Pump(350,verify);
+            Require(PrimaryButton(popup).Enabled,"Re-selecting a category did not restore cleanup");
+            string chosen=PrimaryButton(popup).Text;
+            PrimaryButton(popup).PerformClick();
+            var cancel=FindButton(popup,"Cancel");
+            Require(cancel!=null&&PrimaryButton(popup).Text.StartsWith("Delete ")&&!cancel.Bounds.IntersectsWith(PrimaryButton(popup).Bounds),
+                "Cleanup lost its separate confirmation");
+            PrimaryButton(popup).PerformClick();
+            Require(!tray.Jobs.ContainsKey("clean"),"A double-click bypassed the delete confirmation");
+            cancel.PerformClick();
+            Require(PrimaryButton(popup).Text==chosen&&!tray.Jobs.ContainsKey("clean"),"Cancel changed the selection or started deletion");
+            Dock(popup,"Home").PerformClick();Pump(55);
+            var available=Reading(popup,"scan");
+            Require(available!=null&&available.Value==289.9.ToString("0.#")+" MB"&&available.AccessibleDescription!=null&&available.AccessibleDescription.Contains(available.Value),
+                "Home should include unselected files in the available amount");
+            Dock(popup,"Cleanup").PerformClick();Pump(350,verify);
+            Require(PrimaryButton(popup).Text==chosen,"Home changed the amount selected for deletion");
             string screenshot=Environment.GetEnvironmentVariable("TLT_POPUP_SCREENSHOT");
             if(!string.IsNullOrEmpty(screenshot))SaveFixture(popup,screenshot);
             popup.Dispose();
@@ -289,28 +427,27 @@ static class PopupMotionChecks {
     static void TransitionPixels(){
         using(var tray=new Tray(true))using(var popup=new Popup(tray)){
             tray.Window=popup;
-            tray.Jobs["scan"]=new Job{Result=new Dictionary<string,object>{{"items",new object[]{new Dictionary<string,object>{{"id","fixture"},{"name","Your temp files"},{"human","225 MB"},{"default",true}}}}}};
+            tray.Jobs["scan"]=new Job{Result=new Dictionary<string,object>{{"items",new object[]{new Dictionary<string,object>{{"id","fixture"},{"name","Your temp files"},{"human","225 MB"},{"bytes",225L*1024*1024},{"default",true}}}}}};
             tray.Jobs["connection"]=new Job{Running=true,Message="Testing download"};
             var page=typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
-            // A scan rendered before Show must use the same split layout.
+            // A scan rendered before Show must also reserve the action and navigation area.
             page.SetValue(popup,"scan");popup.Render();
             // Keep screen comparisons away from Windows notification toasts.
             popup.Left=Screen.FromRectangle(popup.Bounds).WorkingArea.Left+popup.Pixels(40);
             popup.Show();Pump(420);
-            var original=FindButton(popup,"Open app");IntPtr handle=original.Handle;
-            Require(!original.Bounds.IntersectsWith(FindButton(popup,"Clean selected").Bounds),"Hidden-to-visible cleanup overlapped its footer");
+            var original=PrimaryButton(popup);IntPtr handle=original.Handle;
+            Require(original.Text.StartsWith("Clean up "),"Hidden-to-visible cleanup lost its primary action");
             var stableBounds=popup.Bounds;int stableFooterTop=original.PointToScreen(Point.Empty).Y;
             using(var resize=new ResizeProbe(popup)){
             foreach(string route in new[]{"scan","home","connection","scan","home","drivers","scan","home"}){
                 page.SetValue(popup,route);popup.Render();Pump(340,()=>{Require(popup.Left==stableBounds.Left&&popup.Width==stableBounds.Width&&Math.Abs(popup.Bottom-stableBounds.Bottom)<=1&&Math.Abs(original.PointToScreen(Point.Empty).Y-stableFooterTop)<=1,"Navigation moved the anchored footer during "+route+": "+stableBounds+" to "+popup.Bounds+", footer "+stableFooterTop+" to "+original.PointToScreen(Point.Empty).Y);});
-                Require(object.ReferenceEquals(original,FindButton(popup,"Open app"))&&original.Handle==handle,"Navigation recreated the footer HWND");
-                Require(popup.Controls.Count==5,"Expected a content panel, two header labels and two footer buttons");
+                Require(object.ReferenceEquals(original,PrimaryButton(popup))&&original.Handle==handle,"Navigation recreated the footer HWND");
                 using(var actual=new Bitmap(popup.Width,popup.Height,System.Drawing.Imaging.PixelFormat.Format24bppRgb))
                 using(var expected=new Bitmap(popup.Width,popup.Height,System.Drawing.Imaging.PixelFormat.Format24bppRgb)){
                     using(var graphics=Graphics.FromImage(actual))graphics.CopyFromScreen(popup.Location,Point.Empty,popup.Size);
                     popup.DrawToBitmap(expected,popup.ClientRectangle);
                     long error=0;int count=0;
-                    for(int y=popup.ClientSize.Height-popup.Pixels(74);y<popup.ClientSize.Height-popup.Pixels(20);y+=2)for(int x=popup.Pixels(22);x<popup.ClientSize.Width-popup.Pixels(22);x+=2){var a=actual.GetPixel(x,y);var b=expected.GetPixel(x,y);error+=Math.Abs(a.R-b.R)+Math.Abs(a.G-b.G)+Math.Abs(a.B-b.B);count+=3;}
+                    for(int y=popup.ClientSize.Height-popup.Pixels(62);y<popup.ClientSize.Height-popup.Pixels(14);y+=2)for(int x=popup.Pixels(22);x<popup.ClientSize.Width-popup.Pixels(22);x+=2){var a=actual.GetPixel(x,y);var b=expected.GetPixel(x,y);error+=Math.Abs(a.R-b.R)+Math.Abs(a.G-b.G)+Math.Abs(a.B-b.B);count+=3;}
                     long bodyError=0;int bodyCount=0;
                     for(int y=popup.Pixels(94);y<popup.ClientSize.Height-popup.Pixels(80);y+=4)for(int x=popup.Pixels(24);x<popup.ClientSize.Width-popup.Pixels(20);x+=4){var a=actual.GetPixel(x,y);var b=expected.GetPixel(x,y);bodyError+=Math.Abs(a.R-b.R)+Math.Abs(a.G-b.G)+Math.Abs(a.B-b.B);bodyCount+=3;}
                     Require((double)bodyError/bodyCount<.3,"Native page retained old pixels during "+route+": "+((double)bodyError/bodyCount).ToString("F3"));
@@ -349,6 +486,7 @@ static class PopupMotionChecks {
             foreach(var card in before)Require(body.Controls.Contains(card)&&!card.IsDisposed,"Partial results replaced native cards");
             Require(!FindButton(popup,"Testing…").Enabled,"Running connection allowed duplicate tests");
             tray.ApplyProgress("connection",running,new Dictionary<string,object>{{"res",new Dictionary<string,object>{{"idle_ms",7.43},{"download_mbps",850.4},{"upload_mbps",90.0},{"grade","A+"},{"live_fields",new[]{"upload_mbps","grade"}}}}});
+            Require(running.Down==null&&running.Up.Count==1&&running.Up[0]==90,"Chart included unmeasured samples");
             Require(before[1].Caption.Contains("Live")&&before[3].Caption=="Live estimate","Live fields were not marked provisional");
             tray.ApplyProgress("connection",running,new Dictionary<string,object>{{"res",new Dictionary<string,object>{{"idle_ms",7.43},{"latency_live_ms",12.0},{"latency_phase","Upload"},{"download_mbps",850.4},{"upload_mbps",150.0},{"grade","A+"},{"live_fields",new[]{"upload_mbps","grade","idle_ms"}}}}});
             Require(before[2].Caption=="ms · Idle"&&before[2].Value==7.43.ToString("0.##"),"Latency card displayed loaded latency instead of idle ping");
@@ -356,10 +494,23 @@ static class PopupMotionChecks {
             if(PopupMotion.Enabled())Require(speeds.Exists(speed=>speed>90&&speed<150),"Live speed jumped directly to its next value");
             if(PopupMotion.Enabled())Require(double.Parse(before[1].Value)<145,"Live number transition is still too abrupt");
             Pump(1300);Require(Math.Abs(double.Parse(before[1].Value)-150)<.2,"Live speed failed to approach its target: "+before[1].Value);
-            running.Running=false;running.Result=new Dictionary<string,object>{{"download_mbps",850.4},{"upload_mbps",119.48},{"idle_ms",7.43},{"grade","A+"}};popup.JobChanged("connection");
+            // Synthetic samples exercise both traces and the rolling limit.
+            var snapshot=new Dictionary<string,object>{{"idle_ms",7.43},{"download_server","Clouvider London"},{"grade","A+"}};
+            foreach(string field in new[]{"download_mbps","upload_mbps"}){
+                snapshot["live_fields"]=new[]{field};
+                for(int i=0;i<52;i++){
+                    snapshot[field]=(field=="download_mbps"?850.4:119.48)*(1-.7*Math.Exp(-i*.14)+.04*Math.Sin(i*.69));
+                    tray.ApplyProgress("connection",running,new Dictionary<string,object>{{"res",snapshot}});
+                }
+            }
+            Require(running.Down.Count==48&&running.Up.Count==48,"Speed traces were not bounded");
+            running.Running=false;
+            running.Result=new Dictionary<string,object>{{"download_mbps",850.4},{"upload_mbps",119.48},{"idle_ms",7.43},{"grade","A+"},{"download_server","Clouvider London"}};
+            popup.JobChanged("connection");Pump(1350);
+            Require(before[0].Server=="London"&&before[0].Samples==running.Down&&before[1].Samples==running.Up,"Charts lost server or rate history");
             Require(before[2].Value==7.43.ToString("0.##")&&before[2].Caption=="ms · Idle","Final latency failed to restore the idle baseline");
             Require(before[3].Value=="A+"&&FindButton(popup,"Test again").Enabled,"Completed results lost grade/retry");
-            var open=FindButton(popup,"Open app");Require(open!=null&&open.Visible&&open.Bottom<=popup.ClientSize.Height,"Connection lost its Open app footer");
+            Require(PrimaryButton(popup).Text=="Test again"&&FindButton(popup,"More actions")!=null,"Connection lost retry or app access");
             Capture(popup,"tray-connection.png");
             string screenshot=Environment.GetEnvironmentVariable("TLT_CONNECTION_SCREENSHOT");if(!string.IsNullOrEmpty(screenshot))SaveFixture(popup,screenshot);
             popup.Dispose();
@@ -380,24 +531,83 @@ static class PopupMotionChecks {
             }
         }
     }
+    static void RefreshFeedback(){
+        using(var tray=new Tray(true)){
+            var gpu=new Dictionary<string,object>{{"name","NVIDIA GeForce RTX 5090"},{"installed","621.47"},{"status","current"}};
+            var result=new Dictionary<string,object>{{"gpus",new object[]{gpu}}};
+            tray.Jobs["drivers"]=new Job{Result=result};
+            using(var popup=new Popup(tray,true)){
+                tray.Window=popup;popup.Show();Pump(310);
+                var refresh=(GlassButton)FindButton(popup,"Check again");
+                var more=FindButton(popup,"More actions");
+                Require(refresh.Text=="Check again"&&more.Text=="More actions",
+                    "Windows must have native names for both icon buttons");
+                Require(refresh.Top==more.Top&&refresh.Size==more.Size&&refresh.Width==refresh.Height&&!refresh.Busy,
+                    "More and refresh must share a button size and centre line");
+                refresh.PerformClick();Pump(45);
+                refresh=(GlassButton)FindButton(popup,"Check again");
+                var running=tray.Jobs["drivers"];
+                Require(running.Running&&refresh.Busy&&!refresh.Enabled&&running.Result==result,
+                    "Driver recheck must retain readings and disable repeat clicks");
+                bool checking=false;
+                var viewport=(Control)typeof(Popup).GetField("body",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(popup);
+                foreach(Control control in viewport.Controls)
+                    if(control is TrayGpuCard)checking=((TrayGpuCard)control).Checking;
+                Require(checking,"Previous GPU reading vanished during refresh");
+                refresh.PerformClick();
+                Require(tray.Jobs["drivers"]==running,"Recheck queued a second worker");
+                Require(refresh.Spinning==PopupMotion.Enabled(),"Driver refresh ignored motion preference");
+                if(PopupMotion.Enabled()){
+                    using(var a=new Bitmap(refresh.Width,refresh.Height))
+                    using(var b=new Bitmap(refresh.Width,refresh.Height)){
+                        refresh.DrawToBitmap(a,refresh.ClientRectangle);Pump(90);refresh.DrawToBitmap(b,refresh.ClientRectangle);
+                        int changed=0;
+                        for(int y=0;y<a.Height;y++)for(int x=0;x<a.Width;x++)if(a.GetPixel(x,y)!=b.GetPixel(x,y))changed++;
+                        Require(changed>10,"Refresh arrows did not rotate during the check");
+                    }
+                }
+                Capture(popup,"tray-drivers-refresh.png");
+                Dock(popup,"Home").PerformClick();
+                Require(!refresh.Visible&&!refresh.Spinning,"Hidden refresh kept its animation timer");
+                var drivers=Reading(popup,"drivers");
+                Require(drivers!=null&&drivers.Busy,"In-progress driver check lost its home indicator");
+                Dock(popup,"Drivers").PerformClick();Pump(1220);
+                refresh=(GlassButton)FindButton(popup,"Check again");
+                Require(!running.Running&&!refresh.Spinning&&!refresh.Busy&&refresh.Enabled,
+                    "Completed refresh kept animating or failed to re-enable");
+            }
+        }
+    }
     static void LoadingIcons(){
+        RefreshFeedback();
         using(var tray=new Tray(true))foreach(string action in new[]{"scan","drivers","restore"})using(var popup=new Popup(tray)){
             tray.Window=popup;tray.Jobs[action]=new Job{Running=true,Message="Working…"};typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).SetValue(popup,action);popup.Render();popup.Show();
             var body=(Control)typeof(Popup).GetField("body",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(popup);
             int symbols=0,spinners=0;Label progress=null;TrayActivityIndicator indicator=null;
-            foreach(Control control in body.Controls){if(control is TraySymbolBadge)symbols++;if(control is TrayActivityIndicator){spinners++;indicator=(TrayActivityIndicator)control;}if(control is Label&&control.Text=="Working…")progress=(Label)control;}
-            Require(symbols==1&&spinners==1,"Running "+action+" must have one heading icon and one spinner");Require(progress!=null&&progress.Top==popup.Pixels(44),"Progress did not sit directly below the heading");
+            foreach(Control control in popup.Controls)if(control is TrayHeader&&((TrayHeader)control).Symbol!="")symbols++;
+            foreach(Control control in body.Controls){if(control is TraySymbolBadge)symbols++;if(control is TrayActivityIndicator){spinners++;indicator=(TrayActivityIndicator)control;}if(control is Label&&control.Text==Job.Starting(action))progress=(Label)control;}
+            Require(symbols==1&&spinners==1,"Running "+action+" must have one heading icon and one spinner");Require(progress!=null&&progress.Bottom<indicator.Top&&indicator.Bottom<=body.Height&&progress.TextAlign==ContentAlignment.MiddleCenter,"Progress label and animated line must align without overlapping");
             var timer=(Timer)typeof(TrayActivityIndicator).GetField("frames",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(indicator);
             if(PopupMotion.Enabled()){
                 Require(timer.Enabled,"Visible loading animation did not start");
                 using(var first=new Bitmap(indicator.Width,indicator.Height))using(var second=new Bitmap(indicator.Width,indicator.Height)){indicator.DrawToBitmap(first,indicator.ClientRectangle);System.Threading.Thread.Sleep(80);indicator.DrawToBitmap(second,indicator.ClientRectangle);int changed=0;for(int y=0;y<first.Height;y++)for(int x=0;x<first.Width;x++)if(first.GetPixel(x,y)!=second.GetPixel(x,y))changed++;Require(changed>5,"Loading frames did not visibly advance");}
             }
-            indicator.Visible=false;Require(!timer.Enabled,"Hidden spinner kept its animation timer running");indicator.Visible=true;
+            indicator.Visible=false;Require(!timer.Enabled,"Hidden indicator kept its animation timer running");indicator.Visible=true;
+            indicator.Report("Downloading driver… 35%");
+            Require(!timer.Enabled&&indicator.AccessibleName=="35% complete","Known progress still animated continuously");
+            indicator.Report(Job.Starting(action));
             string directory=Environment.GetEnvironmentVariable("TLT_TRAY_FIXTURES");if(!string.IsNullOrEmpty(directory))SaveFixture(popup,Path.Combine(directory,"tray-"+action+"-loading.png"));
         }
     }
     [STAThread] static int Main(string[] args){
-        try{PopupDpi.Enable();Application.EnableVisualStyles();if(args.Length>1&&args[1]=="--pages-only"){LoadingNavigation();LoadingIcons();Appearance();CleanupFooter();TransitionPixels();ResponsiveProgress();ConnectionResults();File.WriteAllText(args[0],"PASS: one correct heading icon on every running action, compact progress, cleanup layout, persistent footer geometry/pixels, background navigation and independent connection results. No app actions ran.");return 0;}LoadingNavigation();LoadingIcons();Motion();PageMotion();AtomicRedraw();Dropdown();Appearance();CleanupFooter();TransitionPixels();ResponsiveProgress();ConnectionResults();File.WriteAllText(args[0],"PASS: anchored native entrance, opacity frames, exact settling, close/reopen continuity, reduced motion, dropdown dismissal-click guard, rounded menu sizing, all cleanup rows visible together, stable non-overlapping footer through loading and animated reversal, selection enablement, selection persistence, inline power selection, 200 progress updates without replacing navigation controls, background navigation, bounded page motion frames, animated height, rapid reversal, reduced page motion, atomic redraw without intermediate paints, persistent chrome HWNDs, native footer/page pixel comparisons during rapid navigation, bottom-anchored popup and footer throughout every navigation frame, theme updates, partial connection results without replacing cards, pending/retry/error states, mixed-DPI fonts and outside dismissal. No app actions ran.");return 0;}
+        try{PopupDpi.Enable();Application.EnableVisualStyles();
+            navigationOnly=args.Length>1&&args[1]=="--navigation-only";
+            if(navigationOnly){
+                CleanupFooter();ResponsiveProgress();ConnectionResults();
+                File.WriteAllText(args[0],"PASS: read-only Home, Updates menu, tab navigation, cleanup totals and selection, background progress and connection results. No screen capture or app actions ran.");
+                return 0;
+            }
+            if(args.Length>1&&args[1]=="--pages-only"){LoadingNavigation();LoadingIcons();Appearance();CleanupFooter();TransitionPixels();ResponsiveProgress();ConnectionResults();File.WriteAllText(args[0],"PASS: one correct heading icon on every running action, compact progress, cleanup layout, persistent footer geometry/pixels, background navigation and independent connection results. No app actions ran.");return 0;}LoadingNavigation();LoadingIcons();Motion();PageMotion();AtomicRedraw();Dropdown();Appearance();CleanupFooter();TransitionPixels();ResponsiveProgress();ConnectionResults();File.WriteAllText(args[0],"PASS: driver refresh movement and retained results, menu gutters, anchored native entrance, opacity frames, exact settling, close/reopen continuity, reduced motion, dropdown dismissal-click guard, rounded menu sizing, all cleanup rows visible together, stable non-overlapping footer through loading and animated reversal, selection enablement, selection persistence, inline power selection, 200 progress updates without replacing navigation controls, background navigation, bounded page motion frames, animated height, rapid reversal, reduced page motion, atomic redraw without intermediate paints, persistent chrome HWNDs, native footer/page pixel comparisons during rapid navigation, bottom-anchored popup and footer throughout every navigation frame, theme updates, partial connection results without replacing cards, pending/retry/error states, mixed-DPI fonts and outside dismissal. No app actions ran.");return 0;}
         catch(Exception error){File.WriteAllText(args[0],error.ToString());return 1;}
     }
 }

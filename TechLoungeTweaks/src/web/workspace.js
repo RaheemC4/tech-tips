@@ -47,6 +47,12 @@ const filterFor = name => name==='Tweaks' ? 'All' : name==='Network tweaks' ? 'N
   name!=='Networking' && STATE.cats.includes(name) ? name : null;
 const filterRoute = category => category==='All' ? 'Tweaks' : category==='Networking' ? 'Network tweaks' : category;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Mirror only the saved switch. Windows controls its own animation preference.
+let trayMotionWrite = Promise.resolve();
+function syncTrayMotion(){
+  if(!window.pywebview?.api?.companion_motion)return;
+  trayMotionWrite=trayMotionWrite.then(()=>api('companion_motion',document.body.classList.contains('quiet')));
+}
 const motionAllowed = () => !document.hidden && !reduceMotion.matches && !document.body.classList.contains('quiet');
 const arrival = {duration:260, easing:'cubic-bezier(.2,.82,.3,1)'};
 function enterPage(element, direction=0) {
@@ -88,10 +94,12 @@ function buildNav(){
     H('colours').innerHTML=THEMES.map(([name,from,to])=>
       `<button aria-label="${name} theme" title="${name}" data-colour="${name}" style="background:linear-gradient(135deg,${from},${to})">${svg('check')}</button>`).join('');
     for(const b of H('colours').children)b.onclick=()=>applyTheme(b.dataset.colour);
+    syncTrayMotion();
     H('reduce').onclick=()=>{
       const quiet=document.body.classList.toggle('quiet');
       try { localStorage.setItem('tl-quiet',String(quiet)); } catch {}
       syncMotion();
+      syncTrayMotion();
     };
   }
   markNavigation(STATE.page);

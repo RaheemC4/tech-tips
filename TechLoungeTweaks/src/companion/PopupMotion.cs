@@ -10,7 +10,9 @@ sealed class PopupMotion:IDisposable {
     readonly bool animate;
     double startOpacity;bool shown,closing,allowClose,disposed;
     internal bool Running {get{return frames.Enabled;}}
-    internal static bool Enabled(){bool enabled;return SystemParametersInfo(0x1042,0,out enabled,0)&&enabled;}
+    static bool reduceMotion;
+    internal static void ReloadPreference(){reduceMotion=Program.Setting("ReduceMotion","0")=="1";}
+    internal static bool Enabled(){bool enabled;return !reduceMotion&&SystemParametersInfo(0x1042,0,out enabled,0)&&enabled;}
     internal PopupMotion(Form window,bool animate){
         this.window=window;this.animate=animate;
         if(animate)window.Opacity=0;

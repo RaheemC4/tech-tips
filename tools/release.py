@@ -326,6 +326,16 @@ def prepare(background_only=False):
     built = APP / 'src/dist/TechLoungeTweaks'
     run([sys.executable, APP / 'tools/build_scan.py', built])
     copy_resources(built)
+    # OpenMouse ships inside the installer. A checkout with an older resource
+    # archive must not silently produce a disabled launcher.
+    bundle = json.loads((built / '_internal/bundled-tools.json').read_text())['openmouse']
+    mouse = built / 'resources/tools/openmouse'
+    for name, key in ((bundle['exe'], 'sha256'), ('UPSTREAM-LICENSE.txt', 'license_sha256')):
+        item = mouse / name
+        if not item.is_file() or hashlib.sha256(item.read_bytes()).hexdigest() != bundle[key]:
+            raise RuntimeError('OpenMouse bundle missing or changed. Run TechLoungeTweaks/tools/bundle_openmouse.py and repeat review.')
+    if json.loads((mouse / 'UPSTREAM.json').read_text(encoding='utf-8')) != bundle:
+        raise RuntimeError('OpenMouse source reference does not match this release.')
     sys.path.insert(0, str(APP / 'tools'))
     from build_companion import build as build_companion
     from build_installer import build as build_installer, check as check_installer

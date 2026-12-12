@@ -1,4 +1,14 @@
 {
+  "openmouse": {
+    "version": "1.8.0",
+    "exe": "OpenMouse Desktop.exe",
+    "repo": "OpenMouse-Project/Desktop",
+    "source": "https://github.com/OpenMouse-Project/Desktop/tree/v1.8.0",
+    "url": "https://github.com/OpenMouse-Project/Desktop/releases/download/v1.8.0/OpenMouseDesktopSetup.exe",
+    "archive_sha256": "e59d527555d7b9f94d75875c36f7337d3fcc564a56d9d893e11402d0b04c63dd",
+    "sha256": "377169e149aada55bfdc3c4db2fec0586b10f3d1e28cf66863e9c8386370f674",
+    "license_sha256": "429cc8696668f427bbce064e7527bc1ed0f74ad0e99f44419af22836993d73b3"
+  },
   "dlss": {
     "version": "v1.2.6.1",
     "exe": "DLSS Swapper.exe",

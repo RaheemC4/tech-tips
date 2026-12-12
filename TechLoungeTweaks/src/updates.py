@@ -22,6 +22,7 @@ import uuid
 import zipfile
 from update_lock import update_lease
 import companion_signals
+import openmouse_package
 
 APP_REPO = 'RaheemC4/tech-tips'
 RAW = 'https://raw.githubusercontent.com/' + APP_REPO + '/main/TechLoungeTweaks/'
@@ -30,6 +31,9 @@ TOOLS = {
                          description='Open the supplied Driver Booster interface to review drivers.'),
     'treesize': dict(name='TreeSize Professional', local=True, exe='TreeSize.exe',
                      description='Explore folder sizes and find what is using disk space.'),
+    'openmouse': dict(name='OpenMouse Desktop', repo=openmouse_package.REPO,
+                      pattern=re.escape(openmouse_package.SETUP), exe=openmouse_package.EXE,
+                      description='Configure supported mice and keyboards in the desktop app.'),
     'dlss': dict(name='DLSS Swapper', repo='beeradmoore/dlss-swapper',
                  pattern=r'DLSS\.Swapper-.+-portable\.zip', exe='DLSS Swapper.exe',
                  description='Manage game upscaling libraries using the complete official DLSS Swapper app.'),
@@ -46,8 +50,6 @@ REVIEWED = {
 }
 MAX_DOWNLOAD = 1024 ** 3
 MAX_EXPANDED = 3 * 1024 ** 3
-OPENMOUSE = dict(id='openmouse', name='OpenMouse', installed='Live web panel', action=None,
-                 message='Opens the live official panel in your default browser. Mouse controls require WebHID support, such as Edge or Chrome.')
 
 
 def version(value):
@@ -155,6 +157,8 @@ def asset_for(tool, data):
     if len(matches) != 1:
         raise ValueError('Publisher packaging changed; a compatible app update is required.')
     a = matches[0]
+    if tool['repo'] == openmouse_package.REPO:
+        openmouse_package.check_asset(data['tag_name'], a['browser_download_url'])
     prefix = 'https://github.com/' + tool['repo'].lower() + '/releases/download/'
     if not a['browser_download_url'].lower().startswith(prefix):
         raise ValueError('Asset does not belong to the configured publisher repository.')
@@ -287,7 +291,7 @@ class UpdateManager:
         self.bundles = {}
         self.lock = threading.Lock()
         self.cancel = threading.Event()
-        self.state = dict(checking=False, busy=False, restarting=False, checked=None, items=[dict(OPENMOUSE)], message='', progress=None)
+        self.state = dict(checking=False, busy=False, restarting=False, checked=None, items=[], message='', progress=None)
         self.installed = {}
         self.offers = {}
         self.processes = {}
@@ -368,11 +372,18 @@ class UpdateManager:
     def status_unlocked(self):
         return {'ok': False, 'message': 'A check or update is already active.'}
 
-    def _load(self):
+    def _load_inventory(self, *, strict=False):
         self.root.mkdir(parents=True, exist_ok=True)
         try:
-            self.installed = json.loads((self.root / 'installed.json').read_text())
+            inventory = json.loads((self.root / 'installed.json').read_text())
+            if not isinstance(inventory, dict) or not all(isinstance(v, dict) for v in inventory.values()):
+                raise ValueError('Invalid tool inventory.')
+            self.installed = inventory
+        except FileNotFoundError:
+            self.installed = {}
         except (OSError, ValueError):
+            if strict:
+                raise
             self.installed = {}
         if self.bundle_root:
             try:
@@ -384,11 +395,15 @@ class UpdateManager:
                     if not bundled_path.is_relative_to(self.bundle_root.resolve()) or not bundled_path.is_file():
                         continue
                     old = self.installed.get(key, {})
-                    if (not old or old.get('bundle') or
+                    if (TOOLS[key].get('local') or not old or old.get('bundle') or
+                            (key == 'openmouse' and not self._tool_path(key)) or
                             not old.get('selected_previous') and version(bundle['version']) >= version(old['version'])):
                         self.installed[key] = dict(version=bundle['version'], bundle=True, folder=key, exe=bundle['exe'])
             except (OSError, ValueError, KeyError, TypeError):
                 pass
+
+    def _load(self):
+        self._load_inventory()
         try:
             pending = json.loads((self.root / 'pending-app.json').read_text())
             path = (self.root / pending['folder']).resolve()
@@ -411,7 +426,7 @@ class UpdateManager:
             initial = [dict(id=k, name=t['name'], description=t['description'],
                             installed=self.installed.get(k, {}).get('version', t.get('baseline')),
                             launch=bool(self._tool_path(k)), local=bool(t.get('local')), action=None, message='Checking publisher…')
-                       for k, t in TOOLS.items()] + [dict(OPENMOUSE)]
+                       for k, t in TOOLS.items()]
             self._set(items=copy.deepcopy(initial))
             for key, tool in TOOLS.items():
                 old = self.installed.get(key, {})
@@ -421,7 +436,7 @@ class UpdateManager:
                 try:
                     if tool.get('local'):
                         row['local'] = True
-                        row['message'] = 'Personal bundled tool. Replaced only with a reviewed app build.'
+                        row['message'] = 'Included with Tech Lounge Tweaks. Updated with the app.'
                         items.append(row)
                         completed = {r['id'] for r in items}
                         self._set(items=copy.deepcopy(items + [r for r in initial if r['id'] not in completed]))
@@ -429,10 +444,14 @@ class UpdateManager:
                     data = release(tool['repo'])
                     tag = data['tag_name']
                     row['available'] = tag
-                    if not row['installed'] or version(tag) > version(row['installed']) or (old and not row['launch']):
+                    if key == 'openmouse' and tag == 'v' + str(row['installed']):
+                        row['available'] = row['installed']
+                    if not row['installed'] or version(tag) > version(row['installed']) or (
+                            old and not row['launch'] and version(tag) == version(row['installed'])):
                         offers[key] = dict(asset_for(tool, data), version=tag)
                         row['action'] = 'Update' if row['installed'] else 'Repair'
-                    row['message'] = ('Official stable release. Opens as a floating window above TechLoungeTweaks.' if key in ('dlss', 'bcu') else 'Official stable release used by the NVIDIA Profile page.')
+                    row['message'] = ('Official stable release used by the NVIDIA Profile page.' if key == 'nvpi'
+                                      else 'Official stable release. Opens in a floating window.')
                 except Exception as exc:
                     row['message'] = 'Check unavailable: ' + str(exc)
                     row['check_error'] = True
@@ -499,7 +518,6 @@ class UpdateManager:
                     except Exception as exc:
                         row['message'] = 'Publisher check unavailable: ' + str(exc)
                     items.append(row)
-            items.append(dict(OPENMOUSE))
             with self.lock:
                 self.offers = offers
                 message = 'App update ready. Restart to apply when your work is finished.' if self.state.get('ready') else 'Checks finished. Available updates install automatically.'
@@ -566,7 +584,9 @@ class UpdateManager:
             with update_lease(self.root):
                 persisted = self.root / 'installed.json'
                 if persisted.is_file():
-                    self.installed = json.loads(persisted.read_text())
+                    # A different worker can update another tool during checks.
+                    # Keep bundled entries even when absent from its inventory.
+                    self._load_inventory(strict=True)
                 running = self.processes.get(key)
                 if running and running.poll() is None:
                     raise RuntimeError('Close ' + TOOLS[key]['name'] + ' before its update can finish.')
@@ -576,13 +596,20 @@ class UpdateManager:
                     return True
                 with tempfile.TemporaryDirectory(prefix='stage-', dir=self.root) as temporary:
                     stage = Path(temporary)
-                    archive = stage / ('download.7z' if offer['name'].endswith('.7z') else 'download.zip')
+                    if key == 'openmouse':
+                        openmouse_package.check_asset(offer['version'], offer['url'])
+                    archive = stage / ('download.exe' if key == 'openmouse' else
+                                       'download.7z' if offer['name'].lower().endswith('.7z') else 'download.zip')
                     download(offer, archive, self._progress, self.cancel)
                     if self.cancel.is_set():
                         raise InterruptedError('Update cancelled.')
                     self._progress('Verifying and unpacking…')
                     unpacked = stage / 'payload'
-                    extract(archive, unpacked)
+                    if key == 'openmouse':
+                        app_hash = openmouse_package.unpack(archive, unpacked, offer['version'], self.cancel)
+                        self._write_openmouse_source(unpacked, offer, app_hash)
+                    else:
+                        extract(archive, unpacked)
                     if self.cancel.is_set():
                         raise InterruptedError('Update cancelled.')
                     if key == 'app':
@@ -603,6 +630,8 @@ class UpdateManager:
                         shutil.move(str(unpacked), target)
                         old = self.installed.get(key)
                         record = dict(version=offer['version'], folder=target.name, exe=str(relative))
+                        if key == 'openmouse':
+                            record['sha256'] = app_hash
                         if old:
                             record['previous'] = {k: v for k, v in old.items() if k != 'previous'}
                         new = dict(self.installed, **{key: record})
@@ -617,6 +646,16 @@ class UpdateManager:
         finally:
             if not batch:
                 self._set(busy=False, active=None, progress=None)
+
+    def _write_openmouse_source(self, folder, offer, app_hash):
+        repo, tag = openmouse_package.REPO, offer['version']
+        license_hash = self.bundles['openmouse']['license_sha256']
+        download(dict(url=f'https://raw.githubusercontent.com/{repo}/{tag}/LICENSE', sha256=license_hash),
+                 folder / 'UPSTREAM-LICENSE.txt', lambda *_: None, self.cancel)
+        atomic_json(folder / 'UPSTREAM.json', dict(version=tag, repo=repo,
+            source=f'https://github.com/{repo}/tree/{tag}', url=offer['url'],
+            archive_sha256=offer['sha256'], exe=openmouse_package.EXE, sha256=app_hash,
+            license_sha256=license_hash))
 
     def _stage_app(self, unpacked, offer):
         installer = offer.get('distribution') == 'installer'
@@ -652,9 +691,25 @@ class UpdateManager:
                         row['rollback'] = bool(self.installed[key].get('previous'))
 
     def _tool_path(self, key):
-        entry = self.installed.get(key)
+        entry = self.installed.get(key, {})
+        # Fixed bundles must never resolve through a writable update record.
+        if TOOLS[key].get('local') or (key == 'openmouse' and entry.get('bundle')):
+            if not self.bundle_root or key not in self.bundles:
+                return None
+            root = self.bundle_root.resolve()
+            path = root / key / TOOLS[key]['exe']
+            return path if path.is_file() and path.resolve() == path else None
         if not entry:
             return None
+        if key == 'openmouse':
+            folder = entry.get('folder', '')
+            if (not isinstance(folder, str) or not re.fullmatch(r'openmouse-[0-9a-f]{32}', folder)
+                    or entry.get('exe') != openmouse_package.EXE
+                    or not re.fullmatch(r'v\d+\.\d+\.\d+', str(entry.get('version')))
+                    or not re.fullmatch(r'[0-9a-f]{64}', str(entry.get('sha256')))):
+                return None
+            path = self.root.resolve() / folder / openmouse_package.EXE
+            return path if path.is_file() and path.resolve() == path else None
         base = self.bundle_root if entry.get('bundle') else self.root
         if not base:
             return None
@@ -671,22 +726,29 @@ class UpdateManager:
             return {'ok': False, 'message': 'This tool is being updated. It will be available shortly.'}
         persisted = self.root / 'installed.json'
         if persisted.is_file():
-            self.installed = json.loads(persisted.read_text())
+            self._load_inventory()
         path = self._tool_path(key)
         if not path:
             return {'ok': False, 'message': 'Install this tool first.'}
-        if TOOLS[key].get('local'):
-            from personal_tools import conflicting_copy, prepare_driverbooster
-            expected = self.bundles.get(key, {}).get('sha256')
-            if not expected or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
-                return {'ok': False, 'message': 'The supplied tool executable has changed. Restore the reviewed personal bundle.'}
-            if conflicting_copy(path):
-                return {'ok': False, 'message': 'Close the other ' + TOOLS[key]['name'] + ' copy first. TechLoungeTweaks only opens its supplied version.'}
-            if key == 'driverbooster':
-                prepare_driverbooster(defaults=Path(getattr(sys, '_MEIPASS', Path(__file__).parent)) / 'vendor/personal-tools/driverbooster.ini')
         process = self.processes.get(key)
         if process and process.poll() is None:
             return {'ok': True, 'pid': process.pid, 'folder': str(path.parent)}
+        if TOOLS[key].get('local') or key == 'openmouse':
+            from personal_tools import conflicting_copy, prepare_driverbooster
+            managed = key == 'openmouse' and not self.installed[key].get('bundle')
+            expected = (self.installed[key] if managed else self.bundles.get(key, {})).get('sha256')
+            with path.open('rb') as stream:
+                if not expected or hashlib.file_digest(stream, 'sha256').hexdigest() != expected:
+                    return {'ok': False, 'message': 'The tool has changed. Restore a verified version before opening it.'}
+            if managed:
+                try:
+                    openmouse_package.check_identity(path, self.installed[key]['version'].lstrip('v'))
+                except (OSError, ValueError) as exc:
+                    return {'ok': False, 'message': str(exc)}
+            if conflicting_copy(path, include_same=key == 'openmouse'):
+                return {'ok': False, 'message': 'Close the other ' + TOOLS[key]['name'] + ' copy first. TechLoungeTweaks only opens its supplied version.'}
+            if key == 'driverbooster':
+                prepare_driverbooster(defaults=Path(getattr(sys, '_MEIPASS', Path(__file__).parent)) / 'vendor/personal-tools/driverbooster.ini')
         if key == 'bcu':
             prepare_bcu_settings(path,self.installed[key]['version'])
         if key == 'nvpi':
@@ -816,15 +878,6 @@ class UpdateManager:
             self._set(restarting=False)
             raise
         return {'ok': True}
-
-
-def open_mouse():
-    # WebHID needs the normal browser device permission picker. The elevated
-    # local pywebview bridge must never be exposed to remote page scripts.
-    import webbrowser
-    if not webbrowser.open('https://control.openmouse.app/'):
-        return {'ok': False, 'message': 'Could not open the default browser. Open https://control.openmouse.app/ manually.'}
-    return {'ok': True}
 
 
 def managed_inspector():

@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 
 
-def conflicting_copy(path):
+def conflicting_copy(path, *, include_same=False):
     """Avoid a publisher singleton redirecting Open to another installed copy."""
     import psutil
     path = Path(path).resolve()
@@ -13,7 +13,7 @@ def conflicting_copy(path):
         try:
             if (process.info['name'] or '').lower() != path.name.lower():
                 continue
-            if Path(process.exe()).resolve() != path:
+            if include_same or Path(process.exe()).resolve() != path:
                 return True
         except psutil.NoSuchProcess:
             continue

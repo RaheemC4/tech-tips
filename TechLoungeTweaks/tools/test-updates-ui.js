@@ -19,7 +19,7 @@ const assert = require('assert');
     {id:'app',name:'TechLoungeTweaks',installed:'2026.09.10',available:'2026.09.10',status:'current'},
     {id:'mas',name:'Microsoft Activation Scripts',installed:'3.12'},
     {id:'win11debloat',name:'Win11Debloat',installed:'2026.08.24'},
-    {id:'openmouse',name:'OpenMouse'}
+    {id:'openmouse',name:'OpenMouse Desktop',installed:'1.8.0',available:'1.8.0',launch:true}
    ]};
    window.api=async(name,...args)=>{calls.push([name,...args]);return name==='updates_status'?structuredClone(updateFixture):{ok:true};};
    STATE.cats=[];buildNav();show('Extra Tools');
@@ -29,9 +29,11 @@ const assert = require('assert');
   assert(await page.locator('[data-extra-tool="nvpi"]').isDisabled());
   await page.evaluate(()=>{toolVisibility('nvpi',true);toolVisibility('nvpi',false);});
   assert(await page.locator('[data-extra-tool="nvpi"]').isEnabled());
-  await page.locator('[data-extra-tool="openmouse"]').click();
+  const mouse=page.locator('[data-extra-tool="openmouse"]');
+  assert.strictEqual(await mouse.innerText(),'Open');
+  assert.strictEqual(await page.getByText('Open in browser',{exact:true}).count(),0);
   assert.deepStrictEqual(await page.evaluate(()=>calls.find(c=>c[0]==='updates_launch')),['updates_launch','nvpi']);
-  for (const key of ['driverbooster','treesize']) {
+  for (const key of ['driverbooster','treesize','openmouse']) {
     await page.locator(`[data-extra-tool="${key}"]`).click();
     assert(await page.evaluate(k=>calls.some(c=>c[0]==='updates_launch' && c[1]===k),key));
     assert.strictEqual(await page.locator(`[data-extra-update="${key}"]`).count(),0);
@@ -41,6 +43,18 @@ const assert = require('assert');
   assert.strictEqual(await page.locator('#updatesButtonLabel').innerText(),'1 tool update');
   await page.locator('#updatesButton').click();
   await page.locator('#updatesPanel').waitFor({state:'visible'});
+  assert(await page.locator('#updatesPanel [data-tool="openmouse"]').isEnabled());
+  assert((await page.locator('#updatesPanel').innerText()).includes('OpenMouse Desktop'));
+  await page.evaluate(()=>{
+    Object.assign(updateFixture.items.find(x=>x.id==='openmouse'),{available:'v1.9.0',action:'Update'});
+    paintUpdates(updateFixture);
+  });
+  assert(await page.locator('#updatesPanel [data-update="openmouse"]').isEnabled());
+  assert(await page.locator('[data-extra-update="openmouse"]').isEnabled());
+  await page.evaluate(()=>{
+    Object.assign(updateFixture.items.find(x=>x.id==='openmouse'),{available:'1.8.0',action:null});
+    paintUpdates(updateFixture);
+  });
   assert((await page.locator('#updateSummary').innerText()).includes('is up to date'));
   assert.strictEqual(await page.getByText('Win11Debloat',{exact:true}).count(),0);
   assert.strictEqual(await page.getByText('Microsoft Activation Scripts',{exact:true}).count(),0);

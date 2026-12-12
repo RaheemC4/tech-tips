@@ -8,6 +8,9 @@ import time
 def should_suppress(key, title, style, exstyle, area, owned):
     """Never suppress XAML input sites, dialogs or unrelated helper windows."""
     if key is None: return True  # Disposable native fixture.
+    if key == 'openmouse':
+        # GPUI assigns the title after creating its main window.
+        return title == 'OpenMouse Desktop' or (not title and not owned and area > 300000 and bool(style & 0x00C00000))
     if key in ('driverbooster', 'treesize'):
         from tool_windows import is_main_tool_window
         return is_main_tool_window(key, title)
@@ -85,19 +88,22 @@ class StartupGuard:
         cb = ctypes.WINFUNCTYPE(None,w.HANDLE,w.DWORD,w.HWND,w.LONG,w.LONG,w.DWORD,w.DWORD)
         @cb
         def event(hook,code,hwnd,obj,child,thread,stamp):
-            if not self.pid or not hwnd or obj or child: return
+            # Once the main window is ready only the known splash needs its
+            # region maintained. A later dialog may share the app's title.
+            if self.stop.is_set() or self.prepared or not self.pid or not hwnd or obj or child: return
             if code not in (0x8000,0x8002,0x800B,0x800C): return
             pid=w.DWORD();u.GetWindowThreadProcessId(hwnd,ctypes.byref(pid))
             try:
-                process=psutil.Process(pid.value)
-                ours=pid.value == self.pid or process.ppid() == self.pid or process.ppid() in self.process_ids or any(p.pid == self.pid for p in process.parents())
+                if self.key == 'openmouse' and pid.value != self.pid: return
                 title=ctypes.create_unicode_buffer(512);u.GetWindowTextW(hwnd,title,512)
                 rect=w.RECT();u.GetWindowRect(hwnd,ctypes.byref(rect))
                 eligible=should_suppress(self.key,title.value,u.GetWindowLongPtrW(hwnd,-16),u.GetWindowLongPtrW(hwnd,-20),
                     (rect.right-rect.left)*(rect.bottom-rect.top),bool(u.GetWindowLongPtrW(hwnd,-8)))
-                if ours and eligible and hwnd != self.prepared:
+                if not eligible: return
+                if pid.value == self.pid or pid.value in self.process_ids or any(p.pid == self.pid for p in psutil.Process(pid.value).parents()):
                     self.process_ids.add(pid.value)
-                    with self.lock: self.suppress(hwnd)
+                    with self.lock:
+                        if not self.prepared: self.suppress(hwnd)
             except (psutil.Error,OSError): pass
         u.SetWinEventHook.argtypes=[w.DWORD,w.DWORD,w.HMODULE,cb,w.DWORD,w.DWORD,w.DWORD]
         u.SetWinEventHook.restype=w.HANDLE
@@ -106,7 +112,7 @@ class StartupGuard:
         # Catch NAMECHANGE and LOCATIONCHANGE before accepting the main surface.
         # BCU/DLSS retain their CREATE/SHOW-only startup behaviour. Monitoring
         # every location change during BCU's loading layout is unnecessary.
-        last_event=0x800C if self.key == 'nvpi' else 0x8002
+        last_event=0x800C if self.key in ('nvpi', 'openmouse') else 0x8002
         hook=u.SetWinEventHook(0x8000,last_event,None,event,0,0,0)
         if not hook: self.error=True
         self.ready.set()
@@ -114,7 +120,7 @@ class StartupGuard:
         try:
             while hook and not self.stop.wait(.005) and time.monotonic()<end:
                 msg=w.MSG()
-                while u.PeekMessageW(ctypes.byref(msg),None,0,0,1):
+                while not self.stop.is_set() and u.PeekMessageW(ctypes.byref(msg),None,0,0,1):
                     u.TranslateMessage(ctypes.byref(msg));u.DispatchMessageW(ctypes.byref(msg))
                 # WinForms splash fade/opacity changes can replace its region.
                 with self.lock:
@@ -163,7 +169,7 @@ class StartupGuard:
                 g=ctypes.WinDLL('gdi32');g.DeleteObject.argtypes=[w.HANDLE]
                 g.DeleteObject(region)
 
-        if self.key in ('dlss','nvpi'):
+        if not self.handles:
             self.close()
 
     @staticmethod

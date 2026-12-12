@@ -5,6 +5,19 @@ import unittest
 from unittest.mock import Mock, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 from tool_windows import WindowLink, FloatingTools, ToolSurface
+from tool_dialogs import fit_dialog
+
+class DialogLayoutTests(unittest.TestCase):
+    def test_keeps_position_or_centres_new_prompt(self):
+        frame=(-1100,200,-300,800)
+        self.assertEqual(fit_dialog(frame,(-1050,240,-650,540)),(-1050,240,400,300))
+        self.assertEqual(fit_dialog(frame,(10,20,410,320)),(-900,350,400,300))
+        self.assertEqual(fit_dialog(frame,(10,20,410,320),(700,-30)),(-700,200,400,300))
+
+    def test_shrinks_resizable_windows_but_preserves_fixed_dialog_buttons(self):
+        frame=(100,200,700,650)
+        self.assertEqual(fit_dialog(frame,(0,0,900,550),resizable=True),(100,200,600,450))
+        self.assertEqual(fit_dialog(frame,(0,0,900,550)),(-50,200,900,550))
 
 class Native:
     def __init__(self):
@@ -108,8 +121,10 @@ class MovementTests(unittest.TestCase):
 class StartupSelectionTests(unittest.TestCase):
     def test_input_sites_and_dialogs_are_not_suppressed(self):
         from tool_startup import should_suppress
-        for key in ('dlss','nvpi','bcu'):
+        for key in ('dlss','nvpi','bcu','openmouse'):
             self.assertFalse(should_suppress(key,'',0x80000000,0,100000,True))
             self.assertFalse(should_suppress(key,'Confirm action',0x00CF0000,0,200000,True))
         self.assertTrue(should_suppress('dlss','DLSS Swapper',0,0,100000,False))
+        self.assertTrue(should_suppress('openmouse','OpenMouse Desktop',0,0,100000,False))
+        self.assertFalse(should_suppress('openmouse','OpenMouse Desktop Setup',0,0,100000,False))
         self.assertTrue(should_suppress('bcu','',0x80000000,0x80000,100000,True))

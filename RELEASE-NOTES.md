@@ -1,3 +1,32 @@
+## OpenMouse Desktop and floating dialogs
+
+- Choose **OpenMouse Desktop** in **More tools → Extra tools** or **Updates**. The native app opens inside Tech Lounge with no separate setup or browser step. This build includes version 1.8.0 and checks its executable before launch.
+- The app and tray now check the official OpenMouse GitHub releases and update the integrated copy quietly. Open sessions can finish first. If a download or verification fails, the existing version stays in place.
+- Tool dialogs now follow the floating window, including nested prompts and separate settings windows. Hiding the tool also hides dialogs that arrive later. Open the tool again to pick up where you left off.
+- Finish an open confirmation before closing the tool. Fixed-size dialogs keep their buttons accessible on smaller screens. Independent applications keep their own windows.
+
+## Orbit Alpine tray
+
+- The [new README](https://github.com/RaheemC4/tech-tips#readme) includes a 59-second video tour of the tray, dashboard and floating tools, with a separate 4K version.
+- Home now shows four read-only summaries beneath the power plan. The animated icons pause when you leave Home and honour Reduce motion. **Space to free** includes every category. Cleanup confirms only the files you select.
+- Use **… → Updates** to check the app version and follow progress without opening the dashboard. The menu hides actions already on screen.
+- Switch between Home, Cleanup, Speed, Restore and Drivers from the bottom of the tray. Your scan, speed test or driver download continues when you switch tools.
+- The mountain header shows the last verified tweak count on Home. Richer buttons, selected tabs and checkmarks follow your accent colour. The tray includes Inter and needs no system font installation.
+- Cleanup updates the selected size as you tick categories. Empty categories start folded. Review the selection before deleting files.
+- Choose **Start test** or **Create point** when you are ready. Opening a tab alone does not start a speed test or create a restore point.
+
+## A more compact tray
+
+- Quick actions and its right-click menu now use aligned icons, lighter controls and a smaller layout. The footer stays visible when you open the tray on a monitor with different scaling.
+- **Open app** centres the dashboard on the display under your pointer, including when your monitors use different scales.
+- Rechecking GPU drivers keeps the previous readings visible. The refresh arrows turn while the check runs.
+- Disk cleanup lines up file sizes in a single list. Speed test draws live graphs. Progress messages name the current action, and downloads show a percentage when available.
+
+## Open GPU drivers from a notification
+
+- Click the text of a driver alert to open **GPU drivers** directly, even during a driver check. Only **Download now** on a real update starts a download.
+- The optional notification preview opens the same panel and leaves real driver alerts alone.
+
 ## Quieter app updates and NVIDIA driver alerts
 
 - The tray retries interrupted app updates automatically. A busy action can finish first, and the desktop app can wake the tray as soon as it verifies an update. Open desktop windows keep working during the install.

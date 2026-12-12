@@ -7,7 +7,7 @@ const EXTRA_TOOLS = [
   {id:'dlss', name:'DLSS Swapper', icon:'gpu', text:'Manage the upscaling libraries used by your games.'},
   {id:'bcu', name:'Bulk Crap Uninstaller', icon:'box', text:'Remove unwanted apps and review leftover files.'},
   {id:'nvpi', name:'NVIDIA Profile Inspector', icon:'nvidia', text:'Open the full Revamped interface to explore NVIDIA driver profiles.'},
-  {id:'openmouse', name:'OpenMouse', icon:'wrench', text:'Configure supported mice in your default browser. Mouse access needs WebHID support.'}
+  {id:'openmouse', name:'OpenMouse Desktop', icon:'mouse', text:'Adjust sensitivity, polling rate and button assignments on supported devices.'}
 ];
 const UPDATE_ICON = '<svg class="update-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 6.1a8 8 0 0 1 13.2 3.1M4.7 14.8a8 8 0 0 0 13.2 3.1"/></svg>';
 
@@ -139,7 +139,7 @@ async function updateAction(method, key) {
 }
 
 function versionLabels(item) {
-  if (item.local) return `<div class="tool-versions"><span><span class="version-label">Included version</span><b>${textEscape(item.installed || 'Not installed')}</b></span></div><small class="bundled-note">Personal bundled tool</small>`;
+  if (item.local) return `<div class="tool-versions"><span><span class="version-label">Included version</span><b>${textEscape(item.installed || 'Not installed')}</b></span></div><small class="bundled-note">Updates with Tech Lounge</small>`;
   const older = item.action === 'Update';
   const unavailable = item.check_error || item.status === 'unavailable';
   const latest = !unavailable && item.available && (item.id !== 'app' || /^v?\d+(?:\.\d+)*$/.test(item.available)) ? item.available : null;
@@ -172,7 +172,7 @@ function paintUpdates(state) {
   const rows = state.items || [];
   const app = rows.find(x => x.id === 'app');
   const tools = rows.filter(x => x.id !== 'app' && x.action === 'Update');
-  const visibleTools = rows.filter(x => ['dlss','bcu','nvpi','driverbooster','treesize'].includes(x.id));
+  const visibleTools = rows.filter(x => EXTRA_TOOLS.some(tool => tool.id === x.id));
   const appAvailable = app?.action === 'Update';
   const pill = H('updatesButton');
   if (pill) {
@@ -229,10 +229,9 @@ function paintExtraTools(state) {
   H('extraTools').dataset.content = key;
   H('extraTools').innerHTML = EXTRA_TOOLS.map(tool => {
     const row = state.items?.find(x => x.id === tool.id);
-    const open = tool.id === 'openmouse' || row?.launch;
     return `<div class="card extra-tool"><div class="extra-tool-icon" data-icon="${tool.id}">${svg(tool.icon)}</div><h3>${tool.name}</h3><p>${tool.text}</p>
-      ${tool.id !== 'openmouse' ? versionLabels(row || {}) : ''}
-      <div class="row"><button class="btn ghost" data-extra-tool="${tool.id}" ${!open ? 'disabled' : ''}>${tool.id === 'openmouse' ? 'Open in browser' : 'Open'}</button>
+      ${versionLabels(row || {})}
+      <div class="row"><button class="btn ghost" data-extra-tool="${tool.id}" ${!row?.launch ? 'disabled' : ''}>Open</button>
       ${row?.action ? `<button class="btn" data-extra-update="${tool.id}" ${state.busy || state.checking ? 'disabled' : ''}>${textEscape(row.action)}</button>` : ''}</div></div>`;
   }).join('');
   H('extraTools').querySelectorAll('[data-extra-tool]').forEach(b => b.onclick = () => updateAction('updates_launch', b.dataset.extraTool));

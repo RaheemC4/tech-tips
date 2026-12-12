@@ -40,6 +40,10 @@ def bundle():
     except (OSError, ValueError):
         manifest = {}
     for key, tool in updates.TOOLS.items():
+        if key == 'openmouse':
+            from bundle_openmouse import bundle as bundle_openmouse
+            bundle_openmouse()
+            continue
         if tool.get('local'):
             print(f'{tool["name"]}: keeping the supplied personal bundle.', flush=True)
             continue

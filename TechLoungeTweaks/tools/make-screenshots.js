@@ -282,7 +282,7 @@ function showDashboard({profile,specs}){
  // Representative update status; no live downloads in screenshots.
  await p.evaluate(()=>{
    updateLast={checking:false,busy:false,checked:Date.now()/1000,message:'Automatic updates are enabled. Available updates install in the background.',items:[
-     {id:'openmouse',name:'OpenMouse',installed:'Live web panel',message:'Opens in your default browser. Mouse controls require WebHID support, such as Edge or Chrome.'},
+     {id:'openmouse',name:'OpenMouse Desktop',installed:'1.8.0',available:'1.8.0',launch:true},
      {id:'driverbooster',name:'IObit Driver Booster',installed:'13.5.1.400',local:true,launch:true},
     {id:'treesize',name:'TreeSize Professional',installed:'9.8.0.2301',local:true,launch:true},
     {id:'dlss',name:'DLSS Swapper',installed:'v1.2.6.1',available:'v1.2.6.1',launch:true,message:'Official stable release. Opens as a floating window above TechLoungeTweaks.'},

@@ -11,7 +11,7 @@ namespace TechLounge {
 static class CompanionChecks {
     [STAThread] static int Main(string[] args){
         PopupDpi.Enable();
-        try {CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
+        try {CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
         Application.EnableVisualStyles();int code=1;var watch=Stopwatch.StartNew();
         using(var tray=new Tray(false,false))using(var timer=new Timer{Interval=100}){
             tray.Run("plans",null,false);
@@ -48,15 +48,15 @@ static class CompanionChecks {
         var flags=BindingFlags.Instance|BindingFlags.NonPublic;
         using(var tray=new Tray(true))using(var popup=new Popup(tray)){
             popup.CreateControl();
-            foreach(int dpi in new[]{96,144,192,240}){
+            foreach(int dpi in new[]{96,120,144,192,240}){
                 var message=Message.Create(popup.Handle,0x02E0,new IntPtr(dpi|(dpi<<16)),IntPtr.Zero);
                 typeof(Popup).GetMethod("WndProc",flags).Invoke(popup,new object[]{message});
-                int expected=Math.Min((int)Math.Round(390*dpi/96.0),Screen.FromHandle(popup.Handle).WorkingArea.Width-(int)Math.Round(28*dpi/96.0));
+                int expected=Math.Min((int)Math.Round(Popup.TrayWidth*dpi/96.0),Screen.FromHandle(popup.Handle).WorkingArea.Width-(int)Math.Round(28*dpi/96.0));
                 if(popup.ClientSize.Width!=expected)throw new Exception("DPI width mismatch at "+dpi);
                 var footer=(Control)typeof(Popup).GetField("openFooter",flags).GetValue(popup);
                 if(footer.Bottom>popup.ClientSize.Height||footer.Top<0)throw new Exception("Footer outside viewport at "+dpi);
                 foreach(Control chrome in popup.Controls){
-                    if(chrome is Button&&chrome.Top<popup.Pixels(108))throw new Exception("Unexpected action in the tray header");
+                    if(chrome is Button&&chrome.Text!=""&&chrome.Top<popup.Pixels(108))throw new Exception("Unexpected action in the tray header");
                     if(chrome is Label&&chrome.Right>popup.ClientSize.Width-popup.Pixels(20))throw new Exception("Header exceeds its margin at "+dpi);
                 }
                 var content=(Control)typeof(Popup).GetField("body",flags).GetValue(popup);
@@ -69,8 +69,8 @@ static class CompanionChecks {
                 using(var card=new TrayGpuCard(gpu))if(card.Green!=(status=="current"))throw new Exception("Incorrect GPU status colour: "+status);
                 tray.Jobs["drivers"]=new Job{Result=new Dictionary<string,object>{{"gpus",new object[]{gpu}}}};
                 typeof(Popup).GetField("page",flags).SetValue(popup,"drivers");popup.Render();
-                var body=(Control)typeof(Popup).GetField("body",flags).GetValue(popup);bool download=false;
-                foreach(Control control in body.Controls)download|=control.Text=="Download update";
+                bool download=false;
+                foreach(Control control in popup.Controls)download|=control.Text=="Download driver";
                 if(download!=(status=="update"))throw new Exception("Incorrect GPU update action for "+status);
             }
         }
@@ -85,6 +85,30 @@ static class CompanionChecks {
             paint.Invoke(button,new object[]{new PaintEventArgs(graphics,button.ClientRectangle)});
         }
         return bitmap;
+    }
+    static double Linear(byte channel){
+        double s=channel/255.0;
+        return s<=.04045?s/12.92:Math.Pow((s+.055)/1.055,2.4);
+    }
+    static double Luminance(Color pixel){
+        return .2126*Linear(pixel.R)+.7152*Linear(pixel.G)+.0722*Linear(pixel.B);
+    }
+    static void CheckButtonColours(){
+        using(var button=new GlassButton{Size=new Size(220,80),Primary=true,BackColor=TrayHeader.Surface}){
+            foreach(var theme in new[]{"#2f7dff","#5865f2","#8b5cf6","#ff2d6b","#16c98a","#12b6cf","#c13049"}){
+                button.Tint=ColorTranslator.FromHtml(theme);
+                using(var painted=PaintButton(button,Color.Black,false)){
+                    var fill=TrayPalette.Action(button.Tint);
+                    var ink=TrayPalette.Ink(fill);
+                    if(theme=="#2f7dff"&&(ink!=Color.White||painted.GetPixel(40,40).GetSaturation()<.85f))
+                        throw new Exception("Default action lost its vivid blue fill or white label");
+                    foreach(int y in new[]{5,40,74}){
+                        double a=Luminance(ink)+.05,b=Luminance(painted.GetPixel(40,y))+.05;
+                        if(Math.Max(a,b)/Math.Min(a,b)<4.5)throw new Exception("Low action contrast for "+theme);
+                    }
+                }
+            }
+        }
     }
     static void CheckButtonPainting(){
         using(var button=new GlassButton{Size=new Size(220,80),Text="Connection\nSpeed & latency",BackColor=Color.FromArgb(24,35,53),Tint=Color.Blue}){
@@ -111,7 +135,7 @@ static class CompanionChecks {
             }
         }
         using(var tray=new Tray(true))using(var popup=new Popup(tray)){
-            int expectedWidth=Math.Min((int)Math.Round(390*PopupDpi.PointerScale()),Screen.FromPoint(Cursor.Position).WorkingArea.Width-(int)Math.Round(28*PopupDpi.PointerScale()));
+            int expectedWidth=Math.Min((int)Math.Round(Popup.TrayWidth*PopupDpi.PointerScale()),Screen.FromPoint(Cursor.Position).WorkingArea.Width-(int)Math.Round(28*PopupDpi.PointerScale()));
             if(popup.ClientSize.Width!=expectedWidth)throw new Exception("Popup physical width does not match the pointer monitor DPI");
             if(popup.AutoScaleMode!=AutoScaleMode.None)throw new Exception("Manual popup dimensions must not be scaled twice");
         }
@@ -142,11 +166,40 @@ static class CompanionChecks {
         string uri=DriverToast.Download+prior.Token;
         if(!saved.Matches(uri)||saved.Matches(uri+"?url=bad")||saved.Matches(DriverToast.Download+new string('0',32)))
             throw new Exception("Unexpected activation accepted");
-        string toast=DriverToast.Content(saved).GetXml();
-        if(!toast.Contains("Download now")||!toast.Contains(uri)||!toast.Contains("duration=\"short\"")||toast.Contains("scenario="))
+        string review="techloungetweaks://drivers/"+saved.Token;
+        var doc=DriverToast.Content(saved);
+        string toast=doc.GetXml();
+        if(!saved.Matches(review)||doc.DocumentElement.GetAttribute("launch")!=review ||
+            !toast.Contains("Download now")||!toast.Contains("arguments=\""+uri+"\"")||!toast.Contains("duration=\"short\"")||toast.Contains("scenario="))
             throw new Exception("Driver alert must be short and require an explicit button press");
+        var sample=DriverToast.Content(saved,true);
+        string key=DateTime.UtcNow.AddMinutes(1).Ticks+"|"+saved.Token;
+        if(sample.DocumentElement.GetAttribute("launch")!=review || sample.GetXml().Contains("techloungetweaks://download/") ||
+            !DriverToast.MatchesPreview(review,key) || DriverToast.MatchesPreview(uri,key) ||
+            DriverToast.MatchesPreview(review,"0|"+saved.Token) || DriverToast.MatchesPreview(review,"") ||
+            DriverToast.MatchesPreview(review+"?download=1",key))
+            throw new Exception("Invalid preview activation");
+        using(var tray=new Tray(true))using(var popup=new Popup(tray)){
+            var checking=new Job{Running=true,Message="Checking current driver"};
+            tray.Jobs["drivers"]=checking;
+            using(var opened=new Popup(tray,true)){
+                if(!HasLabel(opened,"GPU drivers")||!HasLabel(opened,checking.Message))
+                    throw new Exception("First frame of driver review was not the driver panel");
+            }
+            if(tray.WaitForDriverClick(review)||!tray.WaitForDriverClick(uri))throw new Exception("Review blocked behind driver job");
+            popup.ShowDrivers();
+            if(tray.Jobs["drivers"]!=checking || !HasLabel(popup,"GPU drivers") || !HasLabel(popup,checking.Message))
+                throw new Exception("GPU driver review did not show the current job");
+            checking.Running=false;
+            if(tray.WaitForDriverClick(uri))throw new Exception("Download stayed blocked after check");
+        }
         saved.Token=null;
         if(saved.Matches(uri)||DriverWatch.Newer(62140,version,saved))throw new Exception("Replayed or dismissed alert");
+    }
+    static bool HasLabel(Control parent,string caption){
+        if(parent.Text==caption)return true;
+        foreach(Control child in parent.Controls)if(HasLabel(child,caption))return true;
+        return false;
     }
     static void CheckUpdateBoundaries(){
         int[] expectedMinutes={15,1,2,4,8,15,15};

@@ -44,10 +44,7 @@ Its bufferbloat legend shows the added-latency thresholds used by the test. The
 grade meter fills by grade, with A+ full; it is a qualitative scale, not a percentage.
 The bell opens **Updates**. You can check the app and bundled tools separately and scroll the list on smaller screens.
 
-The tray cleanup footer keeps two equal buttons in a dedicated area throughout
-scanning and page animation. Clean selected stays disabled until a selection is
-ready, and Open app uses a quieter secondary style. The list stays separated
-from both actions at native display scaling.
+In the tray, **Cleanup** shows how many bytes you have selected and how much space the scan found. Empty categories start folded. Choose **Clean up** to review the categories, then **Delete** to confirm or **Cancel** to return with your selection intact. Selecting the Recycle Bin empties it permanently when you confirm.
 
 ![Compact full-app Disk Cleanup with demonstration data](cleanup.png)
 Disk cleanup retries ordinary read-only files and continues past locked or
@@ -60,35 +57,21 @@ verified active plan and marks that option with a check, without a separate
 success screen. The selector is disabled while switching; a failed switch is
 reported inline so it does not silently appear successful.
 
-Secondary screens use a compact Back button instead of repeating Quick actions.
-Settings uses a crisp drawn cog rather than a font glyph.
-The GPU-driver screen groups each GPU into a rounded card with a bold name,
-installed version and status badge. Current and unknown statuses use green;
-unknown remains explicitly labelled Unknown, not verified as up to date.
-Available driver updates use amber and show the latest version separately.
+On **Home**, choose a power plan at the top. The four readouts below it are for a quick look. The first time you open Home, the tray scans for cleanup files. **Space to free** includes every category in that scan, even the ones you leave unchecked. The **Cleanup** tab reuses the same scan and shows exactly how much is selected for deletion. Speed and restore readings come from this tray session. A blank history does not mean Windows has no restore points. The subtle motion around the readouts stops when you switch tabs or close the tray.
 
-Tray menus share the selected theme with rounded surfaces, compact line icons,
-soft selection highlights and a separated exit action. Their dimensions are
-measured at the monitor DPI so labels and icon padding remain visible at 150%.
-The native tray uses Segoe UI Variable with a Segoe UI fallback. The desktop interface uses Inter. Secondary screens use compact
-rounded cleanup rows with file sizes aligned on the right and themed checkboxes.
-Common pages keep the same popup size. The content moves inside the frame and the action buttons stay in place. You can go back before an animation ends. Longer pages use the available work area and scroll when necessary.
+Use the bottom tabs to move between **Home**, **Cleanup**, **Speed**, **Restore** and **Drivers**. Press **Esc** to return home. **Start test** begins the connection test and **Create point** asks Windows to save a restore point. Opening either tab lets you review it first.
+
+In **Drivers**, select the circular arrows to check again. The previous readings stay visible. **Couldn’t verify** means the tray could not confirm the latest release. If a check fails, **Last result** identifies older readings. Downloads stay disabled until the tray can verify the update.
+
+The tray uses a private copy of Inter, the same typeface as the desktop app. The main action uses a saturated version of your chosen accent colour. The tab bar stays in place when the window expands.
 
 ![Tray GPU drivers with preview data](tray-drivers.png)
+![Checking for a driver update with preview data](tray-drivers-refresh.png)
 ![Tray menu](tray-menu.png)
 ![Tray cleanup layout with preview data](tray-cleanup.png)
 ![Tray cleanup result with preview data](tray-result.png)
 
-Tray quick-action buttons repaint their full background before drawing their
-translucent fill, preventing duplicated text and stale blocks during live Windows
-repaints. Rounded corners match the popup backdrop. This was checked on screen
-at 150% scaling as well as in bitmap previews.
-The companion now renders at the monitor's native DPI, with a more compact
-layout, lighter secondary text and theme-matched power and tray menus. Its
-frosted-style gradient remains available with Windows transparency disabled;
-it does not capture or refract the desktop. Clicking the tray icon or opening
-its menu reloads the full app's saved theme and uses it for the active icon.
-The slider icon remains visible in the notification area. A short fade opens the popup where it is anchored. Detail pages slide in from the right and Back returns from the left. The footer stays anchored as the page height changes. Reopening mid-close continues from the current opacity. Reduced motion turns off the transitions.
+The tray opens at the Windows display scale. The tabs slide between tools and the window grows upwards to make room for longer lists. **Reduce motion** turns off the transitions. Choose **… → Updates** to check the installed app version, view the latest result or choose **Check now** without opening the dashboard. An active task can queue the check. The dashboard bell also shows bundled tools. The menu hides **Open app** whenever the same button is already visible below.
 
 Each release serves its interface from a content-versioned local address, so
 WebView cannot show a previous release's cached design after an update. Saved
@@ -119,7 +102,7 @@ server-owned category IDs and skips symbolic links/junctions and protected app f
 
 [![Tech Lounge Tweaks video preview](https://raw.githubusercontent.com/RaheemC4/tech-tips/main/docs/techlounge-feature-tour-poster.png)](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
 
-[Watch the 35-second 4K tour](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4) to see the new category tabs, cleanup estimate, Recommended checklist, progress, tray, setup and removal. It uses example data and a short original soundtrack.
+[Watch the 59-second 4K tour](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4) to see the five tray tabs, tweak categories, disk cleanup, Recommended review, floating OpenMouse Desktop and Updates. The tour uses sample data, an original soundtrack and a [publisher preview of OpenMouse](https://github.com/OpenMouse-Project/Desktop/blob/v1.8.0/docs/screenshots/overview.jpg).
 
 Rapid floating-tool drags retain movements that arrive while the host is catching up.
 
@@ -188,18 +171,17 @@ The native tray companion runs without administrator rights. It opens a compact
 moonlit popup using the saved accent colour, with real power-plan selection
 (including creating and selecting Ultimate Performance when absent), disk cleanup,
 a connection test, a restore point and GPU driver checks. Actions run inside the
-popup; **Open app** opens the full interface directly. Work continues when the
+popup. **Open app** opens the full interface directly. Work continues when the
 popup is dismissed, and results remain available until the companion exits.
-Use the back arrow to switch tools during a scan, speed test or driver download. Reopen **GPU drivers** to follow the same download. The screenshot below uses demonstration data.
+Use the tabs to switch tools during a scan, speed test or driver download. Select **Drivers** to follow the same download. The screenshot below uses demonstration data.
 
 When you open Quick actions from the hidden icons panel, that panel closes first. Right-click the icon and select **Exit companion** to close the desktop app, its floating tools and the tray. If a tool asks you to save work, respond to its prompt to finish closing.
 
 ![Tray quick actions](companion.png)
 
-Windows asks for elevation only for actions that need it. Cleanup scans first;
-**Clean selected** immediately cleans the selected categories.
+Windows asks for administrator permission only for actions that need it. Scanning leaves your files alone. Check the selected categories before confirming deletion.
 
-The tray starts about 30 seconds after sign-in and checks for releases about 30 seconds later, then every 15 minutes. An active quick action or open popup defers the next automatic check. The tray validates the installer archive against both the repository manifest and GitHub release digest, then installs quietly alongside the running version. An open desktop app can finish its work. The next launch uses the updated version. Earlier portable and legacy-feed installations need a one-time installation from GitHub.
+The tray starts about 30 seconds after sign-in and checks for releases about 30 seconds later, then every 15 minutes. An active task can delay the next automatic check. The tray validates the installer archive against both the repository manifest and GitHub release digest, then installs quietly alongside the running version. An open desktop app can finish its work. The next launch uses the updated version. Earlier portable and legacy-feed installations need a one-time installation from GitHub.
 
 Setup installs under `%LOCALAPPDATA%\Programs\TechLoungeTweaks` by default.
 Versioned payloads preserve the previous version during installation; older
@@ -562,7 +544,7 @@ is ready, including BCU's child-process startup.
 Choose **Open** to use each complete app in an integrated frame inside
 TechLoungeTweaks. DLSS, BCU and NVPI native title bars and window buttons are hidden;
 BCU's standard caption is removed rather than cropped using an estimated height.
-the tool has no separate taskbar or Alt-Tab entry and cannot be resized independently.
+The tool has no separate taskbar or Alt-Tab entry and cannot be resized independently.
 Press and hold the empty frame strip above the tool, then drag to move the entire
 TechLoungeTweaks window. The gesture is handed to Windows on the window UI thread
 so mouse capture is released correctly. Minimize and maximize/restore also run
@@ -587,11 +569,35 @@ app stays open until it can close, so no tool is left orphaned on the desktop.
 
 Open **Updates** to compare installed and available versions. Choose **Update** when a newer release is available. Updating NVIDIA Profile Inspector keeps your profile and original settings backup separate.
 
-**OpenMouse** opens the [official live panel](https://control.openmouse.app/) in your default
-browser. Newly published mouse support comes from that panel without an app rebuild.
-Mouse access needs WebHID support, such as Edge or Chrome. If your default browser
-lacks it, use a compatible browser and select your mouse in the device picker.
-Remote pages never receive the local administrator API bridge.
+**OpenMouse Desktop** is included under **More tools → Extra tools** and **Updates**.
+Choose **Open** to use its native mouse and keyboard controls. If you already run
+a standalone copy, choose **Quit** on its tray icon first. The desktop app can
+show its own tray icon during a session. Click the backdrop to keep working later
+or use **×** on the Tech Lounge frame to exit OpenMouse.
+
+Tech Lounge includes the unmodified Windows executable from the
+[OpenMouse Desktop 1.8.0 release](https://github.com/OpenMouse-Project/Desktop/releases/tag/v1.8.0).
+The publisher supplies an unsigned download. The bundling tool verifies both the
+installer and the extracted application. Tech Lounge checks the application hash
+again at launch. OpenMouse keeps its own preferences. Its
+[corresponding source and build instructions](https://github.com/OpenMouse-Project/Desktop/tree/v1.8.0)
+are available under the [AGPL v3 licence](https://github.com/OpenMouse-Project/Desktop/blob/v1.8.0/LICENSE).
+The bundle includes the licence and source link in `resources/tools/openmouse`.
+
+Tech Lounge checks [official stable releases](https://github.com/OpenMouse-Project/Desktop/releases)
+on startup and normally every 15 minutes while the app or tray is running.
+It verifies the GitHub download checksum, extracts the desktop app directly and
+checks its identity, version and licence before switching copies. It never runs
+the setup wizard or opens the tool during an update. Close an active session with
+**×** to let the next check update it. If a check fails or the publisher changes
+the package format, the current copy stays available. The bell shows both versions
+when an update is available.
+
+**Tool dialogs** stay with their session when you move, hide or reopen the tool.
+You can reposition a dialog within the frame. A fixed-size dialog can extend
+past a small frame to keep its buttons accessible. Enlarge Tech Lounge if needed.
+Finish any open confirmation before closing the tool. Windows permission prompts
+and independent apps such as third-party uninstallers retain their own windows.
 
 ![Update panel](updates.png)
 
@@ -931,25 +937,19 @@ The release workflow compiles the tray with Windows .NET Framework and requires
 NSIS 3.x. Set `MAKENSIS` to its compiler, put it on PATH, or keep it under
 `%LOCALAPPDATA%\TechLoungeBuildTools\nsis`. The personal build cache is not published.
 
-Connection results use four rounded metric cards with drawn download/upload/pulse/status icons, large values, units and a green A+ grade. Missing or zero throughput is labelled Unavailable / Not measured, never a successful 0 Mbps result. Shared tray typography uses explicit Semibold faces and larger reading/action text.
+Speed test shows download and upload side by side. The graphs use up to 48 recent readings for each direction. Latency and the bufferbloat grade appear below. Missing or zero throughput shows as **Unavailable** when the test finishes.
 
 ![Tray connection results with synthetic preview data](tray-connection.png)
 
-All tray pages share theme-coloured drawn icons, larger semibold actions and clear success/warning states. Home uses icon tiles, and cleanup, drivers and restore points use matching page symbols. Text scales with the popup monitor rather than the system-wide GDI font DPI.
+Readings appear as the test runs. **Waiting** marks the next stage and **Testing** marks the current one. You can go back and reopen Speed test to see the same readings. **Test again** starts with empty graphs.
 
-Connection cards are present from the start. Idle latency, download, upload and grade populate as their phases finish; Waiting/Testing labels remain on unfinished cards. Updates change the existing controls in place, and Back stays usable while the worker continues. Retry clears old readings.
-
-The shared download test selects the lowest-latency reachable node from six public Clouvider LibreSpeed servers. Four streams use buffered 256 KiB reads and large test responses to avoid tiny TLS-read and repeated-request overhead. The download card identifies the selected city. If no node is reachable it uses Cloudflare; HTTP 429 switches streams to OVHcloud's public HTTPS test file with an interruptible retry delay. No received data remains an explicit unavailable result. These are measured transfer rates to the test server, including the backup server when used.
+The shared download test selects the lowest-latency reachable node from six public Clouvider LibreSpeed servers. Four streams use buffered 256 KiB reads and large test responses to avoid tiny TLS-read and repeated-request overhead. The download heading identifies the selected server. If no node is reachable it uses Cloudflare; HTTP 429 switches streams to OVHcloud's public HTTPS test file with an interruptible retry delay. No received data remains an explicit unavailable result. These are measured transfer rates to the test server, including the backup server when used.
 
 ![Tray connection test with an independently completed latency field, synthetic data](tray-connection-partial.png)
 ![Tray restore-point result with synthetic data](tray-restore.png)
 
-Running tray actions keep only the small page-heading icon, with a smooth rotating progress indicator beneath it beside the activity text. The indicator respects reduced motion and stops when hidden or disposed. Larger symbols are reserved for completed success/warning states.
+A short progress message explains what the tray is doing. A moving line appears during scans and restore point creation. If a download reports its percentage, the line shows that fraction. The tray respects the Windows animation setting and stops the animations when hidden.
 
-The loading indicator replaces repeated large action icons. It is drawn in the selected theme, respects reduced motion, and stops while hidden or disposed.
+Tray connection speeds use one time-weighted byte-rate estimate during testing and at completion, excluding connection warm-up. Parallel connections scale up on fast links. Download requests prevent caching; upload progress counts blocks as they are sent instead of waiting for whole requests. Bufferbloat shows a live estimate during testing and a final grade once the test completes. Reduced motion skips number interpolation.
 
-The loading indicator resumes on its first paint after batched page redraws, so navigating from Home to a running action keeps it animated. Native checks compare actual on-screen spinner frames after this navigation path.
-
-Tray connection speeds use one time-weighted byte-rate estimate during testing and at completion, excluding connection warm-up. Parallel connections scale up on fast links. Download requests prevent caching; upload progress counts blocks as they are sent instead of waiting for whole requests. The bufferbloat card shows a labelled Live estimate while testing and a measured final grade. Reduced motion skips number interpolation.
-
-Live number movement uses a slower critically damped follow that preserves velocity between samples. Latency updates while idle samples are collected, then stays on the completed idle ping throughout download and upload. Loaded latency is measured separately for bufferbloat and never replaces the tray latency card. Final speed updates use the same smooth number movement as live samples. The loading arc rotates clockwise at a steady pace without expanding or reversing.
+Live number movement uses a slower critically damped follow that preserves velocity between samples. Latency updates while idle samples are collected, then stays on the completed idle ping throughout download and upload. Loaded latency is measured separately for bufferbloat and never replaces the tray latency card. Final speed updates use the same smooth number movement as live samples.

@@ -29,6 +29,14 @@ if '--child' in sys.argv:
     user.CallWindowProcW.restype=ctypes.c_ssize_t
     @proc_type
     def slow_close(hwnd,msg,wp,lp):
+        if msg==0x8000:
+            # The primary publisher can open both unowned modeless windows and
+            # nested dialogs. Keep these hidden until requested by the test.
+            popup=user.CreateWindowExW(0x40000,'STATIC','Tool settings',0x00CF0000,-12000,-12000,400,300,None,None,None,None)
+            nested=user.CreateWindowExW(0,'STATIC','Confirm',0x00C80000,-13000,-13000,250,120,popup,None,None,None)
+            late=user.CreateWindowExW(0,'STATIC','Job complete',0x00C80000,-13000,-13000,240,130,owner,None,None,None)
+            print(int(popup),int(nested),int(late),flush=True)
+            return 0
         if msg==0x10:time.sleep(1.4)
         return user.CallWindowProcW(original_proc,hwnd,msg,wp,lp)
     original_proc=user.SetWindowLongPtrW(owner,-4,ctypes.cast(slow_close,ctypes.c_void_p))
@@ -169,7 +177,58 @@ try:
     expected=inset_rect((parent.left,parent.top,parent.right,parent.bottom),native.GetDpiForWindow(owner) or 96)
     assert (rect.left+border,rect.top+crop)==expected[:2],'Reopened tool used its old position'
     assert child.poll() is None
-    floating.detach();settle(.25)
+    native.PostMessageW.argtypes=[wintypes.HWND,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM]
+    assert native.PostMessageW(hwnd,0x8000,0,0)
+    popup,nested,late=map(int,child.stdout.readline().split())
+    assert all((popup,nested,late))
+    # Check real HWNDs without interacting with the user's installed tools.
+    def box(handle):
+        bounds=wintypes.RECT()
+        assert native.GetWindowRect(handle,ctypes.byref(bounds))
+        return bounds.left,bounds.top,bounds.right,bounds.bottom
+    def contained(handle):
+        x,y,right,bottom=box(handle)
+        a,b,width,height=inset_rect(box(owner),native.GetDpiForWindow(owner))
+        return x>=a and y>=b and right<=a+width and bottom<=b+height
+    def eventually(check):
+        deadline=time.monotonic()+2
+        while not check() and time.monotonic()<deadline:settle(.02)
+        assert check(),(box(owner),box(hwnd),box(popup),box(nested),worker_errors)
+    other=user.CreateWindowExW(0,'STATIC','Tool settings',0x00CF0000,-13000,-13000,300,200,None,None,None,None)
+    native.ShowWindow(other,8)
+    original=box(other)
+    native.ShowWindow(popup,8)
+    eventually(lambda:native.GetWindowLongPtrW(popup,-8)==hwnd and contained(popup))
+    assert not native.GetWindowLongPtrW(popup,-20)&0x40000
+    native.ShowWindow(nested,8)
+    eventually(lambda:contained(nested))
+    assert native.GetWindowLongPtrW(nested,-8)==popup
+    before=box(popup)
+    x,y,*_=box(owner)
+    native.SetWindowPos(owner,None,x+70,y+40,0,0,0x0015)
+    eventually(lambda:box(popup)[:2]==(before[0]+70,before[1]+40) and contained(nested))
+    native.SetWindowPos(popup,None,-13500,-13500,0,0,0x0015)
+    eventually(lambda:contained(popup))
+    native.EnableWindow.argtypes=[wintypes.HWND,wintypes.BOOL]
+    native.EnableWindow(hwnd,False)
+    assert not floating.close_tool('fixture')['ok']
+    settle(.15)
+    assert native.IsWindowVisible(nested) and native.IsWindowEnabled(nested)
+    native.EnableWindow(hwnd,True)
+    assert floating.hide('fixture')
+    native.ShowWindow(late,8)
+    eventually(lambda:not native.IsWindowVisible(late))
+    assert not any(native.IsWindowVisible(h) for h in (popup,nested,hwnd))
+    assert native.IsWindowVisible(other) and not native.GetWindowLongPtrW(other,-8) and box(other)==original
+    native.SetWindowPos(owner,None,x-40,y-20,0,0,0x0015)
+    assert floating.focus('fixture')
+    eventually(lambda:all(native.IsWindowVisible(h) and contained(h) for h in (popup,nested,late)))
+    for h in (late,nested,popup): native.ShowWindow(h,0)
+    user.DestroyWindow(other)
+    print('PASS: owned, unowned, nested and late dialogs follow moves and hide/restore, respecting modal prompts and other apps.')
+    floating.detach()
+    eventually(lambda:not floating.active)
+    assert not native.GetWindowLongPtrW(popup,-8) and native.GetWindowLongPtrW(popup,-20)&0x40000
     assert native.GetWindowLongPtrW(hwnd,-16)&0x00040000,'Resize style not restored on detach'
     assert native.GetWindowLongPtrW(hwnd,-8)==0,'Ownership was not restored'
     assert child.poll() is None,'Detaching terminated the tool'
@@ -226,6 +285,13 @@ try:
     native.GetWindowRect(hwnd,ctypes.byref(rect))
     target=inset_rect((parent.left,parent.top,parent.right,parent.bottom),native.GetDpiForWindow(owner) or 96)
     assert (rect.left+border,rect.top+top)==target[:2],'BCU body moved over the themed close button after restoring its caption'
+    if '--no-foreground' in sys.argv:
+        assert floating.hide('bcu')
+        assert floating.shutdown(timeout=4)
+        assert not native.IsWindow(hwnd) and native.IsWindow(owner)
+        assert not worker_errors,repr(worker_errors)
+        print('PASS: region, movement, maximize, detach and hidden shutdown. Active desktop foreground checks deferred.')
+        sys.exit(0)
     # A competing desktop window must stay behind the host when the tool X
     # closes. Start with the tool active, as after interacting with BCU.
     competitor=user.CreateWindowExW(0,'STATIC','TL unrelated fixture',0x00CF0000,-15000,-15000,600,400,None,None,None,None)

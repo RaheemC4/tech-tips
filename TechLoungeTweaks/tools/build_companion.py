@@ -13,8 +13,10 @@ REFERENCES = ['System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Win
               'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll', 'Microsoft.CSharp.dll']
 
 
-ART = ['/resource:' + str(APP / 'src/installer/alpine.jpg') + ',Alpine',
-       '/resource:' + str(APP / 'src/installer/mark.png') + ',Mark']
+ART = ['/resource:' + str(APP / 'src/companion/orbit-alpine.jpg') + ',Alpine',
+       '/resource:' + str(APP / 'src/installer/mark.png') + ',Mark',
+       *['/resource:' + str(APP / f'src/companion/Orbit{weight}.ttf') + ',' + weight
+         for weight in ('Medium', 'SemiBold', 'Bold')]]
 SHARED = APP / 'src/installer/MountainArt.cs'
 
 

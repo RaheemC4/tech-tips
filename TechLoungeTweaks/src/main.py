@@ -42,7 +42,7 @@ import virt
 import debloat
 import tweak_undo
 import defender_remover
-from updates import UpdateManager, open_mouse
+from updates import UpdateManager
 import companion_signals
 from tool_windows import FloatingTools
 from windows_setup import WindowsSetup
@@ -128,6 +128,14 @@ class Api:
     def companion_theme(self, value=None):
         from companion_worker import theme
         return theme(value)
+
+    @traced
+    def companion_motion(self, quiet):
+        import winreg
+        if not isinstance(quiet, bool):
+            raise ValueError("Expected a Reduce motion switch value")
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\TechLoungeTweaks') as key:
+            winreg.SetValueEx(key, 'ReduceMotion', 0, winreg.REG_SZ, '1' if quiet else '0')
 
     def __init__(self):
         self._updates = UpdateManager()
@@ -520,13 +528,11 @@ class Api:
             return self._launch_tool(key)
 
     def _launch_tool(self, key):
-        if key == 'openmouse':
-            return open_mouse()
         self._floating_tools.hide_others(key)
         if self._floating_tools.focus(key):
             return {'ok': True}
         result = self._updates.launch(key)
-        if result.get('ok') and key in ('dlss', 'bcu', 'nvpi', 'driverbooster', 'treesize'):
+        if result.get('ok'):
             try:
                 owner = self._window.native.Handle.ToInt64()
             except Exception:
@@ -1969,18 +1975,32 @@ def _close_splash():
         pass
 
 
-def centre_window(window):
-    """Use actual native pixel dimensions and the pointer monitor work area."""
-    from System.Drawing import Point, Size
+def centre_window(window, screen=None):
+    """Centre the hidden dashboard using the destination monitor's native pixels."""
+    from System.Drawing import Rectangle, Size
     from System.Windows.Forms import Screen, Cursor
     native = window.native
-    work = Screen.FromPoint(Cursor.Position).WorkingArea
-    ctypes.windll.user32.GetDpiForWindow.argtypes = [ctypes.c_void_p]
-    scale = ctypes.windll.user32.GetDpiForWindow(native.Handle.ToInt64()) / 96
-    native.MinimumSize = Size(min(round(640*scale), work.Width), min(round(420*scale), work.Height))
-    native.Size = Size(min(native.Width, work.Width), min(native.Height, work.Height))
-    native.Location = Point(work.Left + max(0,(work.Width-native.Width)//2),
-                            work.Top + max(0,(work.Height-native.Height)//2))
+    screen = screen or Screen.FromPoint(Cursor.Position)
+    work = screen.WorkingArea
+    get_dpi = ctypes.windll.user32.GetDpiForWindow
+    get_dpi.argtypes = [ctypes.c_void_p]
+    handle = native.Handle.ToInt64()
+    dpi = get_dpi(handle) or 96
+    width, height = native.Width, native.Height
+    if Screen.FromHandle(native.Handle).DeviceName != screen.DeviceName:
+        # Moving between monitors can resize the window synchronously. Let that
+        # finish before setting the minimum size and computing the final centre.
+        native.MinimumSize = Size.Empty
+        native.Bounds = Rectangle(work.Left, work.Top, min(width, work.Width), min(height, work.Height))
+        target_dpi = get_dpi(handle) or dpi
+        width, height = round(width * target_dpi / dpi), round(height * target_dpi / dpi)
+        dpi = target_dpi
+    minimum = Size(min(round(640 * dpi / 96), work.Width), min(round(420 * dpi / 96), work.Height))
+    native.MinimumSize = minimum
+    width = min(max(width, minimum.Width), work.Width)
+    height = min(max(height, minimum.Height), work.Height)
+    native.Bounds = Rectangle(work.Left + (work.Width - width) // 2,
+                              work.Top + (work.Height - height) // 2, width, height)
 
 
 def main():

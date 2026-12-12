@@ -75,7 +75,7 @@ class UpdatesTests(unittest.TestCase):
                 deadline=time.monotonic()+3
                 while manager.status()['checking'] and time.monotonic()<deadline: time.sleep(.01)
                 self.assertFalse(manager.status()['checking'])
-                self.assertEqual(len(manager.status()['items']),len(updates.TOOLS) + len(updates.REVIEWED) + 2)
+                self.assertEqual(len(manager.status()['items']),len(updates.TOOLS) + len(updates.REVIEWED) + 1)
                 self.assertTrue(any('offline' in r['message'] for r in manager.status()['items']))
 
     def test_transaction_success_failure_and_rollback(self):
@@ -130,10 +130,37 @@ class UpdatesTests(unittest.TestCase):
             newer=updates.UpdateManager(temp,{'built_utc':'2026-10-01'});newer._load()
             self.assertFalse(newer.status().get('ready'))
 
-    def test_openmouse_uses_default_browser(self):
-        with patch('webbrowser.open', return_value=True) as browser:
-            self.assertTrue(updates.open_mouse()['ok'])
-            browser.assert_called_once_with('https://control.openmouse.app/')
+    def test_openmouse_offline_uses_only_pinned_desktop_executable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / 'tools/openmouse/OpenMouse Desktop.exe'
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b'reviewed')
+            info = root / 'manifest.json'
+            info.write_text(json.dumps({'openmouse': dict(version='1.8.0', exe=path.name,
+                sha256=hashlib.sha256(b'reviewed').hexdigest())}))
+            manager = updates.UpdateManager(root=root/'updates', bundle_root=root/'tools', bundle_manifest=info)
+            with patch('updates.release', side_effect=OSError('offline')):
+                manager._check(include_app=False)
+            rows = [r for r in manager.status()['items'] if r['id']=='openmouse']
+            self.assertEqual([(r['installed'],r['launch'],r['action']) for r in rows], [('1.8.0',True,None)])
+            # A stale or modified update entry must not redirect a bundled launch.
+            (manager.root/'installed.json').write_text(json.dumps({'openmouse': {'folder':'other','exe':'setup.exe'}}))
+            with patch('updates.subprocess.Popen') as run, patch('personal_tools.conflicting_copy',return_value=False), \
+                    patch('tool_startup.StartupGuard'), patch('ctypes.WinDLL') as native:
+                native.return_value.NtResumeProcess.return_value=0
+                run.return_value.pid=42
+                run.return_value.poll.return_value=None
+                self.assertEqual(manager.launch('openmouse'), {'ok':True,'pid':42,'folder':str(path.parent)})
+                self.assertEqual(run.call_args.args[0],[str(path)])
+                self.assertEqual(manager.launch('openmouse')['pid'],42)
+                run.assert_called_once()
+                manager.processes.clear()
+                path.write_bytes(b'changed')
+                self.assertFalse(manager.launch('openmouse')['ok'])
+                path.unlink()
+                self.assertFalse(manager.launch('openmouse')['ok'])
+                run.assert_called_once()
 
     def test_app_identity_ignores_republishing_and_blocks_downgrades(self):
         build=dict(schema=2,app_revision='a'*64,built_utc='2026-09-10T10:00:00+00:00')

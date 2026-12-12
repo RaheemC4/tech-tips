@@ -12,6 +12,7 @@ using System.Windows.Forms;
 
 namespace TechLounge {
 static class InstallerUpdates {
+    internal const string CurrentStatus="Your app is up to date.";
     const string Repo="https://github.com/RaheemC4/tech-tips/releases/download/";
     const long Limit=1024L*1024*1024;
     static void ValidateUrl(string url){
@@ -100,7 +101,7 @@ static class InstallerUpdates {
         if(!manifest.ContainsKey("distribution")||Convert.ToString(manifest["distribution"])!="installer")return "No installed-app update is available yet.";
         string latest=Convert.ToString(manifest["version"]),current=Path.GetFileName(Program.Current);
         if(!Regex.IsMatch(latest,@"^\d{4}\.\d{2}\.\d{2}\.\d{6}$"))throw new IOException("Invalid update version.");
-        if(String.CompareOrdinal(latest,current)<=0){tray.Post(()=>tray.SetUpdateAvailable(false));return "Your app is up to date.";}
+        if(String.CompareOrdinal(latest,current)<=0){tray.Post(()=>tray.SetUpdateAvailable(false));return CurrentStatus;}
         string url=Convert.ToString(manifest["download_url"]);
         if(!url.StartsWith(Repo,StringComparison.Ordinal))throw new IOException("Unexpected release repository.");
         var files=(Dictionary<string,object>)manifest["files"];
@@ -127,13 +128,16 @@ static class InstallerUpdates {
             }
             if(!reused){
                 stage="download "+latest;
+                tray.ReportUpdate("Downloading the update…");
                 using(var response=Open(url))using(var input=response.GetResponseStream())using(var output=File.Create(zip))Copy(input,output,Limit);
                 stage="verify "+latest;
+                tray.ReportUpdate("Verifying the installer…");
                 VerifyAndExtract(zip,expected,setup);
             }
             // Never start a second installation if another updater advanced the pointer.
             if(!String.Equals(current,Path.GetFileName(Program.Current),StringComparison.Ordinal)){retry=true;return "Installed version changed. Checking again shortly.";}
             stage="install "+latest;
+            tray.ReportUpdate("Installing the update…");
             using(var install=Process.Start(new ProcessStartInfo(setup,"/S /UPDATE /D="+Program.Root){UseShellExecute=false,CreateNoWindow=true})){
                 if(!install.WaitForExit(10*60*1000))return "Installer is still finishing. Check again later.";
                 if(install.ExitCode!=0){stage+=" exit "+install.ExitCode;throw new IOException("Installer did not complete. Current version retained.");}

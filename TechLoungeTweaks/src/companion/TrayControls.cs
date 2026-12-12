@@ -10,61 +10,140 @@ sealed class TrayBodyPanel:Panel {
 }
 sealed class TrayCheckBox:CheckBox {
     public Color Tint;
-    public TrayCheckBox(){AutoSize=false;FlatStyle=FlatStyle.Flat;Cursor=PopupDpi.HandCursor();Font=Popup.FontFor(10,false);SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);}
-    protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);Invalidate();}
-    protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);Invalidate();}
+    readonly TrayTween hover,mark;
+    public TrayCheckBox(){
+        hover=new TrayTween(this);mark=new TrayTween(this);
+        AutoSize=false;FlatStyle=FlatStyle.Flat;Cursor=PopupDpi.HandCursor();
+        SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);
+    }
+    protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover.To(1,110);}
+    protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover.To(0,150);}
+    protected override void OnCheckedChanged(EventArgs e){
+        mark.To(Checked?1:0,165,Parent==null||!IsHandleCreated);
+        base.OnCheckedChanged(e);
+    }
+    protected override void Dispose(bool disposing){if(disposing){hover.Dispose();mark.Dispose();}base.Dispose(disposing);}
     protected override void OnPaint(PaintEventArgs e){
-        var popup=FindForm() as Popup;if(popup==null){base.OnPaint(e);return;}
-        var offset=popup.PointToClient(PointToScreen(Point.Empty));var state=e.Graphics.Save();e.Graphics.TranslateTransform(-offset.X,-offset.Y);popup.PaintBackdrop(e.Graphics,popup.ClientRectangle);e.Graphics.Restore(state);
-        e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-        using(var shape=Popup.Round(new Rectangle(0,0,Width-1,Height-1),popup.Pixels(6)))using(var fill=new SolidBrush(Color.FromArgb(Focused||ClientRectangle.Contains(PointToClient(Cursor.Position))?42:20,180,200,235)))e.Graphics.FillPath(fill,shape);
-        int size=popup.Pixels(14),left=popup.Pixels(11),top=(Height-size)/2;
-        using(var shape=Popup.Round(new Rectangle(left,top,size,size),popup.Pixels(4))){using(var fill=new SolidBrush(Checked?Tint:Color.FromArgb(30,190,210,240)))e.Graphics.FillPath(fill,shape);using(var pen=new Pen(Color.FromArgb(90,200,217,241)))e.Graphics.DrawPath(pen,shape);}
-        if(Checked)using(var pen=new Pen(Color.White,Math.Max(1,popup.Pixels(1)))){e.Graphics.DrawLines(pen,new[]{new Point(left+size/4,top+size/2),new Point(left+size*7/16,top+size*11/16),new Point(left+size*3/4,top+size/3)});}
-        int x=popup.Pixels(35);var parts=Text.Split(new[]{" · "},StringSplitOptions.None);
-        var flags=TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.PreserveGraphicsTranslateTransform;
-        if(parts.Length==2){int detailWidth=TextRenderer.MeasureText(parts[1],popup.FontAt(9,false)).Width+popup.Pixels(8);TextRenderer.DrawText(e.Graphics,parts[0],Font,new Rectangle(x,0,Math.Max(1,Width-x-detailWidth-popup.Pixels(12)),Height),ForeColor,flags);TextRenderer.DrawText(e.Graphics,parts[1],popup.FontAt(9,false),new Rectangle(Width-detailWidth-popup.Pixels(8),0,detailWidth,Height),Color.FromArgb(176,191,212),(flags&~TextFormatFlags.Left)|TextFormatFlags.Right);}
-        else TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle(x,0,Width-x-popup.Pixels(8),Height),ForeColor,flags);
-        if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-popup.Pixels(3),-popup.Pixels(3)),ForeColor,BackColor);
+        var popup=FindForm() as Popup;if(popup==null)return;
+        var g=e.Graphics;popup.PaintBehind(this,g);g.SmoothingMode=SmoothingMode.AntiAlias;
+        bool focus=Focused&&ShowFocusCues;
+        float f=mark.Value;
+        int size=popup.Pixels(17),left=popup.Pixels(1),top=(Height-size)/2;
+        if(hover.Value>0||focus){
+            using(var shape=Popup.Round(new Rectangle(1,1,Width-3,Height-3),popup.Pixels(8))){
+                using(var fill=new SolidBrush(Color.FromArgb((int)(hover.Value*19),Color.White)))g.FillPath(fill,shape);
+                if(focus)using(var pen=new Pen(Color.FromArgb(145,205,255),2))g.DrawPath(pen,shape);
+            }
+        }
+        float k=(float)Math.Sin(Math.PI*f)*popup.Pixels(1);
+        var box=new Rectangle(left-(int)k,top-(int)k,size+2*(int)k,size+2*(int)k);
+        using(var shape=Popup.Round(box,popup.Pixels(5))){
+        using(var pen=new Pen(Color.FromArgb((int)(150*(1-f)),170,186,210),Math.Max(1,size/12f)))
+            g.DrawPath(pen,shape);
+        if(f>0){
+            var colour=TrayPalette.IsBlue(Tint)?Color.FromArgb(14,95,255):TrayPalette.Action(Tint);
+            using(var fill=new SolidBrush(Color.FromArgb((int)(255*f),colour)))g.FillPath(fill,shape);
+            var state=g.Save();
+            g.SetClip(new RectangleF(left,top,size*f,size),CombineMode.Intersect);
+            TraySymbols.Draw(g,"check",new Rectangle(left,top,size,size),TrayPalette.Ink(colour));
+            g.Restore(state);
+        }
+        }
+        int x=popup.Pixels(29);
+        using(var line=new Pen(Color.FromArgb(19,Color.White)))g.DrawLine(line,x,Height-1,Width,Height-1);
+        var parts=Text.Split(new[]{" · "},StringSplitOptions.None);
+        const TextFormatFlags flags=TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|
+            TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.PreserveGraphicsTranslateTransform;
+        int right=Width-popup.Pixels(1);
+        if(parts.Length==2){
+            var font=popup.FontAt(9,false);
+            int w=TextRenderer.MeasureText(g,parts[1],font,new Size(int.MaxValue,int.MaxValue),flags&~TextFormatFlags.EndEllipsis).Width+2;
+            TextRenderer.DrawText(g,parts[1],font,new Rectangle(right-w,0,w,Height),
+                Checked?Color.FromArgb(185,205,234):Color.FromArgb(164,178,200),flags|TextFormatFlags.Right);
+            right-=w+popup.Pixels(8);
+        }
+        TextRenderer.DrawText(g,parts[0],Font,new Rectangle(x,0,Math.Max(1,right-x),Height),ForeColor,flags);
     }
 }
 sealed class TrayGpuCard:Control {
     readonly string name,installed,latest,status;
+    internal readonly bool Checking,Stale;
+    internal bool Featured;
     internal bool Green {get{return status=="current"||status=="ahead";}}
-    internal string StatusText {get{return status=="current"?"Up to date":status=="ahead"?"Newer":status=="update"?"Out of date":"Couldn’t verify";}}
-    static int NameHeight(string text,Popup popup,int width){return Math.Max(popup.Pixels(32),TextRenderer.MeasureText(text,popup.FontAt(10,true),new Size(Math.Max(1,width-popup.Pixels(57)),int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height);}
-    internal static int HeightFor(System.Collections.Generic.Dictionary<string,object> gpu,Popup popup,int width){return (Convert.ToString(gpu["status"])=="update"?110:92)+Math.Max(0,popup.Logical(NameHeight(Convert.ToString(gpu["name"]),popup,popup.Pixels(width)))-32);}
-    public TrayGpuCard(System.Collections.Generic.Dictionary<string,object> gpu){
-        name=Convert.ToString(gpu["name"]);installed=Convert.ToString(gpu["installed"]);status=Convert.ToString(gpu["status"]);latest=gpu.ContainsKey("latest")?Convert.ToString(gpu["latest"]):"";
-        AccessibleRole=AccessibleRole.Grouping;AccessibleName=name;AccessibleDescription="Installed "+installed+". Status: "+StatusText;TabStop=false;
+    internal string StatusText {get{return Checking?"Checking":Stale?"Last result":status=="current"?"Up to date":status=="ahead"?"Newer":status=="update"?"Update available":"Couldn’t verify";}}
+    const TextFormatFlags LabelFlags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.PreserveGraphicsTranslateTransform;
+    static int NameHeight(string text,Popup popup,int width,int size=10){
+        return Math.Max(popup.Pixels(20),TextRenderer.MeasureText(text,popup.FontAt(size,true),
+            new Size(Math.Max(1,width-popup.Pixels(26)),int.MaxValue),TextFormatFlags.WordBreak|LabelFlags).Height);
+    }
+    internal static int HeightFor(System.Collections.Generic.Dictionary<string,object> gpu,Popup popup,int width){
+        return 44+popup.Logical(NameHeight(Convert.ToString(gpu["name"]),popup,popup.Pixels(width)))+
+            (Convert.ToString(gpu["status"])=="update"?18:0);
+    }
+    public TrayGpuCard(System.Collections.Generic.Dictionary<string,object> gpu,bool checking=false,bool stale=false){
+        Checking=checking;Stale=stale;
+        name=Convert.ToString(gpu["name"]);installed=Convert.ToString(gpu["installed"]);
+        latest=gpu.ContainsKey("latest")?Convert.ToString(gpu["latest"]):"";
+        status=Convert.ToString(gpu["status"]);
+        AccessibleRole=AccessibleRole.Grouping;AccessibleName=name;TabStop=false;
+        AccessibleDescription="Installed "+installed+". "+StatusText+(status=="update"&&latest!=""?". Latest "+latest:"");
         SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);
     }
     protected override void OnPaint(PaintEventArgs e){
         var popup=FindForm() as Popup;if(popup==null)return;
-        var offset=popup.PointToClient(PointToScreen(Point.Empty));var state=e.Graphics.Save();e.Graphics.TranslateTransform(-offset.X,-offset.Y);popup.PaintBackdrop(e.Graphics,popup.ClientRectangle);e.Graphics.Restore(state);
-        e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-        using(var shape=Popup.Round(new Rectangle(0,0,Width-1,Height-1),popup.Pixels(6)))using(var fill=new SolidBrush(Color.FromArgb(24,180,200,235)))e.Graphics.FillPath(fill,shape);
-        var flags=TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.PreserveGraphicsTranslateTransform;
-        TraySymbols.Draw(e.Graphics,"gpu",new Rectangle(popup.Pixels(13),popup.Pixels(12),popup.Pixels(22),popup.Pixels(22)),Green?Color.FromArgb(61,220,151):status=="update"?Color.FromArgb(255,190,61):Color.FromArgb(176,191,212));
-        int nameHeight=NameHeight(name,popup,Width),extra=nameHeight-popup.Pixels(32);
-        TextRenderer.DrawText(e.Graphics,name,popup.FontAt(10,true),new Rectangle(popup.Pixels(44),popup.Pixels(9),Width-popup.Pixels(57),nameHeight),Color.FromArgb(242,244,248),flags|TextFormatFlags.WordBreak);
-        int badgeWidth=popup.Pixels(status=="unknown"?116:104);
-        var badge=new Rectangle(Width-badgeWidth-popup.Pixels(13),popup.Pixels(52)+extra,badgeWidth,popup.Pixels(24));
-        var tint=Green?Color.FromArgb(61,220,151):status=="update"?Color.FromArgb(255,190,61):Color.FromArgb(176,191,212);
-        using(var shape=Popup.Round(badge,popup.Pixels(7)))using(var fill=new SolidBrush(Color.FromArgb(24,tint)))e.Graphics.FillPath(fill,shape);
-        TextRenderer.DrawText(e.Graphics,StatusText,popup.FontAt(9,true),badge,tint,flags|TextFormatFlags.HorizontalCenter|TextFormatFlags.SingleLine);
-        int textWidth=Math.Max(1,badge.Left-popup.Pixels(22));
-        TextRenderer.DrawText(e.Graphics,"Installed",popup.FontAt(8,false),new Rectangle(popup.Pixels(13),popup.Pixels(43)+extra,textWidth,popup.Pixels(16)),Color.FromArgb(176,191,212),flags|TextFormatFlags.SingleLine);
-        TextRenderer.DrawText(e.Graphics,installed,popup.FontAt(10,true),new Rectangle(popup.Pixels(13),popup.Pixels(60)+extra,textWidth,popup.Pixels(22)),Color.FromArgb(232,238,248),flags|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
-        if(status=="update"&&latest!="")TextRenderer.DrawText(e.Graphics,"Latest  "+latest,popup.FontAt(9,false),new Rectangle(popup.Pixels(13),popup.Pixels(85)+extra,Width-popup.Pixels(26),popup.Pixels(18)),Color.FromArgb(176,191,212),flags|TextFormatFlags.SingleLine);
+        var g=e.Graphics;popup.PaintBehind(this,g);
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        int pad=popup.Pixels(13),textWidth=Width-pad*2,top=popup.Pixels(9);
+        if(Featured){
+            var textFlags=LabelFlags|TextFormatFlags.VerticalCenter;
+            int icon=popup.Pixels(35),left=popup.Pixels(46);
+            int h=Math.Min(Height-popup.Pixels(69),Math.Max(popup.Pixels(25),NameHeight(name,popup,Width-left+popup.Pixels(26),11)));
+            using(var tile=Popup.Round(new Rectangle(0,popup.Pixels(13),icon,icon),popup.Pixels(11)))
+            using(var fill=new SolidBrush(Color.FromArgb(34,TraySymbols.Colour("gpu"))))g.FillPath(fill,tile);
+            TraySymbols.Draw(g,"gpu",new Rectangle(popup.Pixels(8),popup.Pixels(21),popup.Pixels(19),popup.Pixels(19)),TraySymbols.Colour("gpu"));
+            TextRenderer.DrawText(g,name,popup.FontAt(11,true),new Rectangle(left,popup.Pixels(7),Width-left,h),
+                popup.ForeColor,textFlags|TextFormatFlags.WordBreak|TextFormatFlags.EndEllipsis);
+            if(h<=popup.Pixels(28))
+                TextRenderer.DrawText(g,"Display driver",popup.FontAt(9,false),new Rectangle(left,popup.Pixels(33),Width-left,popup.Pixels(20)),Color.FromArgb(190,206,228),textFlags);
+            int high=popup.Pixels(65),start=Height-high;
+            using(var shape=Popup.Round(new Rectangle(0,start,Width-1,high),popup.Pixels(12)))
+            using(var fill=new SolidBrush(Color.FromArgb(14,191,212,255)))g.FillPath(fill,shape);
+            using(var divider=new Pen(TrayHeader.Surface,2))g.DrawLine(divider,Width/2,start,Width/2,Height);
+            for(int i=0;i<2;i++){
+                int x=i*Width/2+pad,w=Width/2-pad*2;
+                TextRenderer.DrawText(g,i==0?"Installed":"Available",popup.FontAt(9,false),new Rectangle(x,start+popup.Pixels(10),w,popup.Pixels(19)),
+                    Color.FromArgb(185,205,234),textFlags);
+                var version=i==0?installed:latest;
+                TextRenderer.DrawText(g,String.IsNullOrEmpty(version)?"Unknown":version,popup.FontAt(11,true),
+                    new Rectangle(x,start+popup.Pixels(30),w,popup.Pixels(26)),popup.ForeColor,textFlags|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
+            }
+            return;
+        }
+        using(var shape=Popup.Round(new Rectangle(0,0,Width-1,Height-1),popup.Pixels(13)))
+        using(var fill=new SolidBrush(Color.FromArgb(14,191,212,255)))g.FillPath(fill,shape);
+        int heading=NameHeight(name,popup,Width);
+        var flags=LabelFlags|TextFormatFlags.VerticalCenter;
+        TextRenderer.DrawText(g,name,popup.FontAt(10,true),new Rectangle(pad,top,textWidth,heading),
+            Color.FromArgb(242,244,248),flags|TextFormatFlags.WordBreak);
+        var dim=Color.FromArgb(177,192,216);
+        var tint=Checking?Color.FromArgb(133,194,255):Stale?dim:Green?TraySymbols.Colour("check"):status=="update"?Color.FromArgb(255,191,91):dim;
+        var font=popup.FontAt(9,false);
+        flags|=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
+        int badgeWidth=TextRenderer.MeasureText(g,StatusText,font,new Size(int.MaxValue,int.MaxValue),flags&~TextFormatFlags.EndEllipsis).Width+1;
+        int line=popup.Pixels(20),y=top+heading+popup.Pixels(4);
+        int edge=Width-pad-badgeWidth,dot=popup.Pixels(5);
+        using(var brush=new SolidBrush(tint))g.FillEllipse(brush,edge-popup.Pixels(10),y+(line-dot)/2,dot,dot);
+        TextRenderer.DrawText(g,StatusText,font,new Rectangle(edge,y,badgeWidth,line),tint,flags|TextFormatFlags.Right);
+        TextRenderer.DrawText(g,"Installed "+installed,font,new Rectangle(pad,y,Math.Max(1,edge-pad-popup.Pixels(16)),line),dim,flags);
+        if(status=="update"&&latest!="")
+            TextRenderer.DrawText(g,"Latest "+latest,font,new Rectangle(pad,y+popup.Pixels(18),textWidth,line),dim,flags);
     }
 }
-
 // Result metrics remain semantic controls; icons are drawn paths, never font glyphs.
 sealed class TrayMetricCard:Control {
     readonly string title,icon;readonly Color accent;
     readonly Timer numbers=new Timer{Interval=16};readonly System.Diagnostics.Stopwatch transition=new System.Diagnostics.Stopwatch();double shown,target,velocity;bool hasNumber;
-    internal string Value,Caption;internal Color StatusColor;
+    internal string Value,Caption,Server;internal Color StatusColor;internal bool Ready;
     internal static string Number(object raw,bool speed){
         double value;if(raw==null||!double.TryParse(Convert.ToString(raw,System.Globalization.CultureInfo.InvariantCulture),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out value)||double.IsNaN(value)||double.IsInfinity(value)||value<0||(speed&&value==0))return "Unavailable";
         return value.ToString(value>=1000?"0":value>=10?"0.0":"0.##",System.Globalization.CultureInfo.CurrentCulture);
@@ -93,29 +172,61 @@ sealed class TrayMetricCard:Control {
         }else{Value=Number(raw,!live&&(icon=="download"||icon=="upload"));StatusColor=Value=="Unavailable"?muted:Color.FromArgb(242,244,248);Caption=Value=="Unavailable"?"Not measured":unit;}
         if(live&&!pending)Caption=icon=="grade"?"Live estimate":icon=="latency"?unit:"Mbps · Live";
         double numeric;if(!pending&&icon!="grade"&&Value!="Unavailable"&&double.TryParse(Convert.ToString(raw,System.Globalization.CultureInfo.InvariantCulture),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out numeric)){
-            if(hasNumber&&PopupMotion.Enabled()&&Visible){target=numeric;if(!numbers.Enabled){transition.Restart();numbers.Start();}Value=Number(shown,false);}else{numbers.Stop();velocity=0;shown=target=numeric;}hasNumber=true;
+            if(hasNumber&&numeric==target&&numbers.Enabled)Value=Number(shown,false);
+            else if(hasNumber&&numeric!=shown&&Visible&&PopupMotion.Enabled()){target=numeric;if(!numbers.Enabled){transition.Restart();numbers.Start();}Value=Number(shown,false);}else{numbers.Stop();velocity=0;shown=target=numeric;}hasNumber=true;
         }else{numbers.Stop();velocity=0;hasNumber=false;}
         AccessibleName=title+": "+Value+" "+Caption;Invalidate();
     }
     protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);if(!Visible&&numbers!=null)numbers.Stop();}
     protected override void Dispose(bool disposing){if(disposing){numbers.Stop();numbers.Dispose();transition.Stop();}base.Dispose(disposing);}
+    internal System.Collections.Generic.List<double> Samples;
+    void Trace(Graphics g,Rectangle bounds,Color tint){
+        if(Samples==null||Samples.Count<2||Value=="Unavailable"||Value=="…")return;
+        double peak=1;
+        foreach(double sample in Samples)peak=Math.Max(peak,sample);
+        var points=new PointF[Samples.Count];
+        for(int i=0;i<points.Length;i++){
+            float x=bounds.Left+bounds.Width*i/(float)(points.Length-1);
+            float y=bounds.Bottom-bounds.Height*(float)(Samples[i]/peak);
+            points[i]=new PointF(x,y);
+        }
+        using(var path=new GraphicsPath()){
+            path.AddLines(points);
+            using(var pen=new Pen(tint,Math.Max(1.4f,bounds.Height*.075f))){
+                pen.LineJoin=LineJoin.Round;pen.EndCap=pen.StartCap=LineCap.Round;
+                g.DrawPath(pen,path);
+            }
+            path.AddLine(bounds.Right,bounds.Bottom,bounds.Left,bounds.Bottom);
+            path.CloseFigure();
+            using(var fill=new LinearGradientBrush(bounds,Color.FromArgb(65,tint),Color.FromArgb(0,tint),90f))
+                g.FillPath(fill,path);
+        }
+    }
     protected override void OnPaint(PaintEventArgs e){
-        var popup=FindForm() as Popup;if(popup==null)return;int pad=popup.Pixels(14);
-        var offset=popup.PointToClient(PointToScreen(Point.Empty));var state=e.Graphics.Save();e.Graphics.TranslateTransform(-offset.X,-offset.Y);popup.PaintBackdrop(e.Graphics,popup.ClientRectangle);e.Graphics.Restore(state);
-        e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-        using(var shape=Popup.Round(new Rectangle(0,0,Width-1,Height-1),popup.Pixels(6))){using(var fill=new SolidBrush(Color.FromArgb(28,180,200,235)))e.Graphics.FillPath(fill,shape);using(var rim=new Pen(Color.FromArgb(22,220,235,255)))e.Graphics.DrawPath(rim,shape);}
-        Color tint=icon=="grade"?StatusColor:accent;
-        var saved=e.Graphics.Save();e.Graphics.TranslateTransform(pad,popup.Pixels(9));e.Graphics.ScaleTransform(popup.Pixels(18)/22f,popup.Pixels(18)/22f);
-        using(var pen=new Pen(tint,1.8f)){pen.StartCap=pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
-            if(icon=="download"||icon=="upload"){bool down=icon=="download";e.Graphics.DrawLine(pen,11,down?3:17,11,down?17:3);e.Graphics.DrawLines(pen,down?new[]{new Point(6,12),new Point(11,17),new Point(16,12)}:new[]{new Point(6,8),new Point(11,3),new Point(16,8)});e.Graphics.DrawLine(pen,4,20,18,20);}
-            else if(icon=="latency")e.Graphics.DrawLines(pen,new[]{new Point(1,12),new Point(6,12),new Point(9,4),new Point(13,19),new Point(16,10),new Point(21,10)});
-            else {e.Graphics.DrawEllipse(pen,2,2,18,18);e.Graphics.DrawLines(pen,new[]{new Point(6,11),new Point(10,15),new Point(16,8)});}
-        }e.Graphics.Restore(saved);
-        var flags=TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.PreserveGraphicsTranslateTransform;
-        TextRenderer.DrawText(e.Graphics,title,popup.FontAt(9,true),new Rectangle(pad+popup.Pixels(25),popup.Pixels(6),Width-pad*2-popup.Pixels(25),popup.Pixels(20)),Color.FromArgb(208,220,238),flags);
-        TextRenderer.DrawText(e.Graphics,Value,popup.FontAt(Value=="Unavailable"?12:22,true),new Rectangle(pad,popup.Pixels(34),Width-pad*2,popup.Pixels(34)),StatusColor,flags);
-        TextRenderer.DrawText(e.Graphics,Caption,popup.FontAt(9,false),new Rectangle(pad,popup.Pixels(72),Width-pad*2,popup.Pixels(18)),Value=="Unavailable"?Color.FromArgb(255,190,61):Color.FromArgb(176,191,212),flags);
+        var popup=FindForm() as Popup;if(popup==null)return;
+        var g=e.Graphics;popup.PaintBehind(this,g);g.SmoothingMode=SmoothingMode.AntiAlias;
+        bool rate=icon=="download"||icon=="upload";
+        Color muted=Color.FromArgb(171,187,211);
+        Color tint=rate?TraySymbols.Colour(icon):
+            icon=="latency"?Color.FromArgb(255,189,110):Color.FromArgb(194,165,255);
+        int size=popup.Pixels(16),x=popup.Pixels(23);
+        using(var line=new Pen(Color.FromArgb(19,Color.White)))g.DrawLine(line,0,Height-1,Width,Height-1);
+        TraySymbols.Draw(g,icon,new Rectangle(0,(Height-size)/2,size,size),tint);
+        const TextFormatFlags flags=TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|
+            TextFormatFlags.NoPadding|TextFormatFlags.PreserveGraphicsClipping|TextFormatFlags.PreserveGraphicsTranslateTransform;
+        var label=popup.FontAt(10,false);
+        int labelWidth=TextRenderer.MeasureText(g,title,label,Size.Empty,flags).Width;
+        TextRenderer.DrawText(g,title,label,new Rectangle(x,0,labelWidth+1,Height),popup.ForeColor,flags);
+        bool waiting=Value=="…",missing=Value=="Unavailable";
+        string text=Ready?"–":waiting?Caption:missing?Value:Value+(rate?" Mbps":icon=="latency"?" ms":"");
+        var font=popup.FontAt(Ready||waiting||missing?10:11,true);
+        int w=TextRenderer.MeasureText(g,text,font,Size.Empty,flags).Width+2;
+        var colour=Ready?popup.ForeColor:waiting?(Caption=="Testing…"?tint:muted):missing?muted:StatusColor;
+        int gap=popup.Pixels(10),begin=x+labelWidth+gap;
+        TextRenderer.DrawText(g,text,font,new Rectangle(begin,0,Math.Max(1,Width-begin-1),Height),
+            colour,flags|TextFormatFlags.Right|TextFormatFlags.EndEllipsis);
+        int width=Width-w-gap-begin;
+        if(rate&&width>popup.Pixels(28)&&!Ready)Trace(g,new Rectangle(begin,Height/4,width,Height/2),tint);
     }
 }
-
 }

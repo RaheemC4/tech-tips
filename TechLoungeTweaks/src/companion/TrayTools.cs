@@ -1,0 +1,228 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Windows.Forms;
+using Data=System.Collections.Generic.Dictionary<string,object>;
+
+namespace TechLounge {
+sealed partial class Popup {
+    static bool Has(Job job,string key){return job!=null&&job.Result!=null&&job.Result.ContainsKey(key);}
+    static IEnumerable<Data> Rows(Job job,string key){
+        foreach(Data row in (System.Collections.IEnumerable)job.Result[key])yield return row;
+    }
+    static bool Failed(Job job){
+        return job.Failed||Has(job,"error")||Has(job,"__error__")||(Has(job,"ok")&&!Convert.ToBoolean(job.Result["ok"]));
+    }
+    void AddSymbol(string symbol,int x,int y,int size,Color tint){var badge=new TraySymbolBadge(symbol,tint);badge.SetBounds(Pixels(x),Pixels(y),Pixels(size),Pixels(size));body.Controls.Add(badge);}
+
+    void Detail(){
+        Job job;tray.Jobs.TryGetValue(page,out job);displayedJob=job;
+        if(page=="updates"){AppUpdates(job);return;}
+        if(page=="connection"){Connection();return;}
+        if(page=="restore"&&job==null){Restore();return;}
+        if(page=="scan"&&Has(job,"items")){ShowCleanupRows(job);return;}
+        if(page=="drivers"&&Has(job,"gpus")){ShowDriverRows(job);return;}
+        bool failed=job!=null&&Failed(job);
+        bool running=job!=null&&job.Running;
+        var title=page=="drivers"?"GPU drivers":page=="restore"?"Restore point":page=="power"?"Power plan":"Disk cleanup";
+        var icon=page=="drivers"?"gpu":page=="restore"?"restore":page=="power"?"power":"clean";
+        string status=failed?"Needs attention":job==null?"Ready":
+            page=="drivers"?"Driver setup":page=="clean"?"Cleanup complete":page=="restore"?"Settings saved":"Complete";
+        if(running)status=page=="drivers"?"Driver setup":page=="restore"?"Saving settings":
+            page=="clean"?"Freeing space":"Finding files";
+        header.Describe(title,status,"",running?"You can switch tools":failed?"Check the details below":"",icon);
+        if(running){
+            detailMessage=Label("",0,BodyHeight/2-30,BodyWidth,28,10,true,body);
+            detailMessage.TextAlign=ContentAlignment.MiddleCenter;
+            loading=Activity(BodyHeight/2+8,TraySymbols.Colour(icon));UpdateLoading(job);
+            Primary(page=="scan"?"Scanning…":page=="restore"?"Creating…":page=="clean"?"Cleaning…":"In progress",null,"",false);
+            return;
+        }
+        var message=Label(job==null?"Ready.":job.Message??"Check the result in the app.",45,0,BodyWidth-45,30,10,true,body);
+        FitMessage(message);message.Height=Math.Min(Pixels(BodyHeight-16),message.Height);
+        message.Top=(Pixels(BodyHeight)-message.Height)/2;message.AutoEllipsis=true;
+        AddSymbol(failed?"notice":"check",2,BodyHeight/2-16,32,
+            failed?Color.FromArgb(255,190,61):TraySymbols.Colour("check"));
+        if(page=="clean")Primary("Review cleanup",()=>{page="scan";tray.Run("scan",null,false);},"clean");
+        else if(page=="drivers"||page=="scan")Primary("Check again",RefreshPage,"refresh");
+        else if(page=="restore")Primary(failed?"Try again":"Create another",()=>tray.Run("restore",null,true),"add");
+    }
+    void AppUpdates(Job job){
+        string build=System.IO.Path.GetFileName(Program.Here);
+        header.Describe("App updates","Tech Lounge","",tray.Preview?"Preview build":"Version "+build,"refresh");
+        bool running=job!=null&&job.Running;
+        bool queued=job!=null&&!running&&job.Completed==default(DateTime);
+        bool current=job!=null&&job.Message==InstallerUpdates.CurrentStatus;
+        string icon=current?"check":job!=null&&job.Failed?"notice":"refresh";
+        string title=running?job.Message.TrimEnd('…'):queued?"Check queued":job==null?"Automatic updates":
+            (job.Failed?"Last attempt":"Last check")+" · "+job.Completed.ToString("hh:mm tt",System.Globalization.CultureInfo.InvariantCulture);
+        string summary=running?"You can switch tabs or close the tray.":job==null?"The first check will start shortly.":job.Message;
+        int top=Math.Max(0,(BodyHeight-158)/2);
+        AddSymbol(icon,5,top+10,23,icon=="notice"?Color.FromArgb(255,190,61):TraySymbols.Colour(icon));
+        Label(title,44,top,BodyWidth-44,24,11,true,body);
+        Label(summary,44,top+25,BodyWidth-44,49,10,false,body).ForeColor=muted;
+        AddSymbol("download",5,top+95,23,TraySymbols.Colour("download"));
+        Label("Background updates",44,top+84,BodyWidth-44,24,11,true,body);
+        Label("Updates install quietly. Open windows keep working until you close them.",44,top+109,BodyWidth-44,49,10,false,body).ForeColor=muted;
+        if(running)Activity(BodyHeight-7,Highlight).Report(job.Message);
+        Primary(running?"In progress":queued?"Queued":"Check now",tray.CheckNow,"refresh",!running&&!queued);
+    }
+    void Restore(){
+        header.Describe("Restore point","Before you tweak","","Save your current settings","restore");
+        AddSymbol("restore",5,42,23,TraySymbols.Colour("restore"));
+        Label("Windows settings",44,28,BodyWidth-44,25,11,true,body);
+        Label("Save a copy before making changes.",44,54,BodyWidth-44,24,10,false,body).ForeColor=muted;
+        AddSymbol("check",5,123,23,TraySymbols.Colour("check"));
+        Label("Personal files",44,98,BodyWidth-44,25,11,true,body);
+        Label("Your photos and documents stay as they are when you roll back.",44,124,BodyWidth-44,56,10,false,body).ForeColor=muted;
+        Primary("Create point",()=>tray.Run("restore",null,true),"add");
+    }
+    void FitMessage(Label message){message.Height=Math.Max(Pixels(28),TextRenderer.MeasureText(message.Text,message.Font,new Size(message.Width,int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height+Pixels(12));}
+
+    void Connection(){
+        header.Describe("Speed test","Ready to test","","Download, upload and latency","network");
+        string[] keys={"download_mbps","upload_mbps","idle_ms","grade"};
+        string[] labels={"Download","Upload","Latency","Bufferbloat"};
+        string[] icons={"download","upload","latency","grade"};
+        int step=Math.Min(40,(BodyHeight-37)/4);
+        for(int i=0;i<keys.Length;i++){
+            var card=new TrayMetricCard(labels[i],null,"",icons[i],tray.Accent);
+            card.Ready=!tray.Jobs.ContainsKey("connection");
+            if(card.Ready)card.AccessibleName=labels[i]+", ready to test";
+            card.SetBounds(0,Pixels(i*step),Pixels(BodyWidth),Pixels((i+1)*step)-Pixels(i*step));
+            body.Controls.Add(card);connectionCards[keys[i]]=card;
+        }
+        detailMessage=Label("Measures speed and delay under load.",0,step*4,BodyWidth,BodyHeight-step*4-5,9,false,body);
+        detailMessage.ForeColor=muted;detailMessage.AutoEllipsis=true;
+        loading=Activity(BodyHeight-5,Highlight);loading.Visible=false;
+        Primary("Start test",()=>tray.Run("connection",null,false),"play");
+        UpdateConnection();
+    }
+    void UpdateConnection(){
+        Job job;if(!tray.Jobs.TryGetValue("connection",out job))return;
+        object fields;
+        var liveFields=job.Running&&job.Result!=null&&job.Result.TryGetValue("live_fields",out fields)
+            ?fields as System.Collections.IEnumerable:null;
+        foreach(var pair in connectionCards){
+            object value=null;
+            bool found=job.Result!=null&&job.Result.TryGetValue(pair.Key,out value);
+            string phase=pair.Key=="download_mbps"?"download":pair.Key=="upload_mbps"?"upload":pair.Key=="idle_ms"?"idle":"grade";
+            string unit=phase=="idle"?"ms · Idle":phase=="grade"?"":"Mbps";
+            var card=pair.Value;
+            card.Ready=false;
+            card.Samples=phase=="download"?job.Down:phase=="upload"?job.Up:null;
+            if(phase=="download"){
+                object server;
+                card.Server=job.Result!=null&&job.Result.TryGetValue("download_server",out server)
+                    ?Convert.ToString(server).Replace("Clouvider ",""):"";
+                if(card.Server.Length>0)unit+=" · "+card.Server;
+            }
+            bool live=false;
+            if(liveFields!=null)foreach(object field in liveFields)if(Convert.ToString(field)==pair.Key){live=true;break;}
+            bool testing=(job.Message??"").IndexOf(phase,StringComparison.OrdinalIgnoreCase)>=0;
+            card.UpdateValue(value,unit,job.Running&&!found,testing,live);
+        }
+        string status="Bufferbloat is lag under load. A+ is best.";
+        if(job.Running)status=job.Message??"Testing connection…";
+        else if(job.Failed||job.Result==null)status=job.Message;
+        else if(job.Result.ContainsKey("error"))status=Convert.ToString(job.Result["error"]);
+        else if(job.Result.ContainsKey("download_error")&&job.Result.ContainsKey("upload_error"))status="Speed test unavailable. Please test again.";
+        else if(job.Result.ContainsKey("download_error"))status="Download unavailable. Please test again.";
+        else if(job.Result.ContainsKey("upload_error"))status="Upload unavailable. Please test again.";
+        if(detailMessage!=null)detailMessage.Text=status;
+        if(loading!=null)loading.Visible=job.Running;
+
+        string title=job.Running?"Testing connection":job.Failed||job.Result==null||Has(job,"error")?"Test interrupted":
+            Has(job,"download_error")||Has(job,"upload_error")?"Partial results":"Test complete";
+        string note=job.Running?"Measuring your network":"Download, upload and latency";
+        if(job.Running&&status.IndexOf("upload",StringComparison.OrdinalIgnoreCase)>=0)title="Testing upload";
+        if(job.Running&&status.IndexOf("download",StringComparison.OrdinalIgnoreCase)>=0)title="Testing download";
+        var down=connectionCards["download_mbps"];
+        if(!String.IsNullOrEmpty(down.Server))note="Server · "+down.Server;
+        header.Describe("Speed test",title,"",note,"network");
+        Primary(job.Running?"Testing…":"Test again",()=>tray.Run("connection",null,false),job.Running?"":"refresh",!job.Running);
+    }
+    void OpenDriverLink(string url,string vendor){
+        if(!DriverLinks.IsOfficial(url,vendor))return;
+        if(tray.Preview)return;
+        try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
+        catch(Exception ex){MessageBox.Show(this,"Could not open the driver page. "+ex.Message,"GPU drivers",MessageBoxButtons.OK,MessageBoxIcon.Information);}
+    }
+
+    TrayActivityIndicator Activity(int y,Color colour){
+        var band=new TrayActivityIndicator(colour);
+        band.SetBounds(Pixels(4),Pixels(y),Pixels(BodyWidth-8),Pixels(5));body.Controls.Add(band);return band;
+    }
+    void UpdateLoading(Job job){
+        var message=job.Message;
+        if(String.IsNullOrWhiteSpace(message)||message=="Working…")message=Job.Starting(page);
+        if(page=="drivers"&&loading!=null){
+            string phase=message.StartsWith("Downloading",StringComparison.OrdinalIgnoreCase)?"Downloading driver":
+                message.StartsWith("Checking",StringComparison.OrdinalIgnoreCase)?"Driver check":"Preparing installer";
+            header.Describe("GPU drivers",phase,"","You can switch tools","gpu");
+        }
+        if(detailMessage.Text!=message){
+            detailMessage.Text=message;
+            if(loading!=null){
+                FitMessage(detailMessage);
+                detailMessage.Height=Math.Min(Pixels(BodyHeight-28),detailMessage.Height);
+                detailMessage.Top=(Pixels(BodyHeight)-detailMessage.Height)/2-Pixels(8);detailMessage.AutoEllipsis=true;
+                loading.Top=detailMessage.Bottom+Pixels(8);
+            }
+        }
+        if(loading!=null)loading.Report(message);
+    }
+
+    int DriverHeight(Job job){
+        int count=0,height=0;
+        foreach(Data gpu in Rows(job,"gpus")){
+            count++;height+=TrayGpuCard.HeightFor(gpu,this,BodyWidth)+6;
+            if(DriverLinks.UpdateUrl(gpu)!=null)height+=38;
+        }
+        return count<2?200:height+32;
+    }
+    void ShowDriverRows(Job job){
+        var gpus=new List<Data>(Rows(job,"gpus"));
+        int y=0;bool single=gpus.Count==1;
+        bool opensInstaller=false;
+        string title=gpus.Count==0?"No GPU found":"Driver status",note="Graphics drivers";
+        foreach(Data gpu in gpus){
+            var card=new TrayGpuCard(gpu,job.Running,job.Failed){Featured=single};
+            int height=single?Math.Max(96,BodyHeight-65):TrayGpuCard.HeightFor(gpu,this,BodyWidth);
+            if(single){
+                title=card.StatusText;
+                note=gpu.ContainsKey("vendor")?Convert.ToString(gpu["vendor"])+" graphics driver":"Graphics driver";
+            }
+            card.SetBounds(0,Pixels(y),Pixels(BodyWidth),Pixels(height));body.Controls.Add(card);y+=height;
+            string url=DriverLinks.UpdateUrl(gpu);
+            if(url!=null){
+                string vendor=gpu.ContainsKey("vendor")?Convert.ToString(gpu["vendor"]):"";
+                bool direct=gpu.ContainsKey("url")&&url==Convert.ToString(gpu["url"]);
+                opensInstaller=single&&direct;
+                Action download=()=>{
+                    if(direct)tray.Run("drivers",new {name=gpu["name"],version=gpu["latest"]},false);
+                    else OpenDriverLink(url,vendor);
+                };
+                string caption=direct?"Download driver":"Open "+vendor+" drivers";
+                if(single)Primary(caption,download,direct?"download":"open",!job.Running&&!job.Failed);
+                else{
+                    var button=Button(caption,0,y,BodyWidth,32,download,body,true);
+                    button.Enabled=!job.Running&&!job.Failed;y+=38;
+                }
+            }
+            y+=6;
+        }
+        header.Describe("GPU drivers",job.Running?"Checking drivers":job.Failed?"Last result":title,"",note,"gpu");
+        if(gpus.Count==0)y=BodyHeight/2-16;
+        string status=job.Failed?"Couldn’t refresh. Showing the last check.":gpus.Count==0?"No supported GPU detected.":
+            opensInstaller?
+            "The installer opens after the download. You choose when to install.":
+            job.Completed==default(DateTime)?"Driver check complete":"Last checked at "+job.Completed.ToString("hh:mm tt",System.Globalization.CultureInfo.InvariantCulture);
+        detailMessage=Label(status,0,y,BodyWidth,Math.Max(22,BodyHeight-y),9,false,body);
+        detailMessage.AutoEllipsis=true;detailMessage.ForeColor=job.Failed?Color.FromArgb(255,191,120):muted;
+        if(job.Running)UpdateLoading(job);
+        if(gpus.Count==0||job.Failed)Primary("Check again",RefreshPage,"refresh",!job.Running);
+    }
+}
+}
