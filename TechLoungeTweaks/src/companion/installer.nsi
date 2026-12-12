@@ -113,6 +113,12 @@ Section "Install"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks" "NoRepair" 1
   CreateShortcut "$SMPROGRAMS\Tech Lounge Tweaks.lnk" "$INSTDIR\TechLounge.exe"
+  File /oname=Alert.png "..\installer\mark.png"
+  WriteRegStr HKCU "Software\Classes\AppUserModelId\TechLounge.Tweaks" "DisplayName" "Tech Lounge Tweaks"
+  WriteRegStr HKCU "Software\Classes\AppUserModelId\TechLounge.Tweaks" "IconUri" "$INSTDIR\Alert.png"
+  WriteRegStr HKCU "Software\Classes\techloungetweaks" "" "URL:Tech Lounge Tweaks"
+  WriteRegStr HKCU "Software\Classes\techloungetweaks" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\techloungetweaks\shell\open\command" "" '"$INSTDIR\TechLounge.exe" --driver-toast "%1"'
   Push "4|95"
   Call ReportProgress
   ${If} $UpdateMode == "1"
@@ -161,6 +167,11 @@ Section "Uninstall"
   ${EndIf}
   Sleep 500
   Delete "$SMPROGRAMS\Tech Lounge Tweaks.lnk"
+  DeleteRegKey HKCU "Software\Classes\techloungetweaks"
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\TechLounge.Tweaks"
+  DeleteRegValue HKCU "Software\TechLoungeTweaks" "DriverNotice"
+  DeleteRegValue HKCU "Software\TechLoungeTweaks" "DriverClick"
+  Delete "$INSTDIR\Alert.png"
   ; Remove only the known installation payload; user settings and undo data
   ; outside this directory are intentionally retained.
   RMDir /r "$INSTDIR\versions"

@@ -11,7 +11,7 @@ namespace TechLounge {
 static class CompanionChecks {
     [STAThread] static int Main(string[] args){
         PopupDpi.Enable();
-        try {CheckUpdateBoundaries();CheckDriverLinks();CheckPopupScaling();CheckButtonPainting();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
+        try {CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
         Application.EnableVisualStyles();int code=1;var watch=Stopwatch.StartNew();
         using(var tray=new Tray(false,false))using(var timer=new Timer{Interval=100}){
             tray.Run("plans",null,false);
@@ -116,7 +116,52 @@ static class CompanionChecks {
             if(popup.AutoScaleMode!=AutoScaleMode.None)throw new Exception("Manual popup dimensions must not be scaled twice");
         }
     }
+    static void CheckDriverAlerts(){
+        const string name="NVIDIA GeForce RTX 5090",version="621.47";
+        string link="https://us.download.nvidia.com/Windows/621.47/621.47-desktop.exe";
+        if(DriverFeed.Lookup(name)==null||DriverFeed.Lookup("NVIDIA Quadro 5000")!=null
+            ||DriverFeed.Lookup("NVIDIA GeForce RTX 5090 Laptop GPU")!=null)throw new Exception("Unsafe auto-detection");
+        var data=new {IDS=new[]{
+            new {downloadInfo=new {Version="621.40", DownloadURL=link.Replace("621.47","621.40")}},
+            new {downloadInfo=new {Version="621.50", DownloadURL=link}},
+            new {downloadInfo=new {Version=version, DownloadURL=link}},
+            new {downloadInfo=new {Version="630.57", DownloadURL="https://nvidia.com.example.org/Windows/630.57/fake.exe"}}
+        }};
+        string actual;
+        if(DriverFeed.Latest(Program.Json.Serialize(data),out actual)!=version||actual!=link)throw new Exception("Untrusted or stale driver selected");
+        var prior=new DriverNotice();
+        if(!DriverWatch.Newer(62140,version,prior)||DriverWatch.Newer(0,version,prior)
+            ||DriverWatch.Newer(62147,version,prior)||DriverWatch.Newer(62148,version,prior))throw new Exception("Driver notification comparison");
+        prior=new DriverNotice{Card=name,Version=version,Token=Guid.NewGuid().ToString("N")};
+        var saved=Program.Json.Deserialize<DriverNotice>(Program.Json.Serialize(prior));
+        var cards=new Dictionary<string,int>{{name,62140}};
+        if(DriverWatch.Newer(62140,version,saved)||!DriverWatch.Newer(62140,"621.48",saved)
+            || !DriverWatch.Applicable(saved,cards))throw new Exception("Notification repeated after restart or blocked a new version");
+        cards[name]=DriverFeed.InstalledNumber("32.0.16.2147");
+        if(cards[name]!=62147||DriverWatch.Applicable(saved,cards))throw new Exception("Stale alert after driver installation");
+        string uri=DriverToast.Download+prior.Token;
+        if(!saved.Matches(uri)||saved.Matches(uri+"?url=bad")||saved.Matches(DriverToast.Download+new string('0',32)))
+            throw new Exception("Unexpected activation accepted");
+        string toast=DriverToast.Content(saved).GetXml();
+        if(!toast.Contains("Download now")||!toast.Contains(uri)||!toast.Contains("duration=\"short\"")||toast.Contains("scenario="))
+            throw new Exception("Driver alert must be short and require an explicit button press");
+        saved.Token=null;
+        if(saved.Matches(uri)||DriverWatch.Newer(62140,version,saved))throw new Exception("Replayed or dismissed alert");
+    }
     static void CheckUpdateBoundaries(){
+        int[] expectedMinutes={15,1,2,4,8,15,15};
+        for(int n=0;n<expectedMinutes.Length;n++)
+            if(Tray.NextCheck(n)!=TimeSpan.FromMinutes(expectedMinutes[n]))throw new Exception("Unexpected update retry delay");
+        const string url="https://github.com/RaheemC4/tech-tips/releases/download/test/TechLoungeTweaks.zip";
+        string expected=new string('a',64);
+        var asset=new Dictionary<string,object>{{"browser_download_url",url},{"digest","sha256:"+expected}};
+        var latest=new Dictionary<string,object>{{"assets",new[]{asset}}};
+        InstallerUpdates.VerifyRelease(latest,url,expected);
+        foreach(string key in new[]{"digest","browser_download_url"}){
+            object value=asset[key];asset[key]="changed";
+            try{InstallerUpdates.VerifyRelease(latest,url,expected);throw new Exception("Mismatched release was accepted");}
+            catch(IOException){}finally{asset[key]=value;}
+        }
         var validate=typeof(InstallerUpdates).GetMethod("ValidateUrl",BindingFlags.NonPublic|BindingFlags.Static);
         foreach(string bad in new[]{"http://github.com/file","https://github.com.evil.test/file","https://user:pass@github.com/file","https://github.com:123/file"}){
             bool rejected=false;try{validate.Invoke(null,new object[]{bad});}catch(TargetInvocationException e){rejected=e.InnerException is IOException;}

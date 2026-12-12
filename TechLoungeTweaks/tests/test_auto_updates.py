@@ -218,6 +218,29 @@ class AutomaticUpdatesTests(unittest.TestCase):
                 arguments = launch.call_args.args[0]
                 self.assertEqual(arguments[arguments.index('-Destination')+1], str(recovered.install_root))
 
+    def test_confirmed_automatic_release_wakes_tray_without_a_second_download(self):
+        url = 'https://github.com/RaheemC4/tech-tips/releases/download/test/TechLoungeTweaks.zip'
+        manifest = dict(NEW, distribution='installer', download_url=url,
+                        files={'TechLoungeTweaks/TechLoungeTweaks.zip': 'c'*64})
+        for matches in (True, False):
+            with self.subTest(matches=matches), tempfile.TemporaryDirectory() as folder:
+                manager = updates.UpdateManager(root=folder, build=OLD)
+                manager.install_root = Path(folder)/'installed'
+                release = {'tag_name': '1', 'assets': [{'browser_download_url': url,
+                           'digest': 'sha256:' + ('c' if matches else 'd')*64}]}
+                with patch('updates.app_manifest', return_value=manifest), patch('updates.release', return_value=release), \
+                     patch.object(sys, 'frozen', True, create=True), patch('updates.companion_signals.signal') as signal:
+                    manager._check(automatic=True)
+                self.assertNotIn('app', manager.offers)
+                item = next(row for row in manager.status()['items'] if row['id'] == 'app')
+                self.assertIsNone(item['action'])
+                if matches:
+                    signal.assert_called_once_with('UpdateAvailable')
+                    self.assertEqual(item['status'], 'available')
+                else:
+                    signal.assert_not_called()
+                    self.assertEqual(item['status'], 'unavailable')
+
     def test_mismatched_github_digest_never_becomes_installable(self):
         with tempfile.TemporaryDirectory() as folder:
             manager = updates.UpdateManager(root=folder, build=OLD)

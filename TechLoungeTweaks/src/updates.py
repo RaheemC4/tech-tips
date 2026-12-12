@@ -468,6 +468,12 @@ class UpdateManager:
                             if automatic:
                                 offers.pop('app')
                                 row['action'] = None
+                                # Wake the standard-user tray. The event carries no path
+                                # or URL and the tray independently verifies both feeds.
+                                try:
+                                    companion_signals.signal('UpdateAvailable')
+                                except (OSError, ImportError):
+                                    pass  # Older companions check on their own timer.
                             offer['distribution'] = 'installer'
                             row['message'] = 'The tray installs the new version in the background.'
                         else:

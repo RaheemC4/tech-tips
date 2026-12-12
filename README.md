@@ -54,11 +54,19 @@ In **Drivers**, **Download & open installer** saves the file to the Downloads fo
 
 Right-click the tray icon and choose **Exit companion** to close the desktop app, its floating tools and the tray together. Save any work when prompted.
 
+### NVIDIA driver alerts
+
+On supported desktop GeForce cards, the tray checks NVIDIA when it starts and about once a minute while online. It checks the installed version and confirms that NVIDIA’s download link is live. The check uses a small compressed response. It never downloads a driver in the background on its own.
+
+Each newer Game Ready release gets one quiet Windows notification. It follows your Windows notification and Do Not Disturb settings. You can return to it in Notification Centre with **Win + N**. Choose **Download now** to download, verify and unpack the driver, then choose your installation options in NVIDIA setup. Selecting the notification body opens **GPU drivers** for review.
+
+The tray removes the alert when Windows reports the same or a newer driver, even if you updated it elsewhere. Other graphics cards still have manual checks and vendor links in **Drivers**.
+
 ## Automatic updates
 
 Setup registers the tray companion to start quietly about 30 seconds after sign-in. It checks for releases after another 30 seconds and normally every 15 minutes after that. An existing opt-out is preserved during a background upgrade.
 
-On the current update feed, the standard-user tray checks the GitHub release digest and the downloaded ZIP against the manifest before installing. It installs alongside the running version without opening setup. An open desktop window keeps working. The next launch uses the new files. Offline checks retry later.
+The desktop app also wakes the tray when it verifies a new release. The standard-user tray checks the GitHub release digest and downloaded ZIP independently before installing alongside the running version. Open desktop windows keep working and the next launch uses the new files. A failed check retries after one minute, with longer waits up to 15 minutes if the problem persists.
 
 To switch immediately when an update is ready, open the bell and select **Restart & apply**. The app closes and reopens with the new version. Windows may ask for administrator approval.
 

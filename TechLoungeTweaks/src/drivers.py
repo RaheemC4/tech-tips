@@ -100,6 +100,17 @@ def compare_versions(installed, latest):
     return (a > b) - (a < b)
 
 
+def nvidia_lookup(psid, pfid):
+    """Shared with the native tray at build time."""
+    params = {
+        "func": "DriverManualLookup", "psid": psid, "pfid": pfid,
+        "osID": 135, "languageCode": 1033, "isWHQL": 1, "beta": "null",
+        "dltype": -1, "dch": 1, "upCRD": 0, "qnf": 0, "ctk": "null",
+        "sort1": 0, "numberOfResults": 10,
+    }
+    return NV_API + "?" + urllib.parse.urlencode(params)
+
+
 def nvidia_latest(gpu_name):
     """Newest Game Ready driver as (version, url), or None.
 
@@ -107,14 +118,7 @@ def nvidia_latest(gpu_name):
     trusting the API's ordering - requesting a single result was handing
     back an older driver than the one already installed.
     """
-    psid, pfid = _series_ids(gpu_name)
-    params = {
-        "func": "DriverManualLookup", "psid": psid, "pfid": pfid,
-        "osID": 135, "languageCode": 1033, "isWHQL": 1, "beta": "null",
-        "dltype": -1, "dch": 1, "upCRD": 0, "qnf": 0, "ctk": "null",
-        "sort1": 0, "numberOfResults": 10,
-    }
-    url = NV_API + "?" + urllib.parse.urlencode(params)
+    url = nvidia_lookup(*_series_ids(gpu_name))
     try:
         req = urllib.request.Request(url, headers=UA)
         with urllib.request.urlopen(req, timeout=25) as resp:

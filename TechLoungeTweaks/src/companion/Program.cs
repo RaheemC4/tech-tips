@@ -51,11 +51,14 @@ static class Program {
             PopupDpi.Enable();
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             string mode=args.Length==0?"--open":args[0];
+            if(mode=="--driver-toast")return args.Length==2?DriverToast.Activate(args[1]):1;
             if(mode=="--install") {if(args.Length==1 || Setting("Startup","1")=="1")Startup(true);PruneVersions();return 0;}
             if(mode=="--prepare-install") {if(InstallerUpdates.FullAppRunning())return 1;Stop();return 0;}
             if(mode=="--uninstall") {
                 if(InstallerUpdates.FullAppRunning())throw new IOException("Close Tech Lounge Tweaks and finish quick actions before uninstalling.");
-                Startup(false);Stop();return 0;
+                Startup(false);Stop();
+                try{DriverToast.Remove();}catch(Exception){}
+                return 0;
             }
             if(mode=="--stop") {Stop();return 0;}
             if(mode=="--preview") {
@@ -77,7 +80,10 @@ static class Program {
                     try{owner=single.WaitOne(15000);}catch(AbandonedMutexException){owner=true;}
                     if(!owner)return 0;
                 }
-                try{using(var tray=new Tray(false))Application.Run(tray);}
+                try{using(var tray=new Tray(false)){
+                    if(mode=="--handoff" && Setting("DriverClick","")!="")tray.ResumeDriverClick();
+                    Application.Run(tray);
+                }}
                 finally{single.ReleaseMutex();}
             }
             return 0;
@@ -112,11 +118,16 @@ sealed class Tray : ApplicationContext {
     public readonly Dictionary<string,Job> Jobs=new Dictionary<string,Job>();
     public bool Preview; public Popup Window; public Color Accent;
     readonly NotifyIcon icon; readonly ContextMenuStrip menu; readonly Control dispatch=new Control();
-    readonly EventWaitHandle quit,exitWindows,apply,reopen,applyFailed;
-    readonly RegisteredWaitHandle quitWait,applyWait,reopenWait;
+    readonly EventWaitHandle quit,exitWindows,apply,reopen,applyFailed,available;
+    readonly RegisteredWaitHandle quitWait,applyWait,reopenWait,availableWait;
     volatile bool exiting;
     internal bool Exiting { get {return exiting;} }
     readonly System.Threading.Timer updateTimer;
+    readonly DriverWatch driverWatch;
+    readonly EventWaitHandle driverClick;
+    readonly RegisteredWaitHandle driverWait;
+    bool desktopWaiting;
+    int retryCount;
     Icon trayImage;
     bool disposed,iconActive,iconLight;Color iconAccent; public bool Updating;public bool UpdateAvailable;
     public Tray(bool preview):this(preview,true){}
@@ -140,13 +151,41 @@ sealed class Tray : ApplicationContext {
         apply=Notification("Apply",EventResetMode.AutoReset);
         applyFailed=Notification("ApplyFailed",EventResetMode.AutoReset);
         reopen=Notification("Reopen-"+Path.GetFileName(Program.Here),EventResetMode.AutoReset);
-        applyWait=ThreadPool.RegisterWaitForSingleObject(apply,(s,t)=>Post(()=>CheckUpdates(true,true)),null,-1,false);
+        applyWait=ThreadPool.RegisterWaitForSingleObject(apply,(s,t)=>CheckUpdates("desktop"),null,-1,false);
         reopenWait=ThreadPool.RegisterWaitForSingleObject(reopen,(s,t)=>Post(()=>{if(!exiting)OpenApp();}),null,-1,false);
         // Check shortly after startup; a timer keeps the idle companion asleep.
-        if(automaticUpdates)updateTimer=new System.Threading.Timer(s=>CheckUpdates(false),null,TimeSpan.FromSeconds(30),System.Threading.Timeout.InfiniteTimeSpan);
+        if(automaticUpdates){
+            updateTimer=new System.Threading.Timer(s=>CheckUpdates("scheduled"),null,TimeSpan.FromSeconds(30),System.Threading.Timeout.InfiniteTimeSpan);
+            available=Notification("UpdateAvailable",EventResetMode.AutoReset);
+            availableWait=ThreadPool.RegisterWaitForSingleObject(available,(s,t)=>CheckUpdates("offer"),null,-1,false);
+            if(File.Exists(Path.Combine(Program.Root,"current.txt"))){
+                driverWatch=new DriverWatch();
+                driverClick=Notification("DriverClick",EventResetMode.AutoReset);
+                driverWait=ThreadPool.RegisterWaitForSingleObject(driverClick,(s,t)=>ResumeDriverClick(),null,-1,false);
+            }
+        }
     }
     static EventWaitHandle Notification(string name,EventResetMode mode){
         return new EventWaitHandle(false,mode,"Local\\TechLounge"+name+"-"+Program.Sid);
+    }
+    internal void ResumeDriverClick(){Post(DriverClicked);}
+    async void DriverClicked(){
+        try{
+            Job job;
+            while(!disposed && !exiting && (Updating || (Jobs.TryGetValue("drivers",out job) && job.Running)))
+                await Task.Delay(250);
+            if(disposed||exiting)return;
+            string uri=Program.Setting("DriverClick","");
+            Program.Save("DriverClick","");
+            var offer=driverWatch.TakeClick(uri);
+            if(offer==null)return;
+            ShowPopup();
+            // The regular worker rechecks GPU, driver version, URL and publisher.
+            object request=uri.StartsWith(DriverToast.Download,StringComparison.Ordinal)
+                ?new {name=offer.Card,version=offer.Version}:null;
+            Run("drivers",request,false);
+            if(Window!=null&&!Window.IsDisposed)Window.ShowDrivers();
+        }catch(Exception){/* A stale click cannot authorise a download. */}
     }
     internal async void ExitAll(){
         if(exiting || disposed)return;
@@ -287,30 +326,43 @@ sealed class Tray : ApplicationContext {
     }
     static string Get(Dictionary<string,object> data,string key){return data.ContainsKey(key)?Convert.ToString(data[key]):"Unavailable";}
     public void SetUpdateAvailable(bool available){if(UpdateAvailable==available)return;UpdateAvailable=available;RefreshJob("updates");}
-    public void CheckUpdates(bool manual,bool fromDesktop=false){Post(()=>{
-        if(exiting || (fromDesktop && Busy)){if(fromDesktop)applyFailed.Set();return;}
-        // App versions use separate directories. The running UI retains its original files.
-        if(!manual&&Window!=null&&!Window.IsDisposed){ScheduleUpdate(true);return;}
-        if(Busy){if(!Updating){Jobs["updates"]=new Job{Message="Updates will check after the current action finishes."};RefreshJob("updates");ScheduleUpdate(true);}return;}
+    void CheckUpdates(string trigger){Post(()=>{
+        if(exiting){if(trigger=="desktop")applyFailed.Set();return;}
+        // Join an automatic check already in flight. A busy tray action is
+        // temporary and must not be reported to the desktop as a failed install.
+        if(trigger=="desktop")desktopWaiting=true;
+        if(Updating)return;
+        if(Busy){
+            ScheduleUpdate(TimeSpan.FromSeconds(desktopWaiting?2:15));
+            return;
+        }
+        string reason=desktopWaiting?"desktop":trigger;
         Updating=true;Jobs["updates"]=new Job{Running=true,Message="Checking for updates…"};RefreshJob("updates");
-        Task.Run(()=>{string status;bool retry;try{status=InstallerUpdates.Run(this,manual,out retry);}catch(Exception ex){retry=false;status="Update check unavailable. Will retry later. "+ex.Message;}
+        Task.Run(()=>{bool retry;string status=InstallerUpdates.Check(this,reason,out retry);
             Post(()=>{
                 Updating=false;Jobs["updates"].Running=false;Jobs["updates"].Message=status;
-                if(fromDesktop && !HandoffStarted)applyFailed.Set();
+                if(HandoffStarted){Application.ExitThread();return;}
                 if(exiting)return;
-                RefreshJob("updates");ScheduleUpdate(retry);
-                if(!InstallerUpdates.FullAppRunning())Run("update-tools",null,false);
+                if(desktopWaiting){applyFailed.Set();desktopWaiting=false;}
+                RefreshJob("updates");
+                retryCount=retry?Math.Min(5,retryCount+1):0;
+                ScheduleUpdate(NextCheck(retryCount));
+                if(!retry && !InstallerUpdates.FullAppRunning())Run("update-tools",null,false);
             });});
     });}
-    void ScheduleUpdate(bool retry){if(updateTimer!=null)updateTimer.Change(retry?TimeSpan.FromMinutes(1):TimeSpan.FromMinutes(15),System.Threading.Timeout.InfiniteTimeSpan);}
+    internal static TimeSpan NextCheck(int failures){
+        return TimeSpan.FromMinutes(failures==0?15:Math.Min(15,1<<Math.Min(4,failures-1)));
+    }
+    void ScheduleUpdate(TimeSpan delay){if(updateTimer!=null)updateTimer.Change(delay,System.Threading.Timeout.InfiniteTimeSpan);}
     protected override void Dispose(bool disposing){
         if(disposed)return;
         disposed=true;
         if(disposing){
             if(updateTimer!=null)updateTimer.Dispose();
-            foreach(var wait in new[]{quitWait,applyWait,reopenWait})if(wait!=null)wait.Unregister(null);
+            if(driverWatch!=null)driverWatch.Dispose();
+            foreach(var wait in new[]{quitWait,applyWait,reopenWait,availableWait,driverWait})if(wait!=null)wait.Unregister(null);
             if(exitWindows!=null)exitWindows.Reset();
-            foreach(var handle in new[]{quit,exitWindows,apply,reopen,applyFailed})if(handle!=null)handle.Dispose();
+            foreach(var handle in new[]{quit,exitWindows,apply,reopen,applyFailed,available,driverClick})if(handle!=null)handle.Dispose();
             if(icon!=null){SystemEvents.UserPreferenceChanged-=DesktopAppearanceChanged;icon.Visible=false;icon.Dispose();}
             if(menu!=null)menu.Dispose();
             if(trayImage!=null)trayImage.Dispose();
@@ -680,6 +732,7 @@ sealed class Popup:Form {
         Render();
     }
     void FitMessage(Label message){message.Height=Math.Max(Pixels(28),TextRenderer.MeasureText(message.Text,message.Font,new Size(message.Width,int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height+Pixels(12));}
+    internal void ShowDrivers(){Open("drivers");}
     void Open(string action){page=action;if(!tray.Jobs.ContainsKey(action)){tray.Run(action,null,action=="restore");return;}Render();}
     void Back(){Button("‹",0,0,28,30,()=>{page="home";Render();},body).AccessibleName="Back to Quick actions";}
     void AddSymbol(string symbol,int x,int y,int size,Color tint){var badge=new TraySymbolBadge(symbol,tint);badge.SetBounds(Pixels(x),Pixels(y),Pixels(size),Pixels(size));body.Controls.Add(badge);}

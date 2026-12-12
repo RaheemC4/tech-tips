@@ -1,10 +1,15 @@
 """Compile the native .NET Framework companion without bundling another runtime."""
+import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 
 APP = Path(__file__).resolve().parents[1]
 REFERENCES = ['System.dll', 'System.Core.dll', 'System.Drawing.dll', 'System.Windows.Forms.dll',
+              'System.Runtime.dll', 'System.Runtime.WindowsRuntime.dll',
+              *[str(Path(os.environ['WINDIR']) / 'System32/WinMetadata' / f'Windows.{part}.winmd')
+                for part in ('Foundation', 'Data', 'UI')],
               'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll', 'Microsoft.CSharp.dll']
 
 
@@ -20,6 +25,13 @@ def build(destination, checks=False):
     sources = sorted((APP / 'src/companion').glob('*.cs'))
     sources.append(SHARED)
     options = ART.copy()
+    drivers = runpy.run_path(str(APP / 'src/drivers.py'))
+    queries = [[pattern, drivers['nvidia_lookup'](series, family)]
+               for pattern, series, family in drivers['NV_SERIES']]
+    lookup = APP / 'src/build/nvidia-lookups.json'
+    lookup.parent.mkdir(parents=True, exist_ok=True)
+    lookup.write_text(json.dumps(queries), encoding='utf-8')
+    options.append('/resource:' + str(lookup) + ',NvidiaLookups')
     if checks:
         sources.append(APP / 'tools/CompanionChecks.cs')
         options.append('/main:TechLounge.CompanionChecks')

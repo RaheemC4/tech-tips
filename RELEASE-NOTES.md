@@ -1,3 +1,9 @@
+## Quieter app updates and NVIDIA driver alerts
+
+- The tray retries interrupted app updates automatically. A busy action can finish first, and the desktop app can wake the tray as soon as it verifies an update. Open desktop windows keep working during the install.
+- Supported desktop GeForce cards get one Windows notification per newer Game Ready release. The tray checks at startup and about once a minute while online. Alerts respect Windows notification settings and clear when the installed driver catches up.
+- Choose **Download now** in the notification to download and verify the driver, unpack it and open NVIDIA setup. You still choose whether to install.
+
 ## Faster Overview, tray and Disk cleanup
 
 - Overview shows fresh PC details sooner. Windows hardware queries share results with System info, and slow replies stay on the right tab.

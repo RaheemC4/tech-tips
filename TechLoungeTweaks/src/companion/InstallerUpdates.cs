@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Net.Cache;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.RegularExpressions;
@@ -20,7 +21,9 @@ static class InstallerUpdates {
     static HttpWebResponse Open(string url){
         for(int n=0;n<6;n++){
             ValidateUrl(url);var req=(HttpWebRequest)WebRequest.Create(url);req.UserAgent="TechLoungeTweaks-Companion";req.AllowAutoRedirect=false;req.Timeout=15000;req.ReadWriteTimeout=30000;
-            var res=(HttpWebResponse)req.GetResponse();int status=(int)res.StatusCode;
+            req.CachePolicy=new RequestCachePolicy(RequestCacheLevel.NoCacheNoStore);
+            var res=(HttpWebResponse)req.GetResponse();
+            int status=(int)res.StatusCode;
             if(status>=300&&status<400){string next=res.Headers["Location"];res.Dispose();url=new Uri(new Uri(url),next).AbsoluteUri;continue;}
             return res;
         }throw new IOException("Too many update redirects.");
@@ -45,7 +48,42 @@ static class InstallerUpdates {
         }
     }
     public static bool FullAppRunning(){foreach(var p in Process.GetProcessesByName("TechLoungeTweaks")){using(p){try{if(p.SessionId==Process.GetCurrentProcess().SessionId)return true;}catch{ return true; }}}return false;}
-    public static string Run(Tray tray,bool manual,out bool retry){
+    // A release can be visible on the repository feed before its asset is
+    // public. Never relax either checksum to get past that window.
+    internal static void VerifyRelease(Dictionary<string,object> release,string url,string expected){
+        foreach(var raw in (System.Collections.IEnumerable)release["assets"]){
+            var asset=(Dictionary<string,object>)raw;
+            if(Convert.ToString(asset["browser_download_url"])==url && asset.ContainsKey("digest")
+                && Convert.ToString(asset["digest"])=="sha256:"+expected)return;
+        }
+        throw new IOException("Release metadata is not consistent yet.");
+    }
+    static void Record(string trigger,string result,bool failed){
+        // One bounded, local diagnostic. Never store a redirect URL or request data.
+        try{
+            string entry=DateTime.UtcNow.ToString("s")+"Z "+trigger+" "+result;
+            Program.Save("LastUpdateCheck",entry);
+            if(failed)Program.Save("LastUpdateFailure",entry);
+        }
+        catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+    }
+    internal static string Check(Tray tray,string trigger,out bool retry){
+        string stage="preflight";
+        try {
+            string result=Run(tray,ref stage,out retry);
+            Record(trigger,stage+" "+result,retry);
+            return result;
+        }catch(Exception ex){
+            retry=true;
+            var web=ex as WebException;
+            var response=web==null?null:web.Response as HttpWebResponse;
+            string reason=response!=null?"HTTP "+(int)response.StatusCode:web!=null?web.Status.ToString():ex.GetType().Name;
+            if(web!=null && web.Response!=null)web.Response.Dispose();
+            Record(trigger,stage+" "+reason,true);
+            return "Update check unavailable. Will retry later.";
+        }
+    }
+    static string Run(Tray tray,ref string stage,out bool retry){
         retry=false;
         using(var identity=WindowsIdentity.GetCurrent()){
             if(new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
@@ -54,7 +92,11 @@ static class InstallerUpdates {
         if(tray.Preview)return "Preview: your app is up to date.";
         if(!File.Exists(Path.Combine(Program.Root,"current.txt")))return "Updates are available after installing the app.";
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
-        var manifest=Metadata("https://raw.githubusercontent.com/RaheemC4/tech-tips/main/TechLoungeTweaks/release-v2.json");
+        stage="manifest";
+        // Do not reuse a cached response from the publication window. Keep
+        // cache keys shared by all clients checking within the same minute.
+        string freshness="?check="+(DateTime.UtcNow.Ticks/TimeSpan.TicksPerMinute);
+        var manifest=Metadata("https://raw.githubusercontent.com/RaheemC4/tech-tips/main/TechLoungeTweaks/release-v2.json"+freshness);
         if(!manifest.ContainsKey("distribution")||Convert.ToString(manifest["distribution"])!="installer")return "No installed-app update is available yet.";
         string latest=Convert.ToString(manifest["version"]),current=Path.GetFileName(Program.Current);
         if(!Regex.IsMatch(latest,@"^\d{4}\.\d{2}\.\d{2}\.\d{6}$"))throw new IOException("Invalid update version.");
@@ -66,10 +108,9 @@ static class InstallerUpdates {
         if(!Regex.IsMatch(expected,"^[a-f0-9]{64}$"))throw new IOException("Missing update checksum.");
         // Require the independently served GitHub asset digest as well as the
         // repository manifest. Metadata races defer instead of installing.
-        var release=Metadata("https://api.github.com/repos/RaheemC4/tech-tips/releases/latest");bool verified=false;
-        foreach(var raw in (System.Collections.IEnumerable)release["assets"]){var asset=(Dictionary<string,object>)raw;if(Convert.ToString(asset["browser_download_url"])==url && asset.ContainsKey("digest") && Convert.ToString(asset["digest"])=="sha256:"+expected)verified=true;}
-        if(!verified)throw new IOException("Release metadata is not consistent yet.");
-        if(manual)tray.Post(()=>tray.SetUpdateAvailable(true));
+        stage="release "+latest;
+        var release=Metadata("https://api.github.com/repos/RaheemC4/tech-tips/releases/latest"+freshness);
+        VerifyRelease(release,url,expected);
 
         string cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TechLoungeTweaks","UpdateCache",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(cache);
         try {
@@ -78,29 +119,32 @@ static class InstallerUpdates {
             string staged=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "TechLoungeTweaks","Updates","pending-installer.zip");
             bool reused=false;
+            stage="staged "+latest;
             if(File.Exists(staged) && new FileInfo(staged).Length<=Limit){
                 // Always verify independently against BOTH published digests.
                 try{VerifyAndExtract(staged,expected,setup);reused=true;}
                 catch(IOException){if(File.Exists(setup))File.Delete(setup);}
             }
             if(!reused){
+                stage="download "+latest;
                 using(var response=Open(url))using(var input=response.GetResponseStream())using(var output=File.Create(zip))Copy(input,output,Limit);
+                stage="verify "+latest;
                 VerifyAndExtract(zip,expected,setup);
             }
             // Never start a second installation if another updater advanced the pointer.
             if(!String.Equals(current,Path.GetFileName(Program.Current),StringComparison.Ordinal)){retry=true;return "Installed version changed. Checking again shortly.";}
+            stage="install "+latest;
             using(var install=Process.Start(new ProcessStartInfo(setup,"/S /UPDATE /D="+Program.Root){UseShellExecute=false,CreateNoWindow=true})){
                 if(!install.WaitForExit(10*60*1000))return "Installer is still finishing. Check again later.";
-                if(install.ExitCode!=0)throw new IOException("Installer did not complete. Current version retained.");
+                if(install.ExitCode!=0){stage+=" exit "+install.ExitCode;throw new IOException("Installer did not complete. Current version retained.");}
             }
             if(!String.Equals(latest,Path.GetFileName(Program.Current),StringComparison.Ordinal))
                 throw new IOException("Installer did not select the expected release.");
             if(reused)try{File.Delete(staged);}catch(IOException){}catch(UnauthorizedAccessException){}
             if(tray.Exiting)return "Update installed.";
+            stage="handoff "+latest;
             Program.Start(Path.Combine(Program.Root,"TechLounge.exe"),"--handoff");
             tray.HandoffStarted=true;
-            // New tray waits for this instance to release its mutex.
-            tray.Post(()=>Application.ExitThread());
             return "Update installed.";
         } finally {try{Directory.Delete(cache,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }
