@@ -5,17 +5,24 @@ Windows 11. Every bit of the logic below is the same backend the previous
 build used - only the presentation layer changed.
 """
 
+import sys
+
+# The tray starts the same executable for short, windowless jobs. Let each
+# worker load only the modules it needs, before importing the desktop host.
+if __name__ == "__main__" and sys.argv[1:2] == ["--companion-worker"]:
+    from companion_worker import entry
+    sys.exit(entry(sys.argv[2:]))
+
 import ctypes
 import functools
 import re
 import os
 import json
-import sys
 import threading
 import time
 import traceback
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 
 # Establish monitor-aware coordinates and native cursor scaling before UI imports.
 if sys.platform == 'win32':
@@ -135,11 +142,6 @@ class Api:
         self._windows_setup = WindowsSetup(here("vendor", "mas"))
         self._tweaks_cache = None
         self._tlock = threading.Lock()
-        # build_tweaks() shells out to PowerShell for GPU detection and takes
-        # seconds. Start it NOW, on its own thread, so that by the time the UI
-        # asks for anything it is either ready or still safely off the bridge
-        # thread. Nothing user-facing waits on this.
-        threading.Thread(target=self._warm_tweaks, daemon=True).start()
         self._window = None
         self._locked = set()
         self._applied = set()
@@ -396,8 +398,7 @@ class Api:
         self._applied = getattr(self, "_applied", set())
         payload = {
             # Recent results are display-only until the live scan arrives.
-            # Never build tweaks here: construction runs PowerShell and blocks
-            # the initial bridge response. Mutations use the live engine.
+            # Building tweaks can block the bridge. Mutations use the live engine.
             "categories": list(CATEGORY_ORDER),
             "tweaks": startup_summary.load_tweaks(),
             "admin": is_admin(),
@@ -735,6 +736,8 @@ class Api:
             mem = self.sysinfo_section("Memory")
             mb = self.sysinfo_section("Mainboard")
             win = self.sysinfo_section("Windows")
+            # Overview needs a model, not every volume's capacity and health.
+            disks = self._cached("disks", sysinfo.disk_inventory)
             return {
                 "CPU": first(self.sysinfo_section("CPU"), "Name"),
                 "Graphics": first(self.sysinfo_section("Graphics"), "Name"),
@@ -744,19 +747,32 @@ class Api:
                                f'{first(mb, "Product")}',
                 "Windows": f'{first(win, "Edition")} '
                            f'(build {first(win, "Build")})',
-                "Storage": first(self.sysinfo_section("Storage"), "Model"),
+                "Storage": next((str(d["Model"]) for d in disks if d.get("Model")), "Unknown"),
             }
         except Exception as e:
             return {"Error": str(e)}
 
     def _cached(self, key, producer):
-        """Read once, keep it. Hardware does not change while the app is open."""
+        """Share a running read with other callers. Refresh invalidates even pending reads."""
         with self._cachelock:
-            if key in self._cache:
-                return self._cache[key]
-        value = producer()
+            owner = key not in self._cache
+            if owner:
+                self._cache[key] = Future()
+            entry = self._cache[key]
+        if not owner:
+            return entry.result() if isinstance(entry, Future) else entry
+        try:
+            value = producer()
+        except BaseException as exc:
+            with self._cachelock:
+                if self._cache.get(key) is entry:
+                    del self._cache[key]
+            entry.set_exception(exc)
+            raise
         with self._cachelock:
-            self._cache[key] = value
+            if self._cache.get(key) is entry:
+                self._cache[key] = value
+        entry.set_result(value)
         return value
 
     @traced
@@ -767,7 +783,8 @@ class Api:
 
         def build():
             try:
-                return [[list(r) for r in group] for group in fn()]
+                groups = fn(self._cached("disks", sysinfo.disk_inventory)) if name == "Storage" else fn()
+                return [[list(r) for r in group] for group in groups]
             except Exception as e:
                 return [[["Error", str(e)]]]
         return self._cached("sys:" + name, build)
@@ -905,18 +922,7 @@ class Api:
     # --------------------------------------------------------- cleanup
     @traced
     def clean_scan(self):
-        items = cleanup.scan()
-        total, used, free = cleanup.drive_usage("C")
-        return {
-            "items": [{"id": cid, "name": n, "default": d,
-                       "desc": ds, "bytes": b, "files": f,
-                       "human": cleanup.human(b)}
-                      for cid, (n, p, k, d, ds, b, f) in zip(cleanup.CATEGORY_IDS, items)],
-            "disk": {"total": total, "used": used, "free": free,
-                     "totalH": cleanup.human(total),
-                     "usedH": cleanup.human(used),
-                     "freeH": cleanup.human(free)},
-        }
+        return cleanup.summary()
 
     @traced
     def clean_run(self, selected):
@@ -2004,6 +2010,9 @@ def main():
     api._window = window
     def prepare_native_window():
         from native_frame import NativeFrame
+        # WinForms must finish loading pythonnet on the UI thread before
+        # hardware queries use System.Management from a worker thread.
+        threading.Thread(target=api._warm_tweaks, daemon=True).start()
         api._native_frame = NativeFrame(window.native.Handle.ToInt64())
         centre_window(window)
         if api._updates.install_root:
@@ -2029,8 +2038,4 @@ def main():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == '--companion-worker':
-        from companion_worker import entry
-        sys.exit(entry(sys.argv[2:]))
-    else:
-        main()
+    main()

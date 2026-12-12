@@ -1,3 +1,10 @@
+## Faster Overview, tray and Disk cleanup
+
+- Overview shows fresh PC details sooner. Windows hardware queries share results with System info, and slow replies stay on the right tab.
+- The tray reads available power plans directly from Windows. Changing plans still uses the existing verification step.
+- Disk cleanup starts a smaller worker and uses a read-only Rust scanner for folder totals. The Python scanner handles filters, app exclusions and unsupported folders. The Recycle Bin estimate now uses the current user's Windows bin.
+- Tweak categories reuse their controls between visits. Network and USB status checks make fewer trips through PowerShell.
+
 ## Tray, search and live feedback
 
 - Opening quick actions dismisses the hidden icons panel first. The header now shows the app name and tweak count without a separate information page. The right-click menu matches the companion. **Exit companion** closes the desktop app and its floating tools too, respecting save prompts.

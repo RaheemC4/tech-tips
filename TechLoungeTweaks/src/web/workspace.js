@@ -192,6 +192,9 @@ function filterItems(category){
   if(category!=='All')return STATE.tweaks.filter(t=>t.category===category);
   return [...STATE.tweaks].sort((a,b)=>STATE.cats.indexOf(a.category)-STATE.cats.indexOf(b.category));
 }
+// Keep each row for the lifetime of its tweak. A fresh scan replaces the
+// objects, so old descriptions and warnings become eligible for collection.
+const tweakRows = new WeakMap();
 function renderTweaks(category,previous=null){
   const tabs=['All',...STATE.cats];
   const filters=H('filters');
@@ -217,23 +220,31 @@ function renderTweaks(category,previous=null){
   H('filterName').textContent=category==='All'?'All tweaks':category;
   H('applyCategory').hidden=H('undoCategory').hidden=category==='All';
   const items=filterItems(category);
-  H('tweakGrid').innerHTML=items.map(t=>
-    `<div class="card tweak" data-key="${textEscape(t.key)}">
-       ${svg(tweakIcon(t))}
+  const grid=H('tweakGrid');
+  if(items.length)grid.replaceChildren(...items.map(tweakRow));
+  else grid.innerHTML='<p>Checking your tweaks…</p>';
+  updateWorkspace();
+}
+function tweakRow(t){
+  let row=tweakRows.get(t);
+  if(!row){
+    row=document.createElement('div');
+    row.className='card tweak';
+    row.dataset.key=t.key;
+    row.innerHTML=`${svg(tweakIcon(t))}
        <div class="tweak-copy"><h3>${textEscape(t.name)}</h3>
          <div class="desc">${textEscape(t.desc)}${t.restart?' Requires a restart.':''}</div>
          ${t.warning?`<div class="risk">${textEscape(t.warning)}</div>`:''}
          <span class="badge"></span>
        </div>
        <button class="pin" title="${pinned.has(t.key)?'Unpin':'Pin to Overview'}" aria-pressed="${pinned.has(t.key)}" aria-label="Pin ${textEscape(t.name)}">${svg('pin')}</button>
-       ${switchButton(t,'data-sw')}
-     </div>`).join('')||'<p>Checking your tweaks…</p>';
-  for(const row of H('tweakGrid').querySelectorAll('[data-key]')){
+       ${switchButton(t,'data-sw')}`;
     row.querySelector('.pin').onclick=e=>changePin(row.dataset.key,e.currentTarget);
     row.querySelector('.sw').onclick=()=>setToggle(row.dataset.key);
+    tweakRows.set(t,row);
   }
-  items.forEach(paintCard);
-  updateWorkspace();
+  paintTweakRow(t,row);
+  return row;
 }
 // Browse a small set of destinations. Typing searches every descendant.
 let searchTrail=[];

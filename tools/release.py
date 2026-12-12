@@ -31,7 +31,7 @@ def run(args, cwd=None, env=None):
 
 def digest(path):
     data = path.read_bytes()
-    if path.suffix.lower() in {'.py', '.js', '.html', '.css', '.md', '.json', '.txt', '.ps1', '.bat', '.spec', '.cs', '.nsi'} or path.name in {'.gitignore', '.gitattributes', 'LICENSE'}:
+    if path.suffix.lower() in {'.py', '.js', '.html', '.css', '.md', '.json', '.txt', '.ps1', '.bat', '.spec', '.cs', '.rs', '.nsi'} or path.name in {'.gitignore', '.gitattributes', 'LICENSE'}:
         # Git may change text line endings on another development PC. Content
         # review stays valid, while ZIP and upstream CMD hashes remain exact.
         data = data.replace(b'\r\n', b'\n')
@@ -324,6 +324,7 @@ def prepare(background_only=False):
     shutil.copy2(readme, ROOT / 'README.md')
     run([sys.executable, '-m', 'PyInstaller', '--noconfirm', 'TechLoungeTweaks.spec'], APP / 'src')
     built = APP / 'src/dist/TechLoungeTweaks'
+    run([sys.executable, APP / 'tools/build_scan.py', built])
     copy_resources(built)
     sys.path.insert(0, str(APP / 'tools'))
     from build_companion import build as build_companion

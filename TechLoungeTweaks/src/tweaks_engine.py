@@ -702,6 +702,47 @@ def bcd_flag(name, on_value="Yes"):
     return _apply, _revert, _check
 
 
+def _offloads_disabled():
+    try:
+        from sysinfo import read_wmi
+        fields = "ReceiveSegmentCoalescing,PacketCoalescingFilter"
+        settings, = read_wmi("MSFT_NetOffloadGlobalSetting", fields, r"root\StandardCimv2")
+        # Windows NetTCPIP's EnabledDisabledEnum represents Disabled as zero.
+        values = [settings[key] for key in fields.split(",")]
+        if all(v in (0, 1) for v in values):
+            return not any(values)
+    except Exception:
+        pass
+    values = ps("$s=Get-NetOffloadGlobalSetting; "
+                "$s.ReceiveSegmentCoalescing; $s.PacketCoalescingFilter")[1].split()
+    return all(x == "Disabled" for x in values[:2] or ["x"])
+
+
+def _usb_power_disabled():
+    try:
+        from sysinfo import read_wmi
+        hubs = read_wmi("Win32_USBHub", "PNPDeviceID")
+        devices = read_wmi("MSPower_DeviceEnable", "InstanceName,Enable", r"root\wmi")
+        for hub in hubs:
+            prefix = hub["PNPDeviceID"].casefold()
+            matches = [d for d in devices if d["InstanceName"].casefold().startswith(prefix)]
+            if len(matches) > 1:
+                break  # Let the original provider handle ambiguous devices.
+            if matches and matches[0]["Enable"] is False:
+                return True
+        else:
+            return False
+    except Exception:
+        pass
+    return "TLOFF" in ps(
+        "$h=Get-CimInstance Win32_USBHub; $o=$false; foreach($d in $h){"
+        "$p=Get-CimInstance -ClassName MSPower_DeviceEnable -Namespace "
+        "root/wmi -ErrorAction SilentlyContinue | Where-Object "
+        "InstanceName -like ($d.PNPDeviceID + '*'); "
+        "if($p -and -not $p.Enable){$o=$true}}; "
+        "if($o){'TLOFF'}else{'TLON'}")[1]
+
+
 def mmagent(flag):
     """Disable-MMAgent / Enable-MMAgent for memory compression etc."""
     def _apply():
@@ -728,8 +769,9 @@ _gpu_cache = None
 def gpu_vendors():
     global _gpu_cache
     if _gpu_cache is None:
-        rc, out = ps("(Get-CimInstance Win32_VideoController).Name -join '|'")
-        text = (out or "").lower()
+        from sysinfo import win32
+        controllers = win32("Win32_VideoController", "Name")
+        text = "|".join(row.get("Name") or "" for row in controllers).lower()
         _gpu_cache = {
             "nvidia": any(k in text for k in
                           ("nvidia", "geforce", "rtx", "gtx", "quadro")),
@@ -970,10 +1012,7 @@ def build_tweaks():
          lambda: ps("Set-NetOffloadGlobalSetting -Chimney Enabled; "
                     "Set-NetOffloadGlobalSetting -ReceiveSegmentCoalescing Enabled; "
                     "Set-NetOffloadGlobalSetting -PacketCoalescingFilter Enabled"),
-         lambda: all(x == "Disabled" for x in ps(
-             "$s=Get-NetOffloadGlobalSetting; "
-             "$s.ReceiveSegmentCoalescing; $s.PacketCoalescingFilter"
-         )[1].split()[:2] or ["x"])),
+         _offloads_disabled),
         icon="⇄")
 
     add("firewall_notify", "Disable Firewall Popups",
@@ -1129,13 +1168,7 @@ def build_tweaks():
                     "Where-Object InstanceName -like ($_.PNPDeviceID + '*'); "
                     "if ($p) { $p | Set-CimInstance -Property @{Enable=$true} "
                     "-ErrorAction SilentlyContinue } }"),
-         lambda: "TLOFF" in ps(
-             "$h=Get-CimInstance Win32_USBHub; $o=$false; foreach($d in $h){"
-             "$p=Get-CimInstance -ClassName MSPower_DeviceEnable -Namespace "
-             "root/wmi -ErrorAction SilentlyContinue | Where-Object "
-             "InstanceName -like ($d.PNPDeviceID + '*'); "
-             "if($p -and -not $p.Enable){$o=$true}}; "
-             "if($o){'TLOFF'}else{'TLON'}")[1]),
+         _usb_power_disabled),
         icon="⊕")
 
     # ---------------- Advanced ----------------

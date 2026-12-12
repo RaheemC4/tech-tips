@@ -24,6 +24,12 @@ Open **Tweaks** and pick a category, or press **Ctrl + K** to search for a setti
 
 **Disk cleanup** on Overview shows how much space the preselected files could free. Open it to check each category, change the selection or rescan. Scanning leaves your files alone. Choose **Clean Up** to remove the selected files.
 
+### Faster results
+
+Overview reads hardware details without waiting for the full list of drives and volumes. If you switch **System info** tabs while a check is running, the results stay with the tab you picked. Use **Re-read hardware** to refresh them.
+
+The tray reads power plans directly from Windows. Disk cleanup uses a bundled Rust scanner to count files and bytes, with the existing Python scanner available as a fallback. The scanner only reads folders. You still choose what to delete, and you don’t need to install Rust.
+
 ## Choose what to change
 
 **Apply Recommended** opens a short checklist. Click outside it or press **Esc** to cancel. Choose **Review tweaks** to switch off a whole group or expand it and skip individual changes. Switching something off here leaves it alone. **Apply changes** runs your selection once. The standard preset includes removing 11 built-in apps for all users and clearing existing Start pins once per profile. You can skip either action.

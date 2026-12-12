@@ -351,7 +351,9 @@ window.py_tweak_progress = data => {
 
 function paintCard(t) {
   const card = document.querySelector(`.card.tweak[data-key="${CSS.escape(t.key)}"]`);
-  if (!card) return;
+  if (card) paintTweakRow(t, card);
+}
+function paintTweakRow(t, card) {
   card.classList.toggle('on', !!t.applied);
   const phase = activeTweakBatch?.phases.get(t.key);
   card.setAttribute('aria-busy', String(!!INFLIGHT[t.key] || phase === 'working' || phase === 'queued'));
@@ -792,8 +794,10 @@ function pageShell(title, sub, html) {
 
 /* ---------------- System Info ---------------- */
 let SYS_SEC = 'CPU';
+let sysSections, hardwareRevision = 0;
 async function pageSysInfo() {
-  const secs = await api('sysinfo_sections') || ['CPU'];
+  if (!sysSections) sysSections = await api('sysinfo_sections');
+  const secs = sysSections || ['CPU'];
   if (STATE.page !== 'System Info') return;
   pageShell('System Information', {crumb:'System › System Info',
     text:'What is actually inside this machine.'},
@@ -809,30 +813,35 @@ async function pageSysInfo() {
     b.onclick = () => loadSys(b.dataset.sec));
   loadSys(secs.includes(SYS_SEC) ? SYS_SEC : secs[0]);
 }
-const SYSCACHE = {};
+const SYSCACHE = new Map();
 async function loadSys(name) {
   SYS_SEC = name;
   document.querySelectorAll('[data-sec]').forEach(b =>
     b.className = 'btn ' + (b.dataset.sec === name ? '' : 'ghost'));
-  if (SYSCACHE[name]) { paintSys(SYSCACHE[name]); return; }
-  H('sysBody').innerHTML = '<div class="card">Reading...</div>';
-  const groups = await api('sysinfo_section', name) || [];
-  SYSCACHE[name] = groups;
-  paintSys(groups);
+  if (!SYSCACHE.has(name)) {
+    H('sysBody').innerHTML = '<div class="card">Reading...</div>';
+    SYSCACHE.set(name, api('sysinfo_section', name));
+  }
+  const pending = SYSCACHE.get(name);
+  const groups = await pending;
+  if (SYSCACHE.get(name) !== pending) return;
+  if (!Array.isArray(groups)) SYSCACHE.delete(name);
+  if (STATE.page === 'System Info' && SYS_SEC === name) paintSys(Array.isArray(groups) ? groups : []);
 }
 function paintSys(groups) {
   if (!H('sysBody')) return;
   H('sysBody').innerHTML = groups.length ? groups.map(rows => `<div class="card">${
     rows.map(([k, v]) => `<div style="padding:7px 0">
-      <div class="label">${k}</div>
-      <div style="font-weight:600;font-size:13px;margin-top:2px">${v}</div></div>`).join('')
+      <div class="label">${textEscape(k)}</div>
+      <div style="font-weight:600;font-size:13px;margin-top:2px">${textEscape(v)}</div></div>`).join('')
   }</div>`).join('') : '<div class="card">Nothing reported.</div>';
 }
 
 async function refreshAll() {
-  Object.keys(SYSCACHE).forEach(k => delete SYSCACHE[k]);
-  BIOSCACHE = null;
+  hardwareRevision++;
   await api('refresh_all');
+  SYSCACHE.clear();
+  BIOSCACHE = null;
   if (STATE.page === 'System Info') loadSys(SYS_SEC);
   if (STATE.page === 'BIOS Info') pageBios();
 }
@@ -1569,8 +1578,9 @@ async function pageBios() {
   pageShell('Firmware & BIOS', {crumb:'Tools › BIOS Info',
     text:'What Windows can see about your firmware.'},
     `<div id="biosBody"><div class="card">Reading...</div></div>`);
+  const revision = hardwareRevision;
   const d = BIOSCACHE || await api('bios_info');
-  if (!d) return;
+  if (!d || revision !== hardwareRevision || STATE.page !== 'BIOS Info' || !H('biosBody')) return;
   BIOSCACHE = d;
   H('biosBody').innerHTML = `
     <div class="card" style="margin-bottom:14px;${d.supported
@@ -1579,8 +1589,8 @@ async function pageBios() {
       ${d.supported ? 'Vendor BIOS interface available: ' + d.label
         : 'Read-only - this board has no supported Windows interface for changing BIOS settings'}</b></div>
     <div class="grid g3">${d.rows.map(([k, v]) => `<div class="card">
-      <div class="label">${k}</div>
-      <div style="font-weight:600;font-size:13px;margin-top:4px">${v}</div></div>`).join('')}</div>
+      <div class="label">${textEscape(k)}</div>
+      <div style="font-weight:600;font-size:13px;margin-top:4px">${textEscape(v)}</div></div>`).join('')}</div>
     <div class="card" style="margin-top:14px"><p style="color:var(--muted);font-size:11.5px;line-height:1.65">
       Why this is read-only: Dell, HP and Lenovo publish supported WMI interfaces for
       changing BIOS settings from Windows, and this app uses them when it finds one.

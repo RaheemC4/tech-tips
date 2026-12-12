@@ -20,7 +20,6 @@ import re
 import urllib.parse
 import urllib.request
 
-from tweaks_engine import ps
 
 NV_API = ("https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/"
           "services/AjaxDriverService.php")
@@ -48,14 +47,8 @@ NV_SERIES = [
 
 def detect_gpus():
     """[(name, driver_version, vendor)] for real display adapters."""
-    rc, out = ps("Get-CimInstance Win32_VideoController | Select-Object "
-                 "Name,DriverVersion | ConvertTo-Json -Compress")
-    try:
-        data = json.loads((out or "").strip())
-    except Exception:
-        return []
-    if isinstance(data, dict):
-        data = [data]
+    from sysinfo import win32
+    data = win32("Win32_VideoController", "Name,DriverVersion")
     gpus = []
     for g in data:
         name = (g.get("Name") or "").strip()

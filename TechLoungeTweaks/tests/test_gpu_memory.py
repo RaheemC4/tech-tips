@@ -27,5 +27,5 @@ class MemoryTests(unittest.TestCase):
             [dict(name='GPU', vendor=0x10de, device=2, memory=8*1024**3)]))
 
     def test_failed_read_does_not_use_truncated_wmi_memory(self):
-        with patch.object(sysinfo, '_q', return_value=[{'Name':'GPU', 'AdapterRAM':4294967295}]), patch.object(sysinfo, 'adapters', return_value=[]):
+        with patch.object(sysinfo, 'win32', return_value=[{'Name':'GPU', 'AdapterRAM':4294967295}]), patch.object(sysinfo, 'adapters', return_value=[]):
             self.assertEqual(dict(sysinfo.graphics()[0])['Dedicated VRAM'], 'N/A')

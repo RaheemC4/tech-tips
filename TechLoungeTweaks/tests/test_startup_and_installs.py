@@ -13,6 +13,43 @@ from main import Api
 
 
 class StartupAndInstallTests(unittest.TestCase):
+    def test_pending_reads_are_shared_and_refresh_discards_old_results(self):
+        api = Api.__new__(Api)
+        api._cache = {}
+        api._cachelock = threading.Lock()
+        entered, release = threading.Event(), threading.Event()
+        def slow():
+            entered.set()
+            self.assertTrue(release.wait(3))
+            return 'previous'
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(api._cached, 'disk', slow)
+            self.assertTrue(entered.wait(3))
+            pending = api._cache['disk']
+            waiting = threading.Event()
+            result = pending.result
+            def join():
+                waiting.set()
+                return result(timeout=3)
+            with patch.object(pending, 'result', side_effect=join):
+                second = pool.submit(api._cached, 'disk', lambda: 'duplicate')
+                self.assertTrue(waiting.wait(3))
+                with patch('main.threading.Thread'):
+                    api.refresh_all()
+                self.assertEqual(api._cached('disk', lambda: 'fresh'), 'fresh')
+                release.set()
+                self.assertEqual(first.result(timeout=3), 'previous')
+                self.assertEqual(second.result(timeout=3), 'previous')
+        self.assertEqual(api._cached('disk', lambda: 'duplicate'), 'fresh')
+
+    def test_failed_read_can_be_retried(self):
+        api = Api.__new__(Api)
+        api._cache = {}
+        api._cachelock = threading.Lock()
+        with self.assertRaises(OSError):
+            api._cached('disk', Mock(side_effect=OSError('busy')))
+        self.assertEqual(api._cached('disk', lambda: 'ready'), 'ready')
+
     def test_summary_and_sections_share_hardware_reads_until_refresh(self):
         api = Api.__new__(Api)
         api._cache = {}
@@ -27,20 +64,26 @@ class StartupAndInstallTests(unittest.TestCase):
         }
         readers = {key: Mock(return_value=value) for key, value in rows.items()}
         sections = [(key, "", fn) for key, fn in readers.items()]
-        with patch("main.sysinfo.SECTIONS", sections):
+        with patch("main.sysinfo.SECTIONS", sections), \
+                patch("main.sysinfo.disk_inventory", return_value=[{"Model": "Test SSD"}]) as disks:
             first = api.specs()
+            readers["Storage"].assert_not_called()
             # Startup emits specs, prefetches specs, then warms the sections.
             self.assertEqual(api.specs(), first)
             for name in rows:
                 api.sysinfo_section(name)
             for reader in readers.values():
                 reader.assert_called_once()
+            disks.assert_called_once()
+            readers["Storage"].assert_called_once_with([{"Model": "Test SSD"}])
             self.assertEqual(first, {"CPU": "Test CPU", "Graphics": "Test GPU",
                 "Memory": "32 GB @ 6000 MT/s", "Motherboard": "Test Board",
                 "Windows": "Windows 11 Pro (build 26200)", "Storage": "Test SSD"})
             with patch("main.threading.Thread"):
                 api.refresh_all()
             self.assertEqual(api.specs(), first)
+            api.sysinfo_section("Storage")
+            self.assertEqual(disks.call_count, 2)
             for reader in readers.values():
                 self.assertEqual(reader.call_count, 2)
 

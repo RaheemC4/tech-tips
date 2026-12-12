@@ -100,7 +100,10 @@ def execute(action, payload, emit):
         return {'plans': plans()}
     if action == 'power':
         return select_plan(payload)
-    if action not in ('scan', 'clean', 'restore', 'connection', 'drivers'):
+    if action == 'scan':
+        import cleanup
+        return cleanup.summary()
+    if action not in ('clean', 'restore', 'connection', 'drivers'):
         raise ValueError('Unknown quick action')
     from main import Api
     api = Api.__new__(Api)
@@ -136,7 +139,7 @@ def execute(action, payload, emit):
         import cleanup
         cleanup.resolve_categories(payload)  # Validate before any deletion.
         return api.clean_run(payload)
-    return {'scan': api.clean_scan, 'restore': api.restore_point,
+    return {'restore': api.restore_point,
             'connection': api.nettest, 'drivers': api.check_drivers}[action]()
 
 

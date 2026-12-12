@@ -6,12 +6,12 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import cleanup
 
 class CleanupFileTests(unittest.TestCase):
     def test_scan_counts_only_eligible_files_and_skips_app_directory(self):
-        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / 'nested').mkdir()
@@ -25,6 +25,19 @@ class CleanupFileTests(unittest.TestCase):
                 self.assertEqual(cleanup._dir_size(folder, 'thumbcache'), (17, 1))
                 self.assertEqual(cleanup._dir_size(app), (0, 0))
             self.assertEqual((root / 'ordinary').read_bytes(), b'bbb')
+
+    def test_unsupported_scan_retries_without_trusting_partial_sizes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'test.tmp').write_bytes(b'abc')
+            def unsupported(path, length, result):
+                result[0], result[1] = 100, 30
+                return 0
+            with patch.object(cleanup, '_scanner', return_value=unsupported):
+                self.assertEqual(cleanup._dir_size(folder), (3, 1))
+            with patch.object(cleanup, '_scanner', side_effect=AssertionError('must use exclusions')):
+                self.assertEqual(cleanup._dir_size(folder, 'thumbcache'), (0, 0))
+                with patch.object(cleanup, 'SELF_DIRS', {os.path.normcase(str(Path(folder) / 'app'))}):
+                    self.assertEqual(cleanup._dir_size(folder), (3, 1))
 
     def test_readonly_and_writable_files_are_deleted_locked_files_are_skipped(self):
         kernel = ctypes.WinDLL('kernel32', use_last_error=True)

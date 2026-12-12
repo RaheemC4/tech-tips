@@ -109,11 +109,12 @@ VENDOR_WMI = {
 
 def vendor_support():
     """Detect an officially supported WMI BIOS-settings interface."""
-    mfr = (_ps_val("(Get-CimInstance Win32_ComputerSystem).Manufacturer")
-           or "").lower()
-    board_mfr = (_ps_val("(Get-CimInstance Win32_BaseBoard).Manufacturer")
-                 or "").lower()
-    both = mfr + " " + board_mfr
+    from sysinfo import win32
+    both = " ".join(
+        row.get("Manufacturer") or ""
+        for table in ("Win32_ComputerSystem", "Win32_BaseBoard")
+        for row in win32(table, "Manufacturer")
+    ).lower()
 
     for key, (namespace, label) in VENDOR_WMI.items():
         if key in both:

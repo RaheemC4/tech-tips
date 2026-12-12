@@ -30,7 +30,7 @@ static class CompanionChecks {
                         using(var bitmap=new System.Drawing.Bitmap(popup.Width,popup.Height))popup.DrawToBitmap(bitmap,popup.ClientRectangle);
                     }
                     if(tray.Jobs["plans"].Result!=saved)throw new Exception("Popup disposal lost the completed job");
-                    File.WriteAllText(args[0],"PASS: button foreground repaint clears stale pixels and preserves translated clipping; updater rejects untrusted URLs and checksum failures; verified archive extracts only its installer. Packaged worker connected through the restricted pipe and returned "+plans.Count+" real plans, including the active plan. Elapsed: "+watch.Elapsed.TotalSeconds.ToString("F2")+" seconds.");code=0;
+                    File.WriteAllText(args[0],"PASS: button foreground repaint clears stale pixels and preserves translated clipping; updater rejects untrusted URLs and checksum failures; verified archive extracts only its installer. Tray returned "+plans.Count+" real plans, including the active plan. Elapsed: "+watch.Elapsed.TotalSeconds.ToString("F2")+" seconds.");code=0;
                 }catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex.ToString());}
                 timer.Stop();Application.ExitThread();
             };

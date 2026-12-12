@@ -9,6 +9,12 @@ import companion_worker as worker
 
 
 class CompanionWorkerTests(unittest.TestCase):
+    def test_scan_shares_the_desktop_summary_without_the_desktop_host(self):
+        summary = {'items': [{'id': 'user_temp', 'bytes': 203}], 'disk': {'free': 17}}
+        with patch('cleanup.summary', return_value=summary), \
+                patch.dict(sys.modules, {'main': None, 'webview': None}):
+            self.assertEqual(worker.execute('scan', None, lambda _: None), summary)
+
     def test_driver_uses_fresh_offer_and_opens_installer(self):
         gpu = dict(name='NVIDIA', vendor='NVIDIA', latest='1', status='update', url='https://us.download.nvidia.com/test.exe')
         data = {'name':'NVIDIA', 'version':'1'}

@@ -10,7 +10,11 @@ const assert = require('assert');
     page.on('pageerror',error=>errors.push(error.message));
     await page.addInitScript(() => {
       window.scans=0;
+      window.reads=[];
       window.pywebview = {api:{
+        sysinfo_sections:async()=>['CPU','Storage'],
+        sysinfo_section:name=>new Promise(resolve=>reads.push({name,resolve})),
+        refresh_all:async()=>true,
         init:async()=>({
           categories:['Performance','Graphics','Networking','Privacy'],
           tweaks:[['game_mode','Game Mode','Performance'],['vrr','Variable refresh rate','Graphics'],
@@ -99,7 +103,22 @@ const assert = require('assert');
     await page.click('[data-filter="Networking"]');
     assert.equal(await page.locator('#filterName').innerText(),'Networking');
     assert.equal(await page.evaluate(()=>H('page-tweaks').getAnimations({subtree:true}).length),0);
+    await nav('System Info').click();
+    await page.click('[data-sec="Storage"]');
+    await page.click('[data-sec="CPU"]');
+    assert.deepEqual(await page.evaluate(()=>reads.map(read=>read.name)),['CPU','Storage']);
+    await page.evaluate(()=>reads[0].resolve([[['Name','Current CPU']]]));
+    await page.waitForFunction(()=>H('sysBody').textContent.includes('Current CPU'));
+    await page.evaluate(()=>reads[1].resolve([[['Model','Late disk']]]));
+    assert.match(await page.innerText('#sysBody'),/Current CPU/);
+    await page.click('[data-sec="Storage"]');
+    assert.match(await page.innerText('#sysBody'),/Late disk/);
+    await page.evaluate(()=>refreshAll());
+    await page.evaluate(()=>refreshAll());
+    await page.evaluate(()=>reads[3].resolve([[['Model','New disk']]]));
+    await page.evaluate(()=>reads[2].resolve([[['Model','Old disk']]]));
+    assert.match(await page.innerText('#sysBody'),/New disk/);
     assert.deepEqual(errors,[]);
-    console.log('PASS: shared cleanup, retry, empty result, directional tab motion, interruption, pins, search, keyboard focus and reduced motion.');
+    console.log('PASS: shared cleanup, retry, empty result, directional tab motion, interruption, pins, search, focus, reduced motion and late hardware results.');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exit(1);});

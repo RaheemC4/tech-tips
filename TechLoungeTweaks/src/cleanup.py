@@ -1,5 +1,7 @@
 """Disk cleanup - find and remove safe-to-delete junk."""
 
+import ctypes
+import functools
 import os
 import shutil
 import subprocess
@@ -104,10 +106,35 @@ def _unsafe_path(path):
         current = parent
 
 
+@functools.cache
+def _scanner():
+    # Load only our bundled binary. Source runs and older packages use Python.
+    if not getattr(sys, "frozen", False):
+        return None
+    try:
+        dll = os.path.join(sys._MEIPASS, "tlt_scan.dll")
+        scan_tree = ctypes.CDLL(dll).scan_tree_v1
+        scan_tree.argtypes = (ctypes.c_wchar_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_uint64))
+        scan_tree.restype = ctypes.c_int
+        return scan_tree
+    except (OSError, AttributeError):
+        return None
+
+
 def _dir_size(path, match=None):
     """Read the size from directory entries. Deletion still checks each path separately."""
     if _unsafe_path(path) or _is_self(path):
         return 0, 0
+    # Filtered scans and trees containing our own files need per-entry exclusions.
+    root = os.path.normcase(os.path.abspath(path)).rstrip(os.sep) + os.sep
+    if not match and not any(folder.startswith(root) for folder in SELF_DIRS):
+        scanner = _scanner()
+        if scanner is not None:
+            directory = os.path.abspath(path)
+            units = len(directory.encode("utf-16-le", "surrogatepass")) // 2
+            result = (ctypes.c_uint64 * 2)()
+            if scanner(directory, units, result):
+                return result[0], result[1]
     total = files = 0
     pending = [path]
     while pending:
@@ -136,7 +163,26 @@ def _dir_size(path, match=None):
     return total, files
 
 
+class _BinInfo(ctypes.Structure):
+    _fields_ = [('cbSize', ctypes.c_uint32), ('size', ctypes.c_int64),
+                ('count', ctypes.c_int64)]
+
+
 def _recycle_size():
+    # Ask the shell for this user's bin, excluding other accounts and metadata.
+    try:
+        info = _BinInfo(ctypes.sizeof(_BinInfo))
+        query = ctypes.windll.shell32.SHQueryRecycleBinW
+        query.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(_BinInfo)]
+        query.restype = ctypes.c_long
+        if query(None, ctypes.byref(info)) == 0 and info.size >= 0 and info.count >= 0:
+            return info.size, info.count
+    except (AttributeError, OSError):
+        pass
+    return _recycle_size_fallback()
+
+
+def _recycle_size_fallback():
     cmd = ("$s=0; foreach($d in (Get-PSDrive -PSProvider FileSystem)) { "
            "$p = Join-Path $d.Root '$Recycle.Bin'; if (Test-Path $p) { "
            "$s += (Get-ChildItem $p -Recurse -Force -ErrorAction "
@@ -174,6 +220,19 @@ def scan(progress=None):
     if progress:
         progress("Done", 1.0)
     return out
+
+
+def summary():
+    """One scan result format for the desktop and the tray."""
+    items = scan()
+    total, used, free = drive_usage("C")
+    return {
+        "items": [{"id": cid, "name": n, "default": d, "desc": ds,
+                   "bytes": b, "files": f, "human": human(b)}
+                  for cid, (n, _, _, d, ds, b, f) in zip(CATEGORY_IDS, items)],
+        "disk": {"total": total, "used": used, "free": free,
+                 "totalH": human(total), "usedH": human(used), "freeH": human(free)},
+    }
 
 
 def _remove_file(path):

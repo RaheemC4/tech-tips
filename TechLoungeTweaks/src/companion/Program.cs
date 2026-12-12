@@ -225,6 +225,16 @@ sealed class Tray : ApplicationContext {
         Task.Run(async()=>{
             try {
                 if(Preview){await Task.Delay(1200);Post(()=>{job.Running=false;job.Message="Preview complete.";RefreshJob(action);});return;}
+                if(action=="plans"){
+                    Dictionary<string,object> result=null;
+                    try { result=PowerPlans.Read(); }
+                    catch(DllNotFoundException) {}
+                    catch(EntryPointNotFoundException) {}
+                    if(result!=null){
+                        Post(()=>FinishJob(action,job,result));
+                        return;
+                    }
+                }
                 var security=new PipeSecurity();
                 security.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User,PipeAccessRights.FullControl,AccessControlType.Allow));
                 security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null),PipeAccessRights.ReadWrite,AccessControlType.Allow));
@@ -245,7 +255,7 @@ sealed class Tray : ApplicationContext {
                                 if(line.Length>1024*1024)throw new IOException("Action result too large.");
                                 var message=Program.Json.Deserialize<Dictionary<string,object>>(line);
                                 var data=message["data"] as Dictionary<string,object>;
-                                if(message.ContainsKey("done")) {Post(()=>{job.Failed=data.ContainsKey("error")||data.ContainsKey("__error__");if(!job.Failed||job.Result==null)job.Result=data;job.Running=false;job.Message=Describe(action,data);if(action=="power"&&data.ContainsKey("plans"))Jobs["plans"]=job;RefreshJob(action);});break;}
+                                if(message.ContainsKey("done")) {Post(()=>FinishJob(action,job,data));break;}
                                 if(data!=null)Post(()=>ApplyProgress(action,job,data));
                             }
                         }
@@ -253,6 +263,14 @@ sealed class Tray : ApplicationContext {
                 }
             }catch(Exception ex){Post(()=>{job.Running=false;job.Failed=true;job.Message=ex is System.ComponentModel.Win32Exception?"Action cancelled or Windows permission was denied.":ex.Message;RefreshJob(action);});}
         });
+    }
+    void FinishJob(string action,Job job,Dictionary<string,object> data){
+        job.Failed=data.ContainsKey("error")||data.ContainsKey("__error__");
+        if(!job.Failed||job.Result==null)job.Result=data;
+        job.Running=false;
+        job.Message=Describe(action,data);
+        if(action=="power"&&data.ContainsKey("plans"))Jobs["plans"]=job;
+        RefreshJob(action);
     }
     internal void ApplyProgress(string action,Job job,Dictionary<string,object> data){
         bool changed=false;object raw;if(action=="connection"&&data.TryGetValue("res",out raw)&&raw is Dictionary<string,object>){job.Result=(Dictionary<string,object>)raw;changed=true;}

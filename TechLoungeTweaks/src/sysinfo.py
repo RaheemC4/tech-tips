@@ -34,22 +34,31 @@ def _s(v):
     return str(v).strip()
 
 
-def cpu():
-    fields = ("Name", "NumberOfCores", "NumberOfLogicalProcessors",
-              "MaxClockSpeed", "L3CacheSize", "SocketDesignation")
-    columns = ",".join(fields)
+def read_wmi(table, columns, namespace=r"root\cimv2"):
+    """Only called with fixed read queries from the app, never bridge input."""
+    import clr
+    clr.AddReference("System.Management")
+    from System.Management import ManagementObjectSearcher
+    fields = columns.split(",")
+    with ManagementObjectSearcher(namespace, f"SELECT {columns} FROM {table}") as searcher:
+        with searcher.Get() as results:
+            rows = []
+            for item in results:
+                with item:
+                    rows.append({key: item[key] for key in fields})
+            return rows
+
+
+def win32(table, columns):
     try:
-        import clr
-        clr.AddReference("System.Management")
-        from System.Management import ManagementObjectSearcher
-        with ManagementObjectSearcher("SELECT " + columns + " FROM Win32_Processor") as searcher:
-            with searcher.Get() as processors:
-                rows = []
-                for processor in processors:
-                    with processor:
-                        rows.append({key: processor[key] for key in fields})
+        return read_wmi(table, columns)
     except Exception:
-        rows = _q("Get-CimInstance Win32_Processor | Select-Object " + columns)
+        return _q(f"Get-CimInstance {table} | Select-Object {columns}")
+
+
+def cpu():
+    rows = win32("Win32_Processor", "Name,NumberOfCores,NumberOfLogicalProcessors,"
+                 "MaxClockSpeed,L3CacheSize,SocketDesignation")
     out = []
     for r in rows:
         out.append([
@@ -65,10 +74,8 @@ def cpu():
 
 
 def mainboard():
-    bb = _q("Get-CimInstance Win32_BaseBoard | Select-Object Manufacturer,"
-            "Product,SerialNumber")
-    bios = _q("Get-CimInstance Win32_BIOS | Select-Object SMBIOSBIOSVersion,"
-              "Manufacturer,ReleaseDate")
+    bb = win32("Win32_BaseBoard", "Manufacturer,Product")
+    bios = win32("Win32_BIOS", "SMBIOSBIOSVersion,Manufacturer,ReleaseDate")
     b = bb[0] if bb else {}
     v = bios[0] if bios else {}
     date = _s(v.get("ReleaseDate"))
@@ -84,11 +91,9 @@ def mainboard():
 
 
 def memory():
-    total = _q("Get-CimInstance Win32_ComputerSystem "
-               "| Select-Object TotalPhysicalMemory")
-    sticks = _q("Get-CimInstance Win32_PhysicalMemory | Select-Object "
-                "BankLabel,DeviceLocator,Capacity,Speed,ConfiguredClockSpeed,"
-                "Manufacturer,PartNumber")
+    total = win32("Win32_ComputerSystem", "TotalPhysicalMemory")
+    sticks = win32("Win32_PhysicalMemory", "BankLabel,DeviceLocator,Capacity,"
+                   "Speed,ConfiguredClockSpeed,Manufacturer,PartNumber")
     out = []
     if total:
         out.append([("Total capacity",
@@ -107,10 +112,8 @@ def memory():
 
 
 def graphics():
-    rows = _q("Get-CimInstance Win32_VideoController | Select-Object Name,"
-              "DriverVersion,DriverDate,PNPDeviceID,VideoProcessor,"
-              "CurrentHorizontalResolution,CurrentVerticalResolution,"
-              "CurrentRefreshRate")
+    rows = win32("Win32_VideoController", "Name,DriverVersion,PNPDeviceID,VideoProcessor,"
+                 "CurrentHorizontalResolution,CurrentVerticalResolution,CurrentRefreshRate")
     available = adapters()
     out = []
     for r in rows:
@@ -130,9 +133,13 @@ def graphics():
     return out
 
 
-def storage():
-    disks = _q("Get-CimInstance Win32_DiskDrive | Select-Object Model,Size,"
-               "InterfaceType,MediaType,Partitions,SerialNumber")
+def disk_inventory():
+    return win32("Win32_DiskDrive", "Model,Size,InterfaceType,MediaType,Partitions")
+
+
+def storage(disks=None):
+    if disks is None:
+        disks = disk_inventory()
     phys = _q("Get-PhysicalDisk | Select-Object FriendlyName,MediaType,"
               "BusType,HealthStatus")
     kind = {}
@@ -182,8 +189,7 @@ def network():
 
 
 def windows():
-    rows = _q("Get-CimInstance Win32_OperatingSystem | Select-Object Caption,"
-              "Version,BuildNumber,OSArchitecture,InstallDate,LastBootUpTime")
+    rows = win32("Win32_OperatingSystem", "Caption,Version,BuildNumber,OSArchitecture")
     r = rows[0] if rows else {}
     return [[
         ("Edition", _s(r.get("Caption"))),
