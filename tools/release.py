@@ -304,6 +304,7 @@ def prepare(background_only=False):
     run([node, APP / 'tools/test-defender-removal-ui.js'], env=env)
     run([node, APP / 'tools/test-debloat-ui.js'], env=env)
     run([node, APP / 'tools/test-review-fixes-ui.js'], env=env)
+    run([node, APP / 'tools/test-device-drivers-ui.js'], env=env)
     run([node, APP / 'tools/test-live-tweak-progress-ui.js'], env=env)
     run([sys.executable, ROOT / 'tools/test-tweak-progress.py'])
     run([node, ROOT / 'tools/test-tweak-progress-ui.js'], env=env)

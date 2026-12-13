@@ -1,12 +1,14 @@
 # Tech Lounge Tweaks
 
-Tune Windows 11 one setting at a time or customise a preset. Clean up files, test your connection and check for GPU drivers straight from the system tray.
+Tune Windows 11 one setting at a time or customise a preset. Check your PC’s drivers in one place, then review each update before installing it. The system tray keeps your cleanup estimate, last speed test, restore point and GPU driver status within reach.
 
-**[Download for Windows 11 x64](https://github.com/RaheemC4/tech-tips/releases/latest/download/TechLoungeTweaks.zip)** · [Full guide](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) · [Release notes](https://github.com/RaheemC4/tech-tips/blob/main/RELEASE-NOTES.md) · [Watch in 4K](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
+**[Download for Windows 11 x64](https://github.com/RaheemC4/tech-tips/releases/latest/download/TechLoungeTweaks.zip)** · [Full guide](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) · [Release notes](https://github.com/RaheemC4/tech-tips/blob/main/RELEASE-NOTES.md) · [Download the 4K tour](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
 
-https://github.com/user-attachments/assets/5d028ae5-b98c-4199-b7cd-ddc3d2dca4a1
+https://github.com/user-attachments/assets/72d28281-7e4b-4e01-a2de-4cbe19304bdb
 
-*The 59-second tour and screenshots use sample readings. The OpenMouse scene uses the [publisher’s preview](https://github.com/OpenMouse-Project/Desktop/blob/v1.8.0/docs/screenshots/overview.jpg).*
+**0:00** Tray and GPU checks · **0:17** Overview · **0:28** Recommended · **0:45** Drivers · **0:57** Extra tools · **1:05** Updates
+
+*The 70-second tour and screenshots use sample readings. The OpenMouse scene uses the [publisher’s preview](https://github.com/OpenMouse-Project/Desktop/blob/v1.8.0/docs/screenshots/overview.jpg).*
 
 > [!CAUTION]
 > Tech Lounge is unsigned. The bundled Driver Booster and TreeSize executables have been modified and their publisher signatures are invalid. Their safety and licences have not been verified. [Review the bundle notes](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) before installing.
@@ -28,16 +30,26 @@ Press **Ctrl + K** to search or browse a category. Pin up to six switches to Ove
 
 ## Orbit Alpine in the system tray
 
-Click the tray icon to see **Home**. Change your power plan at the top. The four readouts show space you could free, your last speed test, the last restore point created here and GPU driver status. Use the bottom tabs for details. Scans, speed tests and downloads keep running when you switch tabs or dismiss the panel.
+Click the tray icon to see **Home**. Change your power plan at the top and use the bottom tabs for details. Scans, speed tests and downloads continue when you switch tabs or dismiss the panel. The four indicators pause when you leave Home and resume where you left off. Tapping Home again keeps the animation running.
 
 | Home | Cleanup | Drivers |
 | :---: | :---: | :---: |
-| ![Home showing the power plan and quick actions](docs/companion.png) | ![Cleanup with selected files and the space they occupy](docs/tray-cleanup.png) | ![Drivers comparing installed and available versions](docs/tray-drivers-update.png) |
+| ![Home showing the power plan, space to free, download speed, last restore point and GPU update](docs/companion.png) | ![Cleanup with selected files and the space they occupy](docs/tray-cleanup.png) | ![Drivers comparing installed and available versions](docs/tray-drivers-update.png) |
 
 - **Home** shows the full cleanup estimate. **Cleanup** shows how much you’ve selected. **Clean up** shows your selection for review. Only **Delete** removes files.
 - **Speed** shows live download and upload speeds, plus how long your connection takes to respond under load.
 - **Restore** creates a restore point on demand.
-- **Drivers** compares your installed version with the vendor’s latest release. On supported desktop GeForce cards, Windows alerts you once per new Game Ready release. Click the alert to review it. **Download now** saves the driver to your Downloads folder, verifies it and opens NVIDIA setup. You choose whether to install.
+- **Drivers** checks supported desktop GeForce cards automatically from sign-in. Home shows **Checking…**, then **Up to date** or **Update ready** after a successful check. Windows alerts you once per new Game Ready release. Click the alert to review it or choose **Download now** to save the driver to your Downloads folder, verify it and open NVIDIA setup. You choose whether to install.
+
+## Check drivers for all devices
+
+1. Open **Drivers** in the desktop app. Filter by category or search by device, provider or version, even offline. Select a row to see the driver file.
+2. Select **Check for updates** to ask Windows Update for drivers. This scan runs only when requested. You can cancel it or browse the app while it runs.
+3. Choose **Review** to compare versions. **Download and install** checks that the update still matches your device before installing that one driver. You choose when to restart.
+
+![Drivers page showing an example audio update and a searchable device list](docs/drivers.png)
+
+The graphics section checks directly with the manufacturer. For drivers that need attention in Windows, open **Driver tools** to reach Windows Update, Device Manager or update history. IObit Driver Booster remains available as a backup. The built-in scan works independently.
 
 ## Keep your tools together
 

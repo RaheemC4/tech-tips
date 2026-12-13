@@ -1,3 +1,15 @@
+## Tray Home
+
+- Home now shows the automatic NVIDIA driver check on supported desktop GeForce cards. You can see when an update is available without opening Drivers or keeping a notification around.
+- Pressing the active tab again keeps the current animation running. The four Home indicators move more smoothly, ease into and out of busy states and resume where they left off when you return. They pause off Home and respect **Reduce motion**.
+
+## Drivers for all devices
+
+- Search the drivers already on your PC, even offline. Group devices by category and expand a row for the driver file, version and date.
+- Select **Check for updates** to search Windows Update. The check runs on demand and can be cancelled. Switch pages and come back to see the result.
+- Review one eligible driver at a time. **Download and install** rechecks the offer and device before making changes. Windows may request input. You choose when to restart.
+- Graphics checks, NVIDIA alerts and vendor downloads stay separate. **Driver tools** includes Device Manager, Windows Update, update history and the optional IObit backup. The built-in scan never starts IObit.
+
 ## OpenMouse Desktop and floating dialogs
 
 - Choose **OpenMouse Desktop** in **More tools → Extra tools** or **Updates**. The native app opens inside Tech Lounge with no separate setup or browser step. This build includes version 1.8.0 and checks its executable before launch.
@@ -7,7 +19,7 @@
 
 ## Orbit Alpine tray
 
-- The [new README](https://github.com/RaheemC4/tech-tips#readme) includes a 59-second video tour of the tray, dashboard and floating tools, with a separate 4K version.
+- The [70-second video tour](https://github.com/RaheemC4/tech-tips#readme) shows automatic GPU checks on Home and the new Drivers walkthrough at **0:45**. The README also links to a 4K copy.
 - Home now shows four read-only summaries beneath the power plan. The animated icons pause when you leave Home and honour Reduce motion. **Space to free** includes every category. Cleanup confirms only the files you select.
 - Use **… → Updates** to check the app version and follow progress without opening the dashboard. The menu hides actions already on screen.
 - Switch between Home, Cleanup, Speed, Restore and Drivers from the bottom of the tray. Your scan, speed test or driver download continues when you switch tools.

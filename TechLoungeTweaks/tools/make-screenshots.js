@@ -92,6 +92,17 @@ function showDashboard({profile,specs}){
    await p.evaluate(({NV,CAT,DEBLOAT})=>{document.body.classList.remove('booting','booting-slow');
   const bl=document.getElementById('bootlayer');if(bl)bl.remove();window.__gpu='nvidia';window.__CAT=CAT;
   window.api=async(n)=>{
+    if(n==='device_inventory')return {devices:[
+      ['Graphics','NVIDIA GeForce RTX 4080','NVIDIA','32.0.15.6094','2025-01-24',1,'560.94'],
+      ['Audio','Audio processor','Example Audio','2.4.1','2025-11-09',1],
+      ['Network','Wi-Fi 6 adapter','Example Wireless','23.10.0.1','2025-09-08',1],
+      ['Storage','Standard NVM Express controller','Microsoft','10.0.26100.1','2006-06-21',2],
+      ['Accessories','USB input device','Microsoft','10.0.26100.1','2006-06-21',6],
+      ['System','PCI Express Root Port','Microsoft','10.0.26100.1','2006-06-21',8]
+    ].map(([group,name,provider,version,date,count,displayVersion])=>({group,name,provider,version,date,count,displayVersion}))};
+    if(n==='check_drivers')return {gpus:[{name:'NVIDIA GeForce RTX 4080',installed:'560.94',status:'current'}]};
+    if(n==='scan_device_drivers')return {ok:true,offers:[{key:'sample',name:'Audio processor',
+      title:'Audio driver (2.5.0)',provider:'Example Audio',date:'2026-01-15',installed:'2.4.1'}]};
     if(n==='debloat_status')return{ok:true,build:26200,items:DEBLOAT};
     if(n==='windows_status')return{ok:true,name:'Microsoft Windows 11 Pro',edition:'Professional',version:'25H2',build:'26200',activated:true};
     if(n==='windows_editions')return{ok:true,name:'Microsoft Windows 11 Pro',current:'Professional',targets:['Education','ProfessionalCountrySpecific','ProfessionalEducation','ProfessionalSingleLanguage','ProfessionalWorkstation','Enterprise','EducationN','EnterpriseN']};
@@ -133,6 +144,11 @@ function showDashboard({profile,specs}){
  await p.evaluate(()=>show('System'));await p.waitForTimeout(300);await p.locator('.card.tweak[data-key="pause_windows_updates"]').screenshot({path:D+'pause-windows-updates.png'});
  await p.evaluate(()=>show('Presets'));await p.waitForTimeout(450);await p.screenshot({path:D+'presets.png'});
  await p.evaluate(()=>show('Performance'));await p.waitForTimeout(700);await p.screenshot({path:D+'tweaks.png'});
+ await p.evaluate(()=>show('Drivers'));
+ await p.click('#driverScan');
+ await p.waitForSelector('#driverOffers [data-offer]');
+ await p.evaluate(()=>Promise.all(H('page-generic').getAnimations().map(a=>a.finished)));
+ await p.screenshot({path:D+'drivers.png'});
  await p.evaluate(()=>show('NVIDIA Profile'));await p.waitForTimeout(1200);await p.screenshot({path:D+'nvidia.png'});
  await p.evaluate(()=>{window.__gpu='amd';show('NVIDIA Profile');});await p.waitForTimeout(1000);await p.screenshot({path:D+'nvidia-amd.png'});
  await p.evaluate(()=>{window.__gpu='nvidia';show('Defender');});await p.waitForTimeout(900);await p.screenshot({path:D+'defender.png'});

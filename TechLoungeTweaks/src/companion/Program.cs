@@ -160,6 +160,7 @@ sealed class Tray : ApplicationContext {
     internal bool Exiting { get {return exiting;} }
     readonly System.Threading.Timer updateTimer;
     readonly DriverWatch driverWatch;
+    internal DriverStatus? AutomaticDrivers {get;private set;}
     readonly EventWaitHandle driverClick;
     readonly RegisteredWaitHandle driverWait;
     bool desktopWaiting;
@@ -167,9 +168,12 @@ sealed class Tray : ApplicationContext {
     Icon trayImage;
     bool disposed,iconActive,iconLight;Color iconAccent; public bool Updating;public bool UpdateAvailable;
     public Tray(bool preview):this(preview,true){}
-    public Tray(bool preview,bool automaticUpdates) {
+    public Tray(bool preview,bool connectToShell) {
         Preview=preview; LoadTheme(); dispatch.CreateControl();
         if(preview) {Jobs["plans"]=new Job{Result=new Dictionary<string,object>{{"plans",new object[]{new Dictionary<string,object>{{"id","balanced"},{"name","Balanced"},{"active",true}}}}}};return;}
+        // Background checks use real worker results without creating a second
+        // tray icon or consuming events intended for the installed companion.
+        if(!connectToShell)return;
         icon=new NotifyIcon{Text="Tech Lounge Tweaks"};
         UpdateIcon(false);icon.Visible=true;
         SystemEvents.UserPreferenceChanged+=DesktopAppearanceChanged;
@@ -190,19 +194,25 @@ sealed class Tray : ApplicationContext {
         applyWait=ThreadPool.RegisterWaitForSingleObject(apply,(s,t)=>CheckUpdates("desktop"),null,-1,false);
         reopenWait=ThreadPool.RegisterWaitForSingleObject(reopen,(s,t)=>Post(()=>{if(!exiting)OpenApp();}),null,-1,false);
         // Check shortly after startup; a timer keeps the idle companion asleep.
-        if(automaticUpdates){
-            updateTimer=new System.Threading.Timer(s=>CheckUpdates("scheduled"),null,TimeSpan.FromSeconds(30),System.Threading.Timeout.InfiniteTimeSpan);
-            available=Notification("UpdateAvailable",EventResetMode.AutoReset);
-            availableWait=ThreadPool.RegisterWaitForSingleObject(available,(s,t)=>CheckUpdates("offer"),null,-1,false);
-            if(File.Exists(Path.Combine(Program.Root,"current.txt"))){
-                driverWatch=new DriverWatch();
-                driverClick=Notification("DriverClick",EventResetMode.AutoReset);
-                driverWait=ThreadPool.RegisterWaitForSingleObject(driverClick,(s,t)=>ResumeDriverClick(),null,-1,false);
-            }
+        updateTimer=new System.Threading.Timer(s=>CheckUpdates("scheduled"),null,TimeSpan.FromSeconds(30),System.Threading.Timeout.InfiniteTimeSpan);
+        available=Notification("UpdateAvailable",EventResetMode.AutoReset);
+        availableWait=ThreadPool.RegisterWaitForSingleObject(available,(s,t)=>CheckUpdates("offer"),null,-1,false);
+        if(File.Exists(Path.Combine(Program.Root,"current.txt"))){
+            AutomaticDrivers=DriverStatus.Checking;
+            driverWatch=new DriverWatch(status=>Post(()=>DriverChecked(status)));
+            driverClick=Notification("DriverClick",EventResetMode.AutoReset);
+            driverWait=ThreadPool.RegisterWaitForSingleObject(driverClick,(s,t)=>ResumeDriverClick(),null,-1,false);
         }
     }
     static EventWaitHandle Notification(string name,EventResetMode mode){
         return new EventWaitHandle(false,mode,"Local\\TechLounge"+name+"-"+Program.Sid);
+    }
+    internal void DriverChecked(DriverStatus status){
+        Job job;
+        if(Jobs.TryGetValue("drivers",out job)&&(job.Running||status==DriverStatus.Manual))return;
+        if(AutomaticDrivers==status)return;
+        AutomaticDrivers=status;
+        if(Window!=null&&!Window.IsDisposed)Window.RefreshHomeDriver();
     }
     internal void ResumeDriverClick(){Post(DriverClicked);}
     internal bool WaitForDriverClick(string uri){
@@ -314,6 +324,7 @@ sealed class Tray : ApplicationContext {
         Job existing;if(Jobs.TryGetValue(action,out existing)&&existing.Running)return;
         if(exiting)return;
         if(Updating){Jobs[action]=new Job{Message="The updater is busy. Try again shortly."};RefreshJob(action);return;}
+        if(action=="drivers")AutomaticDrivers=null;
         bool keepResults=existing!=null&&(action=="plans"||
             (action=="drivers"&&payload==null&&existing.Result!=null&&existing.Result.ContainsKey("gpus")));
         var job=new Job{Running=true,Message=Job.Starting(action),Result=keepResults?existing.Result:null};

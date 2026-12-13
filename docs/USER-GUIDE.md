@@ -61,6 +61,8 @@ On **Home**, choose a power plan at the top. The four readouts below it are for 
 
 Use the bottom tabs to move between **Home**, **Cleanup**, **Speed**, **Restore** and **Drivers**. Press **Esc** to return home. **Start test** begins the connection test and **Create point** asks Windows to save a restore point. Opening either tab lets you review it first.
 
+For supported desktop GeForce cards, the companion checks NVIDIA when it starts and about once a minute while online. **Home** shows **Checking…** during the first lookup, then **Up to date** or **Update ready**. Dismissing a notification leaves the update visible on Home until the driver is installed. **Unavailable** means the check could not be verified. **Manual check** means the automatic check does not cover your card. Open **Drivers** for details. The tray never starts a download or an all-device Windows Update scan just by opening Home.
+
 In **Drivers**, select the circular arrows to check again. The previous readings stay visible. **Couldn’t verify** means the tray could not confirm the latest release. If a check fails, **Last result** identifies older readings. Downloads stay disabled until the tray can verify the update.
 
 The tray uses a private copy of Inter, the same typeface as the desktop app. The main action uses a saturated version of your chosen accent colour. The tab bar stays in place when the window expands.
@@ -102,7 +104,7 @@ server-owned category IDs and skips symbolic links/junctions and protected app f
 
 [![Tech Lounge Tweaks video preview](https://raw.githubusercontent.com/RaheemC4/tech-tips/main/docs/techlounge-feature-tour-poster.png)](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
 
-[Watch the 59-second 4K tour](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4) to see the five tray tabs, tweak categories, disk cleanup, Recommended review, floating OpenMouse Desktop and Updates. The tour uses sample data, an original soundtrack and a [publisher preview of OpenMouse](https://github.com/OpenMouse-Project/Desktop/blob/v1.8.0/docs/screenshots/overview.jpg).
+[Watch the 70-second tour in the README](https://github.com/RaheemC4/tech-tips#readme) or [download the 4K video](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4). The opening shows the automatic GeForce check. At **0:45**, see how to filter devices, check Windows Update and compare driver versions. The tour uses sample data, an original soundtrack and a [publisher preview of OpenMouse](https://github.com/OpenMouse-Project/Desktop/blob/v1.8.0/docs/screenshots/overview.jpg).
 
 Rapid floating-tool drags retain movements that arrive while the host is catching up.
 
@@ -487,7 +489,27 @@ opens, so switching tabs is instant.
   anti-cheat keeps working. Every change is written to a rollback file.
 - **Disk Cleanup** - temp files, Windows Update cache, delivery optimization,
   crash dumps, thumbnails. Shows size per item, you pick what goes.
-- **Drivers** - checks your installed NVIDIA driver against the latest
+- **Drivers** lists connected devices by category. Search for a name, provider,
+  version or driver file. Matching devices with the same driver and status share
+  a row. Expand it to see the file, device class and any reported problem code.
+  You can read the list offline.
+
+  Choose **Check for updates** to search the Windows Update source configured
+  on your PC. You can change pages or cancel the search. “No drivers offered”
+  means Windows Update found none. A manufacturer may still have a newer driver.
+
+  Choose **Review** to see the offer. Save your work before choosing **Download
+  and install**. Tech Lounge checks the offer again and checks the device before
+  downloading and installing. If either changes, run a new check. Windows may
+  ask for input. Wait for installation to finish before closing the app. If a
+  restart is needed, you choose when to restart.
+
+  Firmware, uncertain matches and drivers needing additional terms are left
+  to Windows. **Driver tools** opens Device Manager, optional updates or update
+  history. IObit Driver Booster remains a manual backup. See the bundled tool
+  warning below before using it.
+
+  The graphics section checks your installed NVIDIA driver against the latest
   release from NVIDIA's own lookup service. Versions are compared as numbers,
   so a beta or hotfix that is *newer* than the public release is reported as
   ahead rather than as an update you are missing.

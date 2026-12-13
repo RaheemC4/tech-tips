@@ -225,6 +225,49 @@ static class PopupMotionChecks {
             Require(reading!=null&&reading.Visible&&!reading.TabStop,"Missing read-only Home status for "+route);
         }
     }
+    static void HomeContinuity(){
+        using(var tray=new Tray(true))using(var popup=new Popup(tray)){
+            tray.Window=popup;popup.Show();Pump(240);
+            var home=Dock(popup,"Home");
+            var gpu=Reading(popup,"drivers");
+            var grid=(TrayReadings)gpu.Parent;
+            double angle=gpu.Orbit.Angle;
+            for(int i=0;i<10;i++){
+                home.PerformClick();Pump(18);
+                Require(Reading(popup,"drivers")==gpu&&!gpu.IsDisposed,"Re-selecting Home restarted the indicators");
+            }
+            Require(grid.Animating==PopupMotion.Enabled(),"Home ignored the motion preference");
+            Require((angle!=gpu.Orbit.Angle)==grid.Animating,"Home motion did not match its timer");
+            angle=gpu.Orbit.Angle;
+            tray.DriverChecked(DriverStatus.Checking);
+            Require(gpu.Busy&&gpu.Orbit.Angle==angle,"Starting a check moved the orbit");
+            Pump(55);
+            angle=gpu.Orbit.Angle;
+            tray.DriverChecked(DriverStatus.Current);
+            Require(!gpu.Busy&&gpu.Orbit.Angle==angle,"Completing a check moved the orbit");
+            popup.Render();
+            Require(Reading(popup,"drivers").Orbit.Angle==angle,"A layout refresh reset the orbit");
+            Require(!grid.Animating,"Layout refresh left an old timer running");
+            grid=(TrayReadings)Reading(popup,"drivers").Parent;
+            Dock(popup,"Speed").PerformClick();Pump(38);
+            Require(!grid.Animating,"Home timer kept running on another tab");
+            home.PerformClick();
+            var returning=Reading(popup,"drivers");
+            Require(returning.Orbit.Angle==angle,"Returning Home jumped to a different phase");
+            Pump(65);
+            home.PerformClick();
+            Require(Reading(popup,"drivers")==returning,"Home click interrupted a returning transition");
+            Require((returning.Orbit.Angle!=angle)==PopupMotion.Enabled(),"Home did not resume its previous motion");
+            var preference=typeof(PopupMotion).GetField("reduceMotion",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+            try{
+                preference.SetValue(null,true);
+                popup.Render();
+                var still=Reading(popup,"drivers");
+                angle=still.Orbit.Angle;Pump(70);
+                Require(!((TrayReadings)still.Parent).Animating&&still.Orbit.Angle==angle,"Reduce motion kept animating Home");
+            }finally{PopupMotion.ReloadPreference();}
+        }
+    }
     static void DownloadWhileBrowsing(){
         // Drive the real click handlers with preview jobs. No worker or installer runs.
         using(var tray=new Tray(true))using(var popup=new Popup(tray)){
@@ -602,9 +645,10 @@ static class PopupMotionChecks {
     [STAThread] static int Main(string[] args){
         try{PopupDpi.Enable();Application.EnableVisualStyles();
             navigationOnly=args.Length>1&&args[1]=="--navigation-only";
+            HomeContinuity();
             if(navigationOnly){
                 CleanupFooter();ResponsiveProgress();ConnectionResults();
-                File.WriteAllText(args[0],"PASS: read-only Home, Updates menu, tab navigation, cleanup totals and selection, background progress and connection results. No screen capture or app actions ran.");
+                File.WriteAllText(args[0],"PASS: Home animation continuity, read-only indicators, Updates menu, tab navigation, cleanup totals and selection, background progress and connection results. No screen capture or app actions ran.");
                 return 0;
             }
             if(args.Length>1&&args[1]=="--pages-only"){LoadingNavigation();LoadingIcons();Appearance();CleanupFooter();TransitionPixels();ResponsiveProgress();ConnectionResults();File.WriteAllText(args[0],"PASS: one correct heading icon on every running action, compact progress, cleanup layout, persistent footer geometry/pixels, background navigation and independent connection results. No app actions ran.");return 0;}LoadingNavigation();LoadingIcons();Motion();PageMotion();AtomicRedraw();Dropdown();Appearance();CleanupFooter();TransitionPixels();ResponsiveProgress();ConnectionResults();File.WriteAllText(args[0],"PASS: driver refresh movement and retained results, menu gutters, anchored native entrance, opacity frames, exact settling, close/reopen continuity, reduced motion, dropdown dismissal-click guard, rounded menu sizing, all cleanup rows visible together, stable non-overlapping footer through loading and animated reversal, selection enablement, selection persistence, inline power selection, 200 progress updates without replacing navigation controls, background navigation, bounded page motion frames, animated height, rapid reversal, reduced page motion, atomic redraw without intermediate paints, persistent chrome HWNDs, native footer/page pixel comparisons during rapid navigation, bottom-anchored popup and footer throughout every navigation frame, theme updates, partial connection results without replacing cards, pending/retry/error states, mixed-DPI fonts and outside dismissal. No app actions ran.");return 0;}

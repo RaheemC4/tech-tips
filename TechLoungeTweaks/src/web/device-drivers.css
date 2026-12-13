@@ -1,0 +1,110 @@
+/* Keep the graphics control and system-wide scan visually distinct. */
+#deviceDrivers {color:var(--text);font-size:13px;overflow-wrap:anywhere;padding-bottom:24px}
+#deviceDrivers :is(h2,h3,p),.drv-dialog :is(h2,h3,p,dl,dd){margin:0}
+#deviceDrivers svg{flex:none;width:17px;height:17px}
+#deviceDrivers :is(p,small),.drv-dialog :is(dt,p,small){color:var(--muted);line-height:1.5}
+#deviceDrivers small,.drv-dialog small{font-size:12px}
+#deviceDrivers :is(h2,h3),.drv-dialog :is(h2,h3){letter-spacing:-.035em}
+#deviceDrivers h2{font-size:21px}
+#deviceDrivers h3,.drv-dialog h3{font-size:16px}
+#deviceDrivers .btn,.drv-dialog .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:38px;border-radius:11px}
+#deviceDrivers .btn:not(.ghost),.drv-dialog .btn:not(.ghost){
+  background:linear-gradient(#367dff,#1151df);color:white;border:1px solid #559aff;
+  box-shadow:inset 0 1px 0 #ffffff21,0 5px 17px #0a4af426
+}
+.drv-hero {
+  background:linear-gradient(90deg,#111a33 0%,#0d1731ee 27%,#0713383d 61%,transparent 83%),
+             url(alpine.webp) 70% 48%/cover;
+  border-radius:20px;box-shadow:inset 0 0 0 1px #b4d3ff15;padding:clamp(22px,3cqw,36px);
+}
+.drv-source{font-size:12px;font-weight:550;display:flex;align-items:center;gap:8px;color:#d0e6ff}
+.drv-source:before{content:'';width:7px;height:7px;border-radius:50%;background:#70ceff;box-shadow:0 0 12px #43baff}
+#deviceDrivers #driverHeadline{color:#fff;font-size:clamp(26px,3.9cqw,42px);letter-spacing:-.047em;margin:11px 0 7px;line-height:1.1}
+#deviceDrivers #driverSummary{color:#e1ecff;max-width:60%;font-size:14px;text-shadow:0 1px 5px #050f27}
+.drv-hero .row{margin-top:19px}
+#deviceDrivers #driverTools{background:#192541db;border:1px solid #abceff32;color:white}
+#deviceDrivers #driverTools:hover{background:#27395c}
+#deviceDrivers .drv-working:disabled{opacity:1}
+@keyframes driver-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.quiet) .show .drv-working svg{animation:driver-spin 1.15s linear infinite}
+  body:not(.quiet) #deviceDrivers summary>svg:last-child{transition:transform .2s ease-out}
+}
+#driverOffers:not(:empty),.drv-graphics,.drv-rows{
+  border:1px solid var(--stroke);background:var(--glass);border-radius:16px;margin-top:12px;overflow:hidden
+}
+#driverOffers article,.gpu-offer,.drv-heading{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+#driverOffers article,.gpu-offer{padding:16px 19px}
+#driverOffers article>div,.gpu-offer>div:first-child{flex:1 1 240px}
+#driverOffers article+article,.gpu-offer,.drv-rows details{border-top:1px solid var(--stroke)}
+#driverOffers p,.gpu-offer p,.drv-heading #driverTotal{margin-top:4px}
+#deviceDrivers summary{cursor:pointer;list-style:none;transition:background .15s}
+#deviceDrivers summary:focus-visible{outline:2px solid var(--accent-3);outline-offset:-3px}
+#deviceDrivers summary:hover,.drv-rows details[open]{background:#abbcfc09}
+#deviceDrivers details[open]>summary>svg:last-child{transform:rotate(180deg)}
+#deviceDrivers summary>svg:last-child{color:var(--muted);height:15px;width:15px}
+.drv-graphics summary{display:flex;align-items:center;gap:10px;padding:15px 19px;font-weight:600}
+.drv-graphics summary>svg:first-child{color:#b5a1ff}
+#drvStatus{flex:1}
+.drv-graphics>.row{padding:12px 19px 15px;border-top:1px solid var(--stroke)}
+#deviceDrivers .drv-graphics small{flex:1 1 200px}
+.drv-heading{margin:26px 0 15px}
+.drv-heading label{display:flex;gap:10px;align-items:center;border-radius:12px;padding:0 12px;
+  width:min(320px,100%);background:var(--glass);border:1px solid var(--stroke);color:var(--muted)}
+.drv-heading label:focus-within{border-color:var(--accent-3)}
+#driverSearch{color:var(--text);font:inherit;background:none;border:none;width:100%;min-width:0;height:41px;padding:0;outline:none;box-shadow:none}
+#driverSearch::placeholder{color:var(--muted)}
+#driverFilters{display:flex;gap:7px;flex-wrap:wrap}
+#driverFilters button{display:flex;align-items:center;gap:8px;padding:8px 12px;font:inherit;font-weight:550;
+  color:var(--muted);background:var(--glass);border:1px solid var(--stroke);border-radius:10px;cursor:pointer;transition:background .16s}
+#driverFilters button:hover{background:#ffffff12;color:var(--text)}
+#driverFilters button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 25%,#10182b);color:white;border-color:var(--accent)}
+#driverFilters button small{font-size:11px;font-variant-numeric:tabular-nums;color:inherit;opacity:.87}
+#driverTable>.btn,.drv-empty{margin-top:15px}
+.drv-empty .btn{margin-left:8px}
+.drv-columns{display:grid;grid-template-columns: minmax(0,2.15fr) 1fr 1fr .82fr 15px;
+ gap:15px;align-items:center;padding:13px 19px;font-variant-numeric:tabular-nums}
+div.drv-columns{color:var(--muted);font-size:12px;font-weight:550;background:#05081d21}
+.drv-name{display:flex;align-items:center;gap:12px}
+.drv-name b,.gpu-offer b{font-size:14px;font-weight:620;letter-spacing:-.012em}
+.drv-name small{display:block;margin-top:3px}
+.drv-name i{flex:none;display:grid;place-items:center;border-radius:11px;width:36px;height:36px;
+ color:#8ebeff;background:color-mix(in srgb,currentColor 11%,transparent);border:1px solid color-mix(in srgb,currentColor 16%,transparent)}
+.drv-name [data-type=Graphics]{color:#bda2ff}
+.drv-name [data-type=Audio]{color:#52e8d3}
+.drv-name [data-type=Storage]{color:#ffc075}
+.drv-name [data-type=Accessories]{color:#91d5f3}
+.drv-extra{display:flex;flex-wrap:wrap;gap:8px 20px;padding:0 19px 16px 67px;color:var(--muted);font-size:12px}
+.drv-extra b{color:var(--text);font-weight:550;margin-left:3px}
+.drv-compact-date{display:none}
+#driverTable strong{color:var(--warn);font-weight:550}
+.modal-card.drv-dialog{width:min(460px,92vw);display:grid;gap:16px;padding:25px 27px;background:#1b202b;border:1px solid #ffffff17;
+  border-radius:20px;color:var(--text);overflow-wrap:anywhere;font-size:14px}
+.drv-dialog h2{font-size:23px}
+.drv-dialog dl{display:flex;gap:18px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.drv-dialog dd{font-weight:620;padding-top:3px}
+.drv-dialog h3{padding-top:18px;border-top:1px solid var(--stroke)}
+.drv-dialog .row:last-child{justify-content:flex-end}
+@container(max-width:820px) {
+  .drv-columns{grid-template-columns:minmax(0,1.9fr) 1fr 1fr 15px;gap:9px;padding:12px}
+  .drv-columns>span:nth-child(4){display:none}
+  .drv-extra{padding-left:60px}
+  .drv-compact-date{display:inline}
+  #deviceDrivers #driverSummary{max-width:72%}
+  #driverFilters{gap:5px}
+  #driverFilters button{padding:7px 8px;gap:5px;font-size:12px}
+}
+@container(max-width:680px) {
+  #driverFilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #driverFilters button{justify-content:center}
+}
+@container(max-width:610px) {
+  .drv-heading label{width:100%}
+  .drv-columns{grid-template-columns:1fr 15px}
+  div.drv-columns{display:none}
+  .drv-columns>span:nth-child(n+2){display:inline;grid-column:1;padding-left:48px;color:var(--muted)}
+  .drv-columns>svg{grid-column:2;grid-row:1}
+  .drv-extra{padding-left:16px}
+  #deviceDrivers #driverSummary{max-width:100%}
+  .drv-hero{background-image:linear-gradient(90deg,#111a33,#07133877),url(alpine.webp)}
+}

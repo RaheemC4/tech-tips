@@ -970,56 +970,46 @@ async function runClean() {
 }
 
 /* ---------------- Drivers ---------------- */
-async function pageDrivers() {
-  pageShell('Graphics Drivers', {crumb:'System › Drivers',
-    text:'Checked live against the vendor every time you open this page.'},
-    `<div class="row" style="margin-bottom:15px">
-      <button class="btn" onclick="pageDrivers()">Check for Updates</button>
-      <span id="drvStatus" style="color:var(--muted);font-size:12px"></span></div>
-     <div id="drvList"><div class="card">Querying vendor...</div></div>
-     <div class="card" style="margin-top:14px"><p style="color:var(--muted);font-size:11.5px;line-height:1.6">
-     The driver saves to your Windows Downloads folder. Once the publisher is verified, the installer opens so you can choose what to install.</p></div>`);
-  const list=H('drvList');
-  const d = await api('check_drivers');
+function pageDrivers() {
+  deviceDrivers.open();
+}
+
+// The dedicated graphics check and verified vendor installer stay independent
+// of Windows Update. Reopening the tab can reuse an in-flight vendor check.
+let graphicsRequest;
+async function loadDriverGraphics() {
+  const list = H('drvList');
+  const refresh = H('drvRefresh');
+  refresh.disabled = true;
+  H('drvStatus').textContent = 'Checking graphics…';
+  graphicsRequest ||= api('check_drivers').finally(() => { graphicsRequest = null; });
+  const d = await graphicsRequest;
   if (!list.isConnected) return;
-  H('drvStatus').textContent = 'Checked at ' + new Date().toLocaleTimeString();
-  if (!d || d.error || !d.gpus) {
-    H('drvList').innerHTML = `<div class="card">Could not check: ${d && d.error || 'unknown'}</div>`;
+  refresh.disabled = false;
+  if (!d || d.error || !Array.isArray(d.gpus)) {
+    H('drvStatus').textContent = 'Could not check graphics. Try again.';
     return;
   }
-  H('drvList').innerHTML = d.gpus.map((g, i) => {
-    // Verdict comes from Python, which compares version NUMBERS. Comparing
-    // the strings here reported an update whenever they merely differed -
-    // including when the installed driver was newer than the listed one.
-    const st = g.status || (g.latest ? 'unknown' : 'unknown');
-    const needsUpdate = st === 'update';
-    const good = st === 'current' || st === 'ahead';
-    const LABEL = { current: 'UP TO DATE', ahead: 'NEWER THAN VENDOR',
-                    update: 'UPDATE AVAILABLE', unknown: 'NOT CHECKED' };
-    return `<div class="card" style="margin-bottom:11px">
-      <div class="row"><b style="font-size:15px">${textEscape(g.name)}</b>
-      <div class="spacer"></div>
-      <span class="badge ${good ? 'on' : ''}"
-        style="${needsUpdate ? 'background:rgba(255,190,61,.14);color:var(--warn)' : ''}">
-        ${LABEL[st] || 'NOT CHECKED'}</span></div>
-      <div class="row" style="margin-top:14px;gap:34px">
-        <div><div class="label">INSTALLED</div>
-          <div style="font-size:19px;font-family:ui-monospace,Consolas,monospace">${textEscape(g.installed)}</div></div>
-        ${g.latest ? `<div><div class="label">LATEST</div>
-          <div style="font-size:19px;font-family:ui-monospace,Consolas,monospace;
-            color:${needsUpdate ? 'var(--warn)' : 'var(--good)'}">${textEscape(g.latest)}</div></div>` : ''}
-      </div>
-      ${st === 'ahead' ? `<div style="margin-top:10px;font-size:12px;color:var(--muted)">
-        Your driver is newer than the newest one NVIDIA lists for this card -
-        usually a beta, a hotfix, or one that came via the NVIDIA app. Nothing
-        to do.</div>` : ''}
-      <div class="row" style="margin-top:15px">
+  const updates = d.gpus.filter(g => g.status === 'update').length;
+  H('drvStatus').textContent = updates ? (updates === 1 ? '1 graphics update' : updates + ' graphics updates') :
+    !d.gpus.length ? 'No graphics adapters detected' :
+    d.gpus.every(g => ['current','ahead'].includes(g.status)) ? 'Graphics up to date' : 'Graphics drivers';
+  if (updates) list.closest('details').open = true;
+  list.innerHTML = d.gpus.map((g, i) => {
+    const needsUpdate = g.status === 'update';
+    const status = {current:'Up to date', ahead:'Newer than vendor', update:'Update available', unknown:'Check with vendor'};
+    return `<div class="gpu-offer">
+      <div><b>${textEscape(g.name)}</b>
+        <p>Installed ${textEscape(g.installed)}${g.latest ? ' · Latest ' + textEscape(g.latest) : ''} · ${textEscape(status[g.status] || 'Not checked')}</p></div>
+      <div class="row">
         ${needsUpdate ? `<button class="btn" data-dl="${i}">Download &amp; open installer</button>` : ''}
-        <button class="btn ghost" onclick="api('open_url','${g.page}')">Open vendor page</button>
-        <span id="dlp${i}" style="color:var(--muted);font-size:11.5px"></span></div>
-    </div>`;
+        <button class="btn ghost" data-vendor="${i}">Open vendor page</button>
+        <span role="status" id="dlp${i}"></span></div></div>`;
   }).join('');
-  document.querySelectorAll('[data-dl]').forEach(b => {
+  list.querySelectorAll('[data-vendor]').forEach(b => {
+    b.onclick = () => api('open_url', d.gpus[Number(b.dataset.vendor)].page);
+  });
+  list.querySelectorAll('[data-dl]').forEach(b => {
     const i = +b.dataset.dl;
     const g = d.gpus[i];
     const jobkey = 'driver:' + i;
@@ -1034,6 +1024,7 @@ async function pageDrivers() {
     row.appendChild(bar); row.appendChild(cancel);
 
     const paint = job => {
+      if (!b.isConnected) return;
       const running = job && job.state === 'running';
       b.style.display = running ? 'none' : '';
       cancel.style.display = running ? '' : 'none';

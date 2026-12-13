@@ -13,7 +13,10 @@ static class CompanionChecks {
         PopupDpi.Enable();
         try {CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
         Application.EnableVisualStyles();int code=1;var watch=Stopwatch.StartNew();
-        using(var tray=new Tray(false,false))using(var timer=new Timer{Interval=100}){
+        using(var tray=new Tray(false,connectToShell:false))using(var timer=new Timer{Interval=100}){
+            foreach(string field in new[]{"icon","quit","apply","reopen","exitWindows","updateTimer","driverWatch"})
+                if(typeof(Tray).GetField(field,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(tray)!=null)
+                    throw new Exception("Background check attached to "+field);
             tray.Run("plans",null,false);
             timer.Tick+=(s,e)=>{
                 Job job=tray.Jobs["plans"];
@@ -30,7 +33,7 @@ static class CompanionChecks {
                         using(var bitmap=new System.Drawing.Bitmap(popup.Width,popup.Height))popup.DrawToBitmap(bitmap,popup.ClientRectangle);
                     }
                     if(tray.Jobs["plans"].Result!=saved)throw new Exception("Popup disposal lost the completed job");
-                    File.WriteAllText(args[0],"PASS: button foreground repaint clears stale pixels and preserves translated clipping; updater rejects untrusted URLs and checksum failures; verified archive extracts only its installer. Tray returned "+plans.Count+" real plans, including the active plan. Elapsed: "+watch.Elapsed.TotalSeconds.ToString("F2")+" seconds.");code=0;
+                    File.WriteAllText(args[0],"PASS: automatic GPU status, download progress, button repaint and clipping, trusted update URLs, checksums and installer extraction. Tray returned "+plans.Count+" real plans, including the active plan. Elapsed: "+watch.Elapsed.TotalSeconds.ToString("F2")+" seconds.");code=0;
                 }catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex.ToString());}
                 timer.Stop();Application.ExitThread();
             };
@@ -159,6 +162,7 @@ static class CompanionChecks {
         prior=new DriverNotice{Card=name,Version=version,Token=Guid.NewGuid().ToString("N")};
         var saved=Program.Json.Deserialize<DriverNotice>(Program.Json.Serialize(prior));
         var cards=new Dictionary<string,int>{{name,62140}};
+        CheckAutomaticDrivers(cards,name);
         if(DriverWatch.Newer(62140,version,saved)||!DriverWatch.Newer(62140,"621.48",saved)
             || !DriverWatch.Applicable(saved,cards))throw new Exception("Notification repeated after restart or blocked a new version");
         cards[name]=DriverFeed.InstalledNumber("32.0.16.2147");
@@ -195,6 +199,38 @@ static class CompanionChecks {
         }
         saved.Token=null;
         if(saved.Matches(uri)||DriverWatch.Newer(62140,version,saved))throw new Exception("Replayed or dismissed alert");
+    }
+    static void CheckAutomaticDrivers(Dictionary<string,int> cards,string name){
+        var releases=new Dictionary<string,int>();
+        if(DriverWatch.Summary(new Dictionary<string,int>(),releases)!=DriverStatus.Manual||
+           DriverWatch.Summary(cards,releases)!=DriverStatus.Unavailable)
+            throw new Exception("Unverified drivers were reported as current");
+        string url=DriverFeed.Lookup(name);
+        releases[url]=62147;
+        using(var tray=new Tray(true)){
+            tray.DriverChecked(DriverStatus.Checking);
+            using(var popup=new Popup(tray)){
+                tray.Window=popup;
+                var body=(Control)typeof(Popup).GetField("body",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(popup);
+                TrayReading gpu=null;
+                foreach(Control child in body.Controls)if(child is TrayReadings)
+                    foreach(TrayReading reading in child.Controls)if(reading.Route=="drivers")gpu=reading;
+                if(gpu==null||!gpu.Busy||gpu.Value!="Checking…")throw new Exception("Home lost the initial GPU check");
+                tray.DriverChecked(DriverWatch.Summary(cards,releases));
+                if(gpu.IsDisposed||gpu.Busy||gpu.Value!="Update ready"||tray.Jobs.ContainsKey("drivers"))
+                    throw new Exception("Background update missing or launched a second check");
+                var installed=new Dictionary<string,int>{{name,62147}};
+                tray.DriverChecked(DriverWatch.Summary(installed,releases));
+                if(gpu.Value!="Up to date")throw new Exception("Home kept an installed GPU update");
+                tray.DriverChecked(DriverStatus.Unavailable);
+                if(gpu.Value!="Unavailable")throw new Exception("Unavailable driver feed looked current");
+                var download=tray.Jobs["drivers"]=new Job{Running=true,Message="Downloading driver… 36%"};
+                tray.RefreshJob("drivers");
+                tray.DriverChecked(DriverStatus.Current);
+                if(!gpu.Busy||gpu.Value!="Saving 36%"||tray.Jobs["drivers"]!=download)
+                    throw new Exception("Automatic check interrupted a download");
+            }
+        }
     }
     static bool HasLabel(Control parent,string caption){
         if(parent.Text==caption)return true;

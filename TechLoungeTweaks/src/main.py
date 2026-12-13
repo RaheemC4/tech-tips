@@ -35,6 +35,7 @@ import bootparse
 import nvprofile
 import cleanup
 import drivers
+import driver_updates
 import nettest
 import sysinfo
 import startup_summary
@@ -100,7 +101,8 @@ def traced(fn):
     @functools.wraps(fn)
     def wrapper(self, *args, **kwargs):
         t0 = time.time()
-        log(f"-> {fn.__name__}{args!r}")
+        logged_args = () if fn.__name__ == 'install_device_driver' else args
+        log(f"-> {fn.__name__}{logged_args!r}")
         activity = getattr(self, '_activity_lock', None)
         tracked = activity is not None and fn.__name__ not in ('updates_status', 'active_jobs', 'updates_restart', 'close')
         if tracked:
@@ -165,6 +167,7 @@ class Api:
         self._jobs = {}             # key -> job dict
         self._jobslock = threading.Lock()
         self._dl_cancel = set()     # driver-download job keys asked to cancel
+        self._device_updates = driver_updates.DriverUpdates()
 
     # NOTE: deliberately a private method, NOT a @property.
     #
@@ -264,6 +267,8 @@ class Api:
     def _exit_from_tray(self):
         # Keep system operations and save prompts safe. Cancel downloads we
         # own, then close every floating window via the normal shutdown path.
+        if hasattr(self, '_device_updates'):
+            self._device_updates.stop_scan()
         while True:
             active = [job for job in self.active_jobs() if job.get('state') == 'running']
             for job in active:
@@ -288,9 +293,15 @@ class Api:
             return {'ok': False, 'message': 'Wait for the Defender removal to finish before closing the app.'}
         if not self._window:
             return {'ok': False, 'message': 'Window is not ready.'}
-        if getattr(self, '_close_in_progress', False):
-            return {'ok': True}
-        self._close_in_progress = True
+        controller = getattr(self, '_device_updates', None)
+        with controller.lock if controller else threading.Lock():
+            if getattr(self, '_close_in_progress', False):
+                return {'ok': True}
+            if controller and controller.action == 'install':
+                return {'ok': False, 'message': 'Wait for Windows to finish the driver installation.'}
+            self._close_in_progress = True
+            if controller:
+                controller.cancel.set()
         def destroy():
             try:
                 tools=getattr(self,'_floating_tools',None)
@@ -944,6 +955,76 @@ class Api:
 
     # --------------------------------------------------------- drivers
     @traced
+    def device_inventory(self):
+        # Keep this out of startup, overview and the separate GPU tray worker.
+        from device_inventory import devices, grouped
+        rows = grouped(devices())
+        for row in rows:
+            if row['group'] == 'Graphics' and 'nvidia' in (row['provider'] or '').casefold():
+                row['displayVersion'] = drivers.nvidia_marketing_version(row['version'])
+        return {'devices': rows}
+
+    @traced
+    def driver_utility(self, target):
+        if target == 'manager':
+            import subprocess
+            system = os.path.join(os.environ['SystemRoot'], 'System32')
+            subprocess.Popen([os.path.join(system, 'mmc.exe'), os.path.join(system, 'devmgmt.msc')])
+        elif target == 'windows':
+            os.startfile('ms-settings:windowsupdate-optionalupdates')
+        elif target == 'history':
+            os.startfile('ms-settings:windowsupdate-history')
+        else:
+            return False
+        return True
+
+    @traced
+    def cancel_driver_scan(self):
+        return self._device_updates.stop_scan()
+
+    @traced
+    def scan_device_drivers(self):
+        return self._device_action('scan')
+
+    @traced
+    def install_device_driver(self, key):
+        if not is_admin():
+            return {'ok': False, 'message': 'Administrator access is required. Use Windows Update to install this driver.'}
+        return self._device_action('install', key)
+
+    def _device_action(self, action, key=None):
+        # Bridge calls already run on workers. Keep a job visible across navigation
+        # and prevent the unattended app updater from interrupting servicing.
+        controller = self._device_updates
+        with controller.lock:
+            if controller.action or getattr(self, '_close_in_progress', False):
+                return {'ok': False, 'message': 'A driver operation is already in progress or the app is closing.'}
+            controller.action = action
+            controller.cancel.clear()
+        job = 'device-drivers'
+        status = 'Checking Windows Update' if action == 'scan' else 'Checking the selected driver'
+        try:
+            self._job_new(job, 'device-drivers', status)
+            def progress(line):
+                self._job_update(job, line=line, cancellable=action == 'scan')
+            progress(status)
+            try:
+                result = controller.scan() if action == 'scan' else controller.install(key, progress)
+            except driver_updates.DriverError as exc:
+                result = {'ok': False, 'message': str(exc),
+                          'cancelled': isinstance(exc, driver_updates.Cancelled)}
+            except Exception:
+                log('Windows driver operation failed\n' + traceback.format_exc())
+                result = {'ok': False, 'message': 'Could not finish the driver operation. Check Windows Update.'}
+            state = 'done' if result['ok'] else 'cancelled' if result.get('cancelled') else 'error'
+            # Keep the single-use choices and device details out of the job log.
+            self._job_finish(job, state, line=result.get('message', 'Driver check complete'))
+            return result
+        finally:
+            with controller.lock:
+                controller.action = None
+
+    @traced
     def check_drivers(self):
         out = []
         try:
@@ -1404,16 +1485,16 @@ if ($e -and $e.UninstallString) {
         # that then goes quiet for minutes (DISM) leaves the page looking
         # frozen. This re-sends the current state once a second so the elapsed
         # timer keeps moving and the newest line always lands.
-        threading.Thread(target=self._job_heartbeat, args=(key,),
+        threading.Thread(target=self._job_heartbeat, args=(key, job),
                          daemon=True).start()
         return job
 
-    def _job_heartbeat(self, key):
+    def _job_heartbeat(self, key, original):
         while True:
             time.sleep(1.0)
             with self._jobslock:
                 job = self._jobs.get(key)
-                if not job or job.get("state") != "running":
+                if job is not original or job.get("state") != "running":
                     return
                 job["elapsed"] = int(time.time() - job.get("started", 0))
                 job["_sent"] = time.time()

@@ -5,33 +5,49 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace TechLounge {
+// The popup keeps each dot's phase across layout rebuilds and tab changes.
+// Grow the tail behind it as work starts, without repositioning the dot.
+sealed class TrayOrbit {
+    readonly double idleSpeed;
+    internal double Angle {get;private set;}
+    internal double Activity {get;private set;}
+    internal TrayOrbit(int index){idleSpeed=31+index*3;Angle=index*95-23;}
+    internal void Advance(double seconds,bool busy){
+        Activity+=((busy?1:0)-Activity)*(1-Math.Exp(-14*seconds));
+        Angle=(Angle+seconds*(idleSpeed+(180-idleSpeed)*Activity))%360;
+    }
+}
+
 // Four static readouts share one clock. Only their small icon areas animate.
 sealed class TrayReadings:Control {
     readonly Popup popup;
-    readonly Timer pulse=new Timer{Interval=50};
+    readonly Timer pulse=new Timer{Interval=15};
+    readonly Stopwatch clock=new Stopwatch();
+    internal bool Animating {get{return pulse.Enabled;}}
     internal TrayReadings(Popup owner){
         popup=owner;TabStop=false;BackColor=owner.BackColor;
         SetStyle(ControlStyles.Selectable,false);
         DoubleBuffered=true;
         pulse.Tick+=(s,e)=>{
             if(!Visible){pulse.Stop();return;}
-            foreach(TrayReading item in Controls)item.Advance();
+            double seconds=Math.Min(.05,clock.Elapsed.TotalSeconds);
+            clock.Restart();
+            foreach(TrayReading item in Controls)item.Advance(seconds);
         };
     }
-    internal TrayReading Add(string route,string symbol,int index){
-        var item=new TrayReading(popup,route,symbol,index);
+    internal TrayReading Add(string route,string symbol,int index,TrayOrbit orbit){
+        var item=new TrayReading(popup,route,symbol,orbit);
         int x=index%2*(Width/2+popup.Pixels(11));
         int y=index/2*(Height/2+1);
         item.SetBounds(x,y,Width/2-popup.Pixels(11),Height/2-1);
         Controls.Add(item);return item;
     }
-    protected override void OnVisibleChanged(EventArgs e){
-        base.OnVisibleChanged(e);
-        pulse.Enabled=Visible&&IsHandleCreated&&PopupMotion.Enabled();
+    void UpdateClock(){
+        if(!Visible||!IsHandleCreated||!PopupMotion.Enabled()){pulse.Stop();return;}
+        if(!pulse.Enabled){clock.Restart();pulse.Start();}
     }
-    protected override void OnHandleCreated(EventArgs e){
-        base.OnHandleCreated(e);pulse.Enabled=Visible&&PopupMotion.Enabled();
-    }
+    protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);UpdateClock();}
+    protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);UpdateClock();}
     protected override void OnHandleDestroyed(EventArgs e){pulse.Stop();base.OnHandleDestroyed(e);}
     protected override void Dispose(bool disposing){if(disposing)pulse.Dispose();base.Dispose(disposing);}
     protected override void OnPaint(PaintEventArgs e){
@@ -51,13 +67,12 @@ sealed class TrayReading:Control {
     readonly Popup popup;
     readonly string symbol;
     readonly Color colour;
-    readonly int index;
-    float angle;
+    internal readonly TrayOrbit Orbit;
     const TextFormatFlags Flags=TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|
         TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis;
-    internal TrayReading(Popup owner,string route,string glyph,int position){
-        popup=owner;Route=route;symbol=glyph;index=position;
-        colour=TraySymbols.Colour(glyph);angle=position*95-70;
+    internal TrayReading(Popup owner,string route,string glyph,TrayOrbit orbit){
+        popup=owner;Route=route;symbol=glyph;Orbit=orbit;
+        colour=TraySymbols.Colour(glyph);
         TabStop=false;AccessibleRole=AccessibleRole.StaticText;
         SetStyle(ControlStyles.Selectable,false);
         BackColor=owner.BackColor;DoubleBuffered=true;
@@ -67,9 +82,8 @@ sealed class TrayReading:Control {
         Text=label;Value=value;Busy=busy;
         AccessibleName=label;AccessibleDescription=value;Invalidate();
     }
-    internal void Advance(){
-        double elapsed=(double)Stopwatch.GetTimestamp()/Stopwatch.Frequency;
-        angle=(float)((elapsed*(Busy?180:31+index*3)+index*95)%360);
+    internal void Advance(double seconds){
+        Orbit.Advance(seconds,Busy);
         int size=popup.Pixels(40);
         Invalidate(new Rectangle(0,Height/2-size/2,size,size));
     }
@@ -80,11 +94,12 @@ sealed class TrayReading:Control {
         var box=new Rectangle(cx-r,cy-r,r*2,r*2);
         using(var fill=new SolidBrush(Color.FromArgb(21,colour)))g.FillEllipse(fill,box);
         using(var ring=new Pen(Color.FromArgb(60,colour),1))g.DrawEllipse(ring,box);
-        using(var arc=new Pen(Color.FromArgb(Busy?255:178,colour),Math.Max(1,r*.082f))){
+        float sweep=(float)(47+68*Orbit.Activity);
+        using(var arc=new Pen(Color.FromArgb(178+(int)(77*Orbit.Activity),colour),Math.Max(1,r*.082f))){
             arc.StartCap=arc.EndCap=LineCap.Round;
-            g.DrawArc(arc,box,angle,Busy?115:47);
+            g.DrawArc(arc,box,(float)Orbit.Angle-sweep,sweep);
         }
-        double end=(angle+(Busy?115:47))*Math.PI/180;
+        double end=Orbit.Angle*Math.PI/180;
         float xDot=cx+(float)Math.Cos(end)*r,yDot=cy+(float)Math.Sin(end)*r;
         using(var glow=new SolidBrush(Color.FromArgb(47,colour)))g.FillEllipse(glow,xDot-r*.26f,yDot-r*.26f,r*.52f,r*.52f);
         using(var dot=new SolidBrush(colour))g.FillEllipse(dot,xDot-r*.105f,yDot-r*.105f,r*.21f,r*.21f);

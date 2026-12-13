@@ -19,6 +19,7 @@ sealed partial class Popup:Form {
     static readonly string[] TabIcons={"home","clean","network","restore","gpu"};
     readonly TrayHeader header;
     readonly GlassButton[] tabs=new GlassButton[Routes.Length];
+    readonly TrayOrbit[] homeOrbits=new TrayOrbit[Routes.Length-1];
     readonly GlassButton more,refresh;
     readonly ContextMenuStrip options;
     readonly ToolStripItem openOption,updatesOption;
@@ -323,7 +324,9 @@ sealed partial class Popup:Form {
         readings.SetBounds(0,Pixels(planHeight+6),Pixels(BodyWidth),Pixels(room-planHeight-9));
         body.Controls.Add(readings);
         for(int i=1;i<Routes.Length;i++){
-            var item=readings.Add(Routes[i],TabIcons[i],i-1);
+            int index=i-1;
+            if(homeOrbits[index]==null)homeOrbits[index]=new TrayOrbit(index);
+            var item=readings.Add(Routes[i],TabIcons[i],index,homeOrbits[index]);
             RefreshReading(item);
         }
         if(showError){
@@ -340,15 +343,22 @@ sealed partial class Popup:Form {
         Job job;tray.Jobs.TryGetValue(key,out job);
         bool busy=job!=null&&job.Running;
         string label=key=="connection"?"Speed test":key=="drivers"?"GPU drivers":key=="restore"?"Restore point":"Space to free";
-        string value=key=="connection"?"No test yet":key=="restore"?"No save yet":key=="drivers"?"Not checked":"Not scanned";
+        string value=key=="connection"?"No test yet":key=="restore"?"No save yet":key=="drivers"?"Unavailable":"Not scanned";
         if(busy){
             value=key=="connection"?"Testing…":key=="restore"?"Saving…":key=="clean"?"Cleaning…":key=="scan"?"Scanning…":"Checking…";
             if(key=="drivers"&&job.Message!=null&&job.Message.StartsWith("Downloading",StringComparison.Ordinal)){
                 var percent=Regex.Match(job.Message,@"\d+%");
                 value=percent.Success?"Saving "+percent.Value:"Downloading";
             }
-        }else if(job==null&&key=="drivers"&&!tray.Preview&&DriverNotice.Load().Pending)value="Update ready";
-        else if(job!=null){
+        }else if(key=="drivers"&&tray.AutomaticDrivers.HasValue){
+            switch(tray.AutomaticDrivers.Value){
+                case DriverStatus.Checking:value="Checking…";busy=true;break;
+                case DriverStatus.Current:value="Up to date";break;
+                case DriverStatus.Update:value="Update ready";break;
+                case DriverStatus.Manual:value="Manual check";break;
+                case DriverStatus.Unavailable:value="Unavailable";break;
+            }
+        }else if(job!=null){
             if(Failed(job))value="Unavailable";
             else if(key=="scan"&&Has(job,"items"))value=CleanupAvailable(job);
             else if(key=="clean"&&Has(job,"freed")){label="Space freed";value=Convert.ToString(job.Result["freed"]);}
@@ -370,6 +380,7 @@ sealed partial class Popup:Form {
         }
         item.SetReading(label,value,busy);
     }
+    internal void RefreshHomeDriver(){if(page=="home")JobChanged("drivers");}
     internal void JobChanged(string action){
         if(page=="home"){
             string route=action=="clean"?"scan":action;
@@ -389,10 +400,17 @@ sealed partial class Popup:Form {
     }
     internal void ShowDrivers(){Open("drivers");}
     void Open(string action){
-        review=false;
         if(action=="scan"&&tray.Jobs.ContainsKey("clean")&&!tray.Jobs.ContainsKey("scan"))action="clean";
+        // Preserve the running transition on repeat clicks. A cleanup review
+        // and the Updates subpage still need a way back to their parent.
+        if(action==page&&!review)return;
+        review=false;
         page=action;
-        if((page=="scan"||page=="drivers")&&!tray.Jobs.ContainsKey(page)){tray.Run(page,null,false);return;}
+        // A newer background result has no download details. Fetch those only
+        // when the user opens Drivers, keeping any active job in place.
+        Job job;tray.Jobs.TryGetValue(page,out job);
+        bool checkDrivers=page=="drivers"&&(job==null||(!job.Running&&!tray.Updating&&tray.AutomaticDrivers.HasValue));
+        if(checkDrivers||(page=="scan"&&job==null)){tray.Run(page,null,false);return;}
         Render();
     }
 }
