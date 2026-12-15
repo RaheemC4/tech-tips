@@ -1,11 +1,10 @@
-import ctypes
 from pathlib import Path
 import sys
 import unittest
 from unittest.mock import Mock, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
-from tool_windows import WindowLink, FloatingTools, ToolSurface
-from tool_dialogs import fit_dialog
+from tool_windows import WindowLink, FloatingTools, ToolSurface, inset_rect
+from tool_dialogs import Dialog, ToolDialogs, fit_dialog
 
 class DialogLayoutTests(unittest.TestCase):
     def test_keeps_position_or_centres_new_prompt(self):
@@ -36,6 +35,90 @@ class Native:
         a,b,c,d=self.bounds[hwnd];self.bounds[hwnd]=(a+dx,b+dy,c+dx,d+dy)
 
 class MovementTests(unittest.TestCase):
+    def test_owned_dialog_refits_after_dpi_change_without_repeated_writes(self):
+        for wizard in (True, False):
+            u = Native()
+            u.GetWindowThreadProcessId = Mock(return_value=1)
+            u.GetClassNameW = Mock()
+            u.IsWindowVisible = Mock(return_value=True)
+            u.GetWindowLongPtrW = lambda h, field: 2 if field == -8 else 0x40000
+            u.bounds[3] = (1600, 10, 2100, 610)
+            u.GetDpiForWindow = lambda h: 144 if u.writes else 96
+            link = WindowLink(u, 1, 2, surface=Mock(key='treesize', crop=(0,0,0)))
+            dialogs = ToolDialogs(link, lambda h: True)
+            dialogs.items[3] = Dialog((0,1), False, False, side_wizard=wizard)
+            original = u.SetWindowPos
+            def resize(hwnd, after, x, y, w, h, flags):
+                self.assertEqual(bool(flags & 0x0400), wizard)
+                original(hwnd, after, x, y, w, h if u.writes else 900, flags)
+            u.SetWindowPos = resize
+            dialogs.follow()
+            dialogs.follow()
+            self.assertEqual(u.writes, [3,3])
+            self.assertEqual(u.bounds[3][1::2], (190,872))
+
+    def test_publisher_drag_moves_both_windows_then_repairs_unsolicited_moves(self):
+        for key in ('driverbooster', 'treesize'):
+            u = Native()
+            u.GetWindowLongPtrW = Mock(return_value=1)
+            link = WindowLink(u, 1, 2, surface=Mock(key=key, geometry=inset_rect))
+            u.move(2, 330, 90)
+            link.pending_events = [(0x000A, 2), (0x800B, 2)]
+            link.process_events()
+            link.reconcile()
+            self.assertEqual(u.writes, [1], 'Never write back to the window being dragged')
+            self.assertEqual(u.bounds[1][:2], (430, 190))
+            link.pending_events = [(0x000B, 2)]
+            link.process_events()
+            u.move(2, -28, 70)
+            link.reconcile()
+            self.assertEqual(u.bounds[1][:2], (430, 190))
+            self.assertEqual(u.bounds[2][:2], (458, 280))
+
+    def test_dpi_change_must_not_scale_the_new_physical_bounds_twice(self):
+        u = Native()
+        link = WindowLink(u, 1, 2, surface=Mock(key='openmouse', geometry=inset_rect))
+        u.GetDpiForWindow = lambda hwnd: 144 if hwnd == 2 and not u.writes else 96
+        original = u.SetWindowPos
+        def dpi_change(hwnd, *args):
+            original(hwnd, *args)
+            if len(u.writes) == 1:
+                u.bounds[2] = (-1892, -180, -856, 555)
+        u.bounds[1] = (-1920, -270, -310, 950)
+        with patch.object(u, 'SetWindowPos', side_effect=dpi_change):
+            link.changed(1)
+            link.changed(2)
+        self.assertEqual(u.bounds[2], (-1892, -180, -338, 922))
+        self.assertEqual(u.writes, [2, 2])
+
+    def test_next_host_move_during_foreign_window_resize_is_not_consumed(self):
+        u = Native()
+        link = WindowLink(u, 1, 2)
+        original = u.SetWindowPos
+        def move_again(hwnd, *args):
+            original(hwnd, *args)
+            u.move(1, 13, 7)
+        u.move(1, 13, 7)
+        with patch.object(u, 'SetWindowPos', side_effect=move_again):
+            link.changed(1)
+        link.changed(1)
+        self.assertEqual(u.bounds[2], (154, 204, 1298, 886))
+
+    def test_custom_capture_only_drags_from_caption_and_ends_on_release(self):
+        u = Native()
+        def cursor(point):
+            point._obj.x, point._obj.y = 220, y
+            return True
+        u.GetCursorPos = cursor
+        link = WindowLink(u, 1, 2, surface=Mock(key='driverbooster', geometry=inset_rect))
+        for y, expected in [(250, 100), (210, 112)]:
+            u.move(2, 12, 0)
+            link.pending_events = [(8, 2), (0x800B, 2), (9, 2)]
+            link.process_events()
+            self.assertEqual(u.bounds[1][0], expected)
+            self.assertIsNone(link.dragging)
+            self.assertEqual(u.bounds[2][0], expected + 28)
+
     def test_layout_callback_defers_native_resize_until_callback_returns(self):
         u=Native()
         u.SetWinEventHook=Mock(return_value=1)

@@ -30,10 +30,11 @@ function toggleUpdates() {
   if (H('updatesButton')?.getAttribute('aria-expanded') === 'true') closeUpdates();
   else openUpdates();
 }
+let updatesOpener;
 function closeUpdates() {
   const panel = H('updatesPanel');
   if (panel && !panel.hidden && !panel.inert) {
-    if (panel.contains(document.activeElement)) H('updatesButton')?.focus();
+    if (panel.contains(document.activeElement)) (updatesOpener?.isConnected ? updatesOpener : H('updatesButton'))?.focus();
     panel.inert = true;
     animatePanel(panel, false, () => { panel.hidden = true; });
   }
@@ -59,13 +60,15 @@ async function openUpdates() {
       <footer><button class="update-check" id="updateCheck">${UPDATE_ICON}<span id="updateCheckLabel">Check for updates</span></button><button class="btn" id="updateAll" hidden>Update all</button><button class="btn" id="updateRestart" hidden>Restart &amp; apply</button><span id="updateChecked"></span></footer>`;
     document.body.appendChild(panel);
     watchShellOverlay(panel);
-    H('closeUpdates').onclick = () => { closeUpdates(); H('updatesButton').focus(); };
+    Fit.updates(panel);
+    H('closeUpdates').onclick = closeUpdates;
     H('updateCheck').onclick = () => updateAction('updates_check');
     H('updateAll').onclick = () => updateAction('updates_apply_all');
     H('updateCancel').onclick = () => updateAction('updates_cancel');
     H('updateRestart').onclick = restartApp;
   }
   const wasHidden = panel.hidden || panel.inert;
+  if (wasHidden) updatesOpener = document.activeElement.closest('#settingsUpdates, #find') || H('updatesButton');
   panel.hidden = false; panel.inert = false;
   if (wasHidden) animatePanel(panel, true);
   if (wasHidden) H('closeUpdates')?.focus();
@@ -226,6 +229,9 @@ function paintExtraTools(state) {
   if (!H('extraTools')) return;
   const key = JSON.stringify([state.items, state.busy, state.checking]);
   if (H('extraTools').dataset.content === key) return;
+  const focused = document.activeElement.closest('#extraTools .extra-tool');
+  const toolId = focused?.querySelector('[data-extra-tool]')?.dataset.extraTool;
+  const action = document.activeElement.hasAttribute('data-extra-update') ? 'data-extra-update' : 'data-extra-tool';
   H('extraTools').dataset.content = key;
   H('extraTools').innerHTML = EXTRA_TOOLS.map(tool => {
     const row = state.items?.find(x => x.id === tool.id);
@@ -235,12 +241,18 @@ function paintExtraTools(state) {
       ${row?.action ? `<button class="btn" data-extra-update="${tool.id}" ${state.busy || state.checking ? 'disabled' : ''}>${textEscape(row.action)}</button>` : ''}</div></div>`;
   }).join('');
   H('extraTools').querySelectorAll('[data-extra-tool]').forEach(b => b.onclick = () => updateAction('updates_launch', b.dataset.extraTool));
+  if (toolId) {
+    const next = H('extraTools').querySelector(`[data-extra-tool="${CSS.escape(toolId)}"]`)?.closest('.extra-tool');
+    const button = next?.querySelector(`[${action}]:enabled`);
+    if (focused.classList.contains('search-target') || !button) focusSearchTarget(next);
+    else button.focus({preventScroll:true});
+  }
   H('extraTools').querySelectorAll('[data-extra-update]').forEach(b => b.onclick = () => updateAction('updates_apply', b.dataset.extraUpdate));
   paintNvpiOpening();
 }
 
 async function pageUpdates() {
-  pageShell('Extra Tools', {crumb:'Tools › Extra Tools', text:'Open a tool to get started.'}, '<div id="extraTools" class="extra-tools"></div>');
+  pageShell('Extra tools', {crumb:'Tools › Extra Tools'}, '<div id="extraTools" class="extra-tools"></div>');
   paintExtraTools(updateLast || {items:[], checking:true});
   const state = await api('updates_status');
   if (state?.items) { updateLast = state; paintUpdates(state); }
@@ -250,24 +262,39 @@ let activeTool = null;
 function toolVisibility(key, visible) {
   if (key === 'nvpi') setNvpiOpening(false);
   let backdrop = H('toolBackdrop');
+  if (!visible) {
+    if (activeTool === key && backdrop) {
+      activeTool = null;
+      backdrop.hidden = true;
+    }
+    return;
+  }
+  if (activeTool === key) return;
   if (!backdrop) {
     backdrop = document.createElement('div'); backdrop.id = 'toolBackdrop';
-    backdrop.setAttribute('aria-label', 'Hide tool and keep it running');
-    backdrop.title = 'Click outside the tool to hide it. Open restores this session.';
-    backdrop.innerHTML = `<div id="toolFrame"><div id="toolGrip" title="Drag to move TechLoungeTweaks"><i></i></div><button id="toolClose" aria-label="Close tool" title="Close tool"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>`;
-    backdrop.onclick = e => { if (e.target === backdrop && activeTool) api('tools_hide', activeTool); };
-    backdrop.querySelector('#toolGrip').onmousedown = e => { if (e.button === 0) { e.preventDefault(); api('start_drag'); } };
-    backdrop.querySelector('#toolClose').onclick = async e => {
-      e.stopPropagation();
-      if (activeTool) {
-        const result = await api('tools_close', activeTool);
-        if (result?.ok === false && result.message) banner(result.message);
-      }
-    };
+    backdrop.innerHTML = `<section id="toolFrame" aria-labelledby="toolName">
+      <div id="toolBar">
+        <div id="toolGrip" title="Drag to move Tech Lounge"><span id="toolIcon"></span><span id="toolName"></span></div>
+        <button id="toolHide" title="Hide and keep running"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>Hide</button>
+        <button id="toolClose" title="Close tool" aria-label="Close tool">${svg('close')}</button>
+      </div>
+    </section>`;
     document.body.appendChild(backdrop);
+    backdrop.onclick = e => { if (e.target === backdrop) H('toolHide').click(); };
+    H('toolGrip').onmousedown = e => { if (e.button === 0) { e.preventDefault(); api('start_drag'); } };
+    H('toolHide').onclick = () => activeTool && api('tools_hide', activeTool);
+    H('toolClose').onclick = async () => {
+      if (!activeTool) return;
+      const result = await api('tools_close', activeTool);
+      if (result?.ok === false && result.message) banner(result.message);
+    };
   }
-  if (visible) { activeTool = key; closeUpdates(); backdrop.hidden = false; }
-  else if (activeTool === key) { activeTool = null; backdrop.hidden = true; }
+  const tool = EXTRA_TOOLS.find(item => item.id === key);
+  H('toolName').textContent = tool?.name || 'Tool';
+  H('toolIcon').innerHTML = svg(tool?.icon || 'box');
+  activeTool = key;
+  closeUpdates();
+  backdrop.hidden = false;
 }
 
 // Native tool windows must yield both painting and input to these shell panels.

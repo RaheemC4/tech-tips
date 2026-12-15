@@ -23,7 +23,7 @@ body {
 .btn.ghost, .apps-categories, .nav.active { background:rgba(255,255,255,.065); }
 .card:hover { border-color:transparent; }
 .btn:active:not(:disabled) { transform:translateY(1px); }
-#themepop, .modalbox { background:var(--surface); }
+#themepop, .modalbox { background:var(--sheet); border-color:var(--sheet-edge); }
 @media(prefers-reduced-transparency:reduce), (prefers-contrast:more) {
   #main { backdrop-filter:none; background:color-mix(in srgb,var(--accent) 14%,#182333); }
   .card,.statgrid > .card:first-child,#bulkRow,.extra-tool { background:color-mix(in srgb,var(--accent) 14%,#253246); }
@@ -34,7 +34,7 @@ body {
   .card,.btn,.bulkbtn,.extra-tool { border:1px solid ButtonText; }
 }
 
-/* A brief spring settle on launch, with no minimum loading-screen duration. */
+/* The first visible dashboard frame already has its final hit targets. */
 #bootlayer { background:inherit; }
 .bootring { display:none; }
 .bootmark {
@@ -42,19 +42,12 @@ body {
   box-shadow:0 18px 48px var(--glow), inset 0 1px 0 rgba(255,255,255,.2);
   animation:launch-float 1.8s ease-in-out infinite;
 }
-body.launch-ready #shell { animation:launch-settle 540ms backwards; transform-origin:50% 55%; }
 @keyframes launch-float {
   0%,100% { transform:translateY(0); }
   50% { transform:translateY(-6px); }
 }
-@keyframes launch-settle {
-  0% { opacity:1; transform:translateY(12px) scale(.988); }
-  64% { opacity:1; transform:translateY(-2px) scale(1.002); }
-  82% { transform:translateY(1px) scale(.999); }
-  100% { opacity:1; transform:none; }
-}
 @media(prefers-reduced-motion:reduce) {
-  .bootmark,body.launch-ready #shell { animation:none; }
+  .bootmark { animation:none; }
 }
 
 .navgroup .navsec span { transition:transform 200ms cubic-bezier(.22,1,.36,1); }
@@ -62,7 +55,3 @@ body.launch-ready #shell { animation:launch-settle 540ms backwards; transform-or
 @media(prefers-reduced-motion:reduce) {
   .navgroup .navsec span { transition:none; }
 }
-
-/* Opaque tinted backing keeps rows from showing through the sticky actions. */
-.card.clean-summary { background:color-mix(in srgb,var(--accent) 14%,#253246); }
-@media(forced-colors:active) { .card.clean-summary { background:Canvas; } }

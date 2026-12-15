@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace TechLounge {
-// Inter is private to the process. GDI (TextRenderer) and GDI+ must both see
+// Manrope captions and Inter headings are private to the process. GDI and GDI+ must see
 // the same static faces. Register them once, on the first visible menu/popup.
 static class TrayType {
     [DllImport("gdi32.dll")] static extern IntPtr AddFontMemResourceEx(IntPtr data,uint size,IntPtr reserved,ref uint count);
@@ -42,7 +42,7 @@ static class TrayType {
         Font font;
         if(fonts.TryGetValue(key,out font))return font;
         string name="TL Orbit "+(bold?(size>=13?"Bold":"SemiBold"):"Text");
-        float px=(size==10?13.5f:size==9?12f:size*4f/3)*scale;
+        float px=(size==10?13.5f:size==9?12.5f:size*4f/3)*scale;
         FontFamily family;
         font=families.TryGetValue(name,out family)
             ?new Font(family,px,FontStyle.Regular,GraphicsUnit.Pixel)

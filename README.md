@@ -1,86 +1,95 @@
 # Tech Lounge Tweaks
 
-Tune Windows 11 one setting at a time or customise a preset. Check your PC’s drivers in one place, then review each update before installing it. The system tray keeps your cleanup estimate, last speed test, restore point and GPU driver status within reach.
+Set up Windows 11, check drivers and free up space from one dashboard. Press **Ctrl + K** to go straight to a setting, or review the **Recommended** preset and leave out the changes you don’t want.
 
-**[Download for Windows 11 x64](https://github.com/RaheemC4/tech-tips/releases/latest/download/TechLoungeTweaks.zip)** · [Full guide](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) · [Release notes](https://github.com/RaheemC4/tech-tips/blob/main/RELEASE-NOTES.md) · [Download the 4K tour](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
+**[Download for Windows 11 x64](https://github.com/RaheemC4/tech-tips/releases/latest/download/TechLoungeTweaks.zip)** · [User guide](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) · [What’s new](https://github.com/RaheemC4/tech-tips/blob/main/RELEASE-NOTES.md) · [4K video](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
 
-https://github.com/user-attachments/assets/72d28281-7e4b-4e01-a2de-4cbe19304bdb
+https://github.com/user-attachments/assets/dccfef6c-92e5-499a-952a-760e83c340f6
 
-**0:00** Tray and GPU checks · **0:17** Overview · **0:28** Recommended · **0:45** Drivers · **0:57** Extra tools · **1:05** Updates
-
-*The 70-second tour and screenshots use sample readings. The OpenMouse scene uses the [publisher’s preview](https://github.com/OpenMouse-Project/Desktop/blob/v1.8.0/docs/screenshots/overview.jpg).*
+*32-second tour with sample data. Search at 0:06, customise a preset at 0:09, follow driver updates at 0:13 and try Undo at 0:26. Progress is condensed.*
 
 > [!CAUTION]
-> Tech Lounge is unsigned. The bundled Driver Booster and TreeSize executables have been modified and their publisher signatures are invalid. Their safety and licences have not been verified. [Review the bundle notes](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) before installing.
+> Tech Lounge Tweaks is unsigned. The bundled Driver Booster and TreeSize executables have been modified and their publisher signatures are invalid. Their safety and licences have not been verified. Read the [bundle notes](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) and investigate any security warnings before installing.
 
-## First run
+## Set up your PC
 
-1. Extract the ZIP and run **TechLoungeTweaks-Setup.exe**. Setup installs for your Windows account.
-2. Open **Tech Lounge Tweaks** from Start. Choose **Restore point** on Overview before changing system settings.
-3. Select **Apply Recommended** to see the checklist. Choose **Review tweaks** to skip a group or individual changes, then **Apply changes**. Press **Esc** or click outside the checklist to cancel.
+1. **Install.** Extract the ZIP and run `TechLoungeTweaks-Setup.exe`. Setup installs for your Windows account. The dashboard uses Microsoft Edge WebView2 and requests administrator access for system changes.
+2. **Save a restore point.** Open **Tech Lounge Tweaks** from Start and choose **System restore**. Check that Windows created the point. Back up personal files separately.
+3. **Pick your changes.** Choose **Apply Recommended → Review tweaks**. Expand a group or switch it off, then select **Apply changes**. To start with one setting, open **Tweaks** instead.
 
 > [!IMPORTANT]
-> Recommended leaves Windows Update alone. By default, it removes up to 11 built-in apps for all users and clears Start pins once per profile. Skip either step during review to keep those apps or pins. Restoring session changes won’t bring them back.
+> Want to keep your apps and Start layout? Switch off **Remove built-in apps for everyone** and **Clear Start pins for everyone** before applying Recommended. By default it removes up to 11 apps for all users and clears pins once per profile. You’ll need to reinstall apps and repin items manually.
 
-![Overview with the tweak score, quick actions, pinned settings and PC details](docs/home.png)
+Recommended leaves Windows Update alone. **Apply All** includes changes that can turn off Defender and pause Windows updates until 2051. A higher tweak score simply means more switches are on. There’s no need to aim for 100.
 
-The moon rises as your score improves. Your score counts optional tweaks, so there’s no need to aim for 100. **Recommended already applied** means all ten recommended switches are on, even if you’ve enabled extras.
+![Overview with quick actions, pinned tweaks and live hardware readings](docs/home.png)
 
-Press **Ctrl + K** to search or browse a category. Pin up to six switches to Overview. In **Settings**, choose one of six accent colours or turn on **Reduce motion**.
+## Find the right tool
 
-## Orbit Alpine in the system tray
+The layout adapts to your window. When a list needs more space, use the arrows beside the page number or press **Page Up** and **Page Down**.
 
-Click the tray icon to see **Home**. Change your power plan at the top and use the bottom tabs for details. Scans, speed tests and downloads continue when you switch tabs or dismiss the panel. The four indicators pause when you leave Home and resume where you left off. Tapping Home again keeps the animation running.
+| I want to… | Where to go |
+| --- | --- |
+| Find a switch or an app | Press **Ctrl + K**, type “game mode”, “Steam” or “free up space”, then use the arrow keys and **Enter**. **Esc** closes search. |
+| Keep favourite settings close | Under **Tweaks**, pin up to six switches to **Overview**. |
+| Check memory or temperatures | Open **PC status**. Some PCs expose more sensors than others. MSI Afterburner is optional. |
+| See why games lag during downloads | Run **Speed test**. Compare your idle delay with the delay during downloads and uploads. |
+| Set up a new PC | Browse **Apps** for browsers, runtimes and game clients. Check the app’s installation notes first. |
+| Repair Windows or tune graphics | Open **More tools** for Windows repair tools, BIOS information and the NVIDIA profile on supported PCs. |
 
-| Home | Cleanup | Drivers |
-| :---: | :---: | :---: |
-| ![Home showing the power plan, space to free, download speed, last restore point and GPU update](docs/companion.png) | ![Cleanup with selected files and the space they occupy](docs/tray-cleanup.png) | ![Drivers comparing installed and available versions](docs/tray-drivers-update.png) |
+## Update drivers together
 
-- **Home** shows the full cleanup estimate. **Cleanup** shows how much you’ve selected. **Clean up** shows your selection for review. Only **Delete** removes files.
-- **Speed** shows live download and upload speeds, plus how long your connection takes to respond under load.
-- **Restore** creates a restore point on demand.
-- **Drivers** checks supported desktop GeForce cards automatically from sign-in. Home shows **Checking…**, then **Up to date** or **Update ready** after a successful check. Windows alerts you once per new Game Ready release. Click the alert to review it or choose **Download now** to save the driver to your Downloads folder, verify it and open NVIDIA setup. You choose whether to install.
+Open **Drivers** to start a check. Available updates sit above the other installed devices. Use the search field to narrow the list, then untick anything you want to leave alone. **Check again** keeps the current results visible as the new scan runs.
 
-## Check drivers for all devices
+**Save your work first.** Clicking **Update all** or **Update selected** immediately starts the visible, checked updates. Your display or connection can briefly drop. Starting a supported Intel Ethernet or graphics update accepts the licence linked beside the button.
 
-1. Open **Drivers** in the desktop app. Filter by category or search by device, provider or version, even offline. Select a row to see the driver file.
-2. Select **Check for updates** to ask Windows Update for drivers. This scan runs only when requested. You can cancel it or browse the app while it runs.
-3. Choose **Review** to compare versions. **Download and install** checks that the update still matches your device before installing that one driver. You choose when to restart.
+![Drivers with selected updates, installed and available versions, and a separate review suggestion](docs/drivers.png)
 
-![Drivers page showing an example audio update and a searchable device list](docs/drivers.png)
+- **Download** and **Installation** show progress for each device. Previously downloaded packages are checked before reuse.
+- **Review only** means there’s a possible match without a verified automatic install. These entries stay out of the batch.
+- **Interrupted?** Reopen Drivers within seven days. If the remaining updates still match, choose **Resume updates**. Follow any restart instructions.
+- The arrow next to a driver opens its actions. Use **Ignored** to bring an update back. **Roll back** depends on Windows having a previous driver.
 
-The graphics section checks directly with the manufacturer. For drivers that need attention in Windows, open **Driver tools** to reach Windows Update, Device Manager or update history. IObit Driver Booster remains available as a backup. The built-in scan works independently.
+## Free up space
 
-## Keep your tools together
+**Disk cleanup** shows how much the scan found. The **Clean up** button shows how much you’ve actually selected. Untick a category and watch the amount change. **Rescan** keeps your choices.
 
-Open **More tools → Extra tools → OpenMouse Desktop** to configure a supported mouse or keyboard inside Tech Lounge. No separate setup is needed. If you already run a standalone copy, quit it from its tray icon first.
+![Disk cleanup with the full scan estimate, selected size and individual file categories](docs/cleanup.png)
 
-![Extra tools including OpenMouse Desktop, NVIDIA Profile Inspector and Bulk Crap Uninstaller](docs/tools.png)
+| Option | What happens |
+| --- | --- |
+| **Standard** | Cleaning begins immediately. If you include the Recycle Bin, you’ll first be asked to confirm emptying it on all drives. Deleted files are permanent. |
+| **Advanced** | Optional browser, app and graphics caches start unchecked. Review your selection before clearing them. |
+| **Compression** | Check how much space Windows compression is saving, or choose a folder separately. Files stay in place. Allow free space to undo compression. |
+| **Desktop shortcut for temporary files** | Adds **Clear temporary files** to the desktop right-click menu. It deletes eligible files from your own Temp folder immediately and shows the count. |
 
-Drag a floating tool by its top bar to move its dialogs with it. Click the dimmed background to hide the session, then **Open** to pick up where you left off. Finish any prompts before closing the tool with **×**. Windows permission prompts and independent apps keep their own windows.
+## See what changed
 
-## Updates and recovery
+**PC status** shows current issues. **Activity** records what happened on earlier attempts. A failed install can stay in Activity even after a successful retry.
 
-Choose **… → Updates** in the tray to see the installed version, view the last check or select **Check now**. The companion starts at sign-in and normally checks every 15 minutes. App updates install quietly and take effect on the next launch. To switch sooner, open the dashboard bell and choose **Restart & apply**. Older portable and legacy versions need the latest setup once.
-
-[OpenMouse Desktop](https://github.com/OpenMouse-Project/Desktop/releases), DLSS Swapper, Bulk Crap Uninstaller and NVIDIA Profile Inspector update quietly from official stable releases. Updates wait for open tools to close. Tech Lounge keeps the current copy if verification fails. Driver Booster and TreeSize update with Tech Lounge.
-
-> [!WARNING]
-> **Apply All** can pause Windows updates until 2051 and turn off Defender. Disabling Memory Integrity can stop some anti-cheat games from launching. Read the confirmation before continuing.
-
-- **Undo changes** with an individual switch, **Revert category** or **Presets → Restore Session Changes** for supported values saved during this session. Reinstall removed apps and repin Start items manually.
-- **Quit everything** by right-clicking the tray icon and choosing **Exit companion**. Save any work when prompted.
-- **Uninstall** from **Windows Settings → Apps → Installed apps**. Windows changes and saved preferences remain.
+Open **Overview → Undo changes** to see saved settings you can restore individually. **Undo session** restores supported changes together while the dashboard is still open. Check here before closing the app, as some settings only keep their previous value for this session.
 
 <details>
-<summary>Installation notes and troubleshooting</summary>
+<summary>See the preset review and Undo screens</summary>
 
-Tech Lounge requires WebView2 and requests administrator approval for system-wide changes. Investigate any security warnings before proceeding.
+| Choose what to apply | Restore a saved setting |
+| --- | --- |
+| ![Recommended preset with optional groups](docs/review.png) | ![Undo changes with a saved tweak and other recovery options](docs/undo.png) |
 
-Installing stable Discord through **Apps** also installs the third-party OpenAsar nightly and a repair launcher for Discord shortcuts. HatchZip deletes the original archive as it extracts files. Keep a separate copy if you need the original.
+</details>
 
-The tray includes [Inter](https://github.com/RaheemC4/tech-tips/blob/main/TechLoungeTweaks/src/web/Inter-LICENSE.txt). You don’t need to install a font.
+## Tray and updates
 
-For troubleshooting, check `%LOCALAPPDATA%\TechLoungeTweaks\Logs\TL-api.log`. See the [full guide and credits](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) for bundled software, licences and recovery steps.
+Minimise the dashboard for the quickest return through **Open app**. **X** closes it fully and leaves the tray companion running. Right-click the tray icon and choose **Exit companion** to quit.
+
+The companion starts at sign-in and normally checks for app updates every 15 minutes. Use **… → Updates → Check now** in the tray for a manual check. Updates take effect on the next launch or through **Restart & apply** in the dashboard. Older portable installs need the latest setup once.
+
+<details>
+<summary>Installation details, troubleshooting and source</summary>
+
+- Installing stable Discord through **Apps** also installs OpenAsar nightly and a shortcut repair launcher. HatchZip deletes the original archive during extraction. Keep a separate copy if you need it.
+- To uninstall, use **Windows Settings → Apps → Installed apps**. Your saved preferences and changes to Windows remain.
+- For help, include the step that failed and the message you saw. The log is at `%LOCALAPPDATA%\TechLoungeTweaks\Logs\TL-api.log`. Remove personal details before sharing any excerpts.
+- Explore the [source](https://github.com/RaheemC4/tech-tips/tree/main/TechLoungeTweaks/src), [tests](https://github.com/RaheemC4/tech-tips/tree/main/TechLoungeTweaks/tests) and [full guide with credits](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md). [Manrope](https://github.com/RaheemC4/tech-tips/blob/main/TechLoungeTweaks/src/web/manrope-OFL.txt) and [Inter](https://github.com/RaheemC4/tech-tips/blob/main/TechLoungeTweaks/src/web/Inter-LICENSE.txt) are included.
 
 </details>

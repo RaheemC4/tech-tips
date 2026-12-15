@@ -1,0 +1,54 @@
+/* Resources. Keep setup status visible while the repair jobs update independently. */
+.surface.windows-panel{padding:0}
+.windows-overview{display:grid;position:relative;justify-items:start;gap:9px;padding:clamp(20px,2.7cqw,32px) 2.7cqw}
+.windows-label,.windows-meta,#windowsActivationStatus,.windows-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.windows-label{color:#e4ecff;font-size:14px;font-weight:650}
+.windows-panel .windows-label svg{color:#7fc8ff;width:17px;height:17px}
+.windows-overview h2{font-size:clamp(28px,3.75cqw,42px);font-weight:720;letter-spacing:-.038em;max-width:75%;overflow-wrap:anywhere}
+.windows-meta{font-weight:550;font-size:15px;gap:8px 16px;line-height:1.45;letter-spacing:.003em;color:#d4e4ff;max-width:76%}
+#windowsActivationStatus{min-height:24px;gap:6px;font-size:14px;color:#e4ebff}
+#windowsActivationStatus[data-state=active]{color:#79f1cc}
+#windowsActivationStatus[data-state=inactive]{color:#ffce8d}
+#windowsActivationStatus svg{background:#52efc333;border-radius:50%;stroke-width:2.6;color:inherit;width:19px;height:19px;padding:2px}
+#windowsVersion:empty,#windowsSetupMessage:empty{display:none}
+#page-generic #refreshWindowsStatus{position:absolute;top:18px;right:2.2cqw;color:#f4f8ff;background:#0b152ecf;border-color:#c9dcff42;padding:9px 13px}
+#refreshWindowsStatus svg,#page-generic .windows-actions .btn svg{color:inherit}
+#page-generic #refreshWindowsStatus:hover{background:#203665}
+.windows-actions{padding:15px 2.4cqw}
+#page-generic .windows-actions button{font-size:13.5px;min-height:38px;padding:8px 14px;letter-spacing:-.01em}
+#page-generic #setupInfo{margin-left:auto;background:transparent;color:var(--muted);border-color:transparent;box-shadow:none}
+#page-generic #setupInfo:hover{background:var(--glass-hi);color:var(--text)}
+#setupInfo svg{transition:transform .2s var(--move)}
+#setupInfo[aria-expanded=true] svg{transform:rotate(180deg)}
+#windowsInfo,#windowsSetupMessage{margin:0 2.4cqw 16px;line-height:1.55;overflow-wrap:anywhere}
+#windowsInfo{padding-top:12px;border-top:1px solid var(--stroke)}
+#windowsInfo p{padding:0;margin-bottom:6px}
+#windowsInfo small{color:var(--muted)}
+.windows-panel+.utility-heading{margin:22px 0 13px}
+.repair-list>div{padding-block:17px;gap:15px}
+.repair-list>div:nth-child(2){--symbol:#b19bff}
+.repair-list>div:nth-child(3){--symbol:#50e1c0}
+.repair-list .utility-icon svg{width:21px;height:21px;color:var(--symbol,#70b2ff)}
+.repair-list b{font-size:15px}
+.repair-list .row .btn{min-width:83px;padding:8px 14px;color:var(--accent-3)}
+.repair-list .btn svg{color:inherit}
+.repair-list [role=status]:empty{display:none}
+.repair-list [role=status]:not(:empty){margin-top:9px;overflow-wrap:anywhere}
+@container(max-width:760px){
+ .windows-overview{padding:19px}
+ #page-generic #setupInfo{margin-left:0}
+ .windows-actions{padding:13px 17px;gap:7px}
+ #page-generic .windows-actions button{font-size:13px;padding:7px 11px}
+ .windows-meta{max-width:100%}
+}
+@container(max-width:485px){
+ #page-generic #refreshWindowsStatus{top:11px;right:12px;padding:7px 9px;font-size:12.5px}
+ .windows-label{min-height:23px}
+ .windows-overview h2{max-width:100%}
+ .repair-list>div .row{margin-left:56px}
+}
+@media(max-height:760px) and (min-width:950px){
+ .windows-overview{padding-block:17px}
+ .repair-list>div{padding-block:12px}
+ .windows-panel+.utility-heading{margin:16px 0 9px}
+}

@@ -1,25 +1,29 @@
-# Tech Lounge Tweaks: full guide
+# Tech Lounge Tweaks user guide
 
-A Windows 11 tweaking utility built for The Tech Lounge. Toggle performance,
-latency and privacy tweaks, apply a tuned NVIDIA driver profile in one tap,
-turn Defender on or off, install runtimes, browsers and game clients silently,
-test your connection for bufferbloat, clean up junk files and check your GPU
-drivers - all from one window.
+Press **Ctrl + K** to find a Windows 11 setting, an app or a tool. If you’re starting with a new PC, open **System restore** first, then review the **Recommended** preset. To see which drivers need attention, open **Drivers**.
 
 ## Find a setting
 
-- **Overview** shows your tweak score, four quick actions, pinned switches and a hardware summary.
+Resize the window to suit your screen. Long lists split into pages so you can read each row in full. Use the arrows beside the page number or press **Page Up** and **Page Down**. The number of rows on each page adjusts as you resize.
+
+- **Overview** shows your tweak score, quick actions, pinned switches and a hardware summary.
+- **PC status** checks disk space and devices when you open it. A restart reminder names the drivers or settings that requested it when those names were recorded. Save your work and restart Windows when it suits you. Reopen Tech Lounge to see if any tweaks changed. Unreadable settings appear separately.
+- Under **Your PC**, percentages show how much of the processor (CPU), graphics (GPU) and memory (RAM) is in use. GPU usage shows the busiest graphics task across your cards. The temperature in degrees Celsius appears when available. If there are several graphics temperatures, open **PC status** to see them separately.
+- Tech Lounge checks [graphics sensors in Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_adapter_perfdata), supported NVIDIA cards and [processor sensors identified by your PC](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/ioctl-thermal-read-temperature). It can also read Libre Hardware Monitor, Open Hardware Monitor or MSI Afterburner if already running. An unavailable reading means the app couldn’t get a reliable number.
+- **Undo changes** lists tweaks with a previous setting available. Choose **Undo** beside one to review and confirm. The app checks the setting again before it changes anything. **Undo session** restores supported tweaks together and expires when you close the dashboard. The same page links to compression and ignored drivers. Files removed by disk cleanup cannot be restored here.
+- **Activity** keeps the last 60 dashboard actions on this PC. The time and result describe that attempt. Open **PC status** for current issues or **Drivers** for current versions.
 - **Tweaks** shows every switch. Choose a category to narrow the list or use the pin beside a switch to put it on Overview. You can pin up to six.
 - **Presets** lets you review changes before applying them. **More tools** contains specialist features including BIOS Info and NVIDIA Profile.
-- **Ctrl + K** searches tweaks and tools. Pick a category to narrow the results. Use the back arrow or press **Backspace** in an empty search field to go up one level. The bell opens Updates. **Settings** contains the accent colours and **Reduce motion**.
+- **Ctrl + K** finds apps, tweaks and tools. Try “free up space”, “OpenMouse”, “RAM” or “restore point”. Choose a result to open the relevant page. App and repair results highlight the card so you can review it first.
+- Pick a category to narrow the results. The back arrow or **Backspace** in an empty search field goes up one level. **Search everywhere** keeps your text when a section has no matches.
+- The bell and **Settings → View updates** open the same panel for app and tool updates. Use **Drivers** to check devices. **Settings** also contains the accent colours and **Reduce motion**.
 - The selected tab moves with you when you change categories. You can switch again immediately. Windows reduced motion also stops the transitions.
 
 ![Browse tweak categories in Search](search.png)
 
 ![Tweak categories and switches](tweaks.png)
 
-Screenshots and the feature-tour video use representative demonstration data.
-Loading and progress labels use encoding-safe punctuation so they remain readable in packaged WebView assets.
+The dashboard screenshots and video use sample data. Some tray and installer screenshots show an earlier build, so their layout may differ.
 
 Overview appears once it has been painted. The moon rises as your score increases.
 A recent hardware summary is retained locally for up to 24 hours, scoped to this
@@ -32,21 +36,88 @@ updated result snapshot.
 
 ![Live speed test with demonstration readings](network-live.png)
 
-**Disk cleanup** on Overview estimates the space you could recover with the default selection. It shares the scan with the cleanup page for up to a minute. Scanning does not remove anything. Open the page to check the sizes, select categories or choose **Rescan**. **Clean Up** removes selected files and starts a fresh scan.
+**Disk cleanup** on Overview estimates the total space across standard categories, including unchecked items. It shares the scan with the cleanup page for up to a minute. Scanning does not remove anything. Open the page to check the sizes, select categories or choose **Rescan**.
 
-The full app groups cleanup categories into compact rows and keeps its action
-summary visible while scrolling. Clean Up immediately changes to Cleaning with
-a visible activity indicator and live status beside the action. Completion and
-errors remain visible, details are expandable, and leaving the page does not
-interrupt cleanup or pull you back. NVIDIA settings use compact comparison rows,
-and Networking arranges activity results across columns to reduce scrolling.
+In the full app, **Disk cleanup → Standard** shows the total size found and the space left on
+the Windows drive. Click a category or press **Space** on its checkbox. The
+**Clean up** button shows the selected size. **Rescan** and switching pages
+keep your choices. The Recycle Bin and Prefetch start unchecked and reset
+after each cleanup.
+
+In Standard, **Clean up** starts immediately unless you include the Recycle Bin. If you do,
+choose **Delete permanently** to empty your bin on all drives and remove the
+other selected files. **Cancel** or **Esc** leaves everything in place.
+
+You can leave the page while cleanup runs. **Last cleanup** shows the space
+actually freed. Expand **Cleanup details** for the results by category.
+Empty categories are grouped below the list. NVIDIA settings use compact comparison rows,
+and Speed test arranges activity results across columns to reduce scrolling.
 Its bufferbloat legend shows the added-latency thresholds used by the test. The
 grade meter fills by grade, with A+ full; it is a qualitative scale, not a percentage.
 The bell opens **Updates**. You can check the app and bundled tools separately and scroll the list on smaller screens.
 
 In the tray, **Cleanup** shows how many bytes you have selected and how much space the scan found. Empty categories start folded. Choose **Clean up** to review the categories, then **Delete** to confirm or **Cancel** to return with your selection intact. Selecting the Recycle Bin empties it permanently when you confirm.
 
-![Compact full-app Disk Cleanup with demonstration data](cleanup.png)
+![Desktop Disk cleanup with demonstration data](cleanup.png)
+
+### Optional caches
+
+Open **Disk cleanup → Advanced** to check browser, app, graphics and developer caches. These sizes stay separate from Standard and the tray. Every advanced scan starts with nothing selected. If an app is running, close it and choose **Rescan** to check again.
+
+Select the caches you want to clear. Review the names and sizes, then confirm with **Clear caches** or choose **Cancel**. Browser cleanup targets cached files and leaves passwords, cookies and browsing history alone. Games may stutter while they rebuild shader caches. Developer tools may need to download packages again.
+
+![Advanced cleanup with demonstration data](cleanup-advanced.png)
+
+### Clear temporary files from the desktop
+
+Turn on **Desktop shortcut for temporary files** in **Disk cleanup**. Right-click an empty part of the desktop, choose **Show more options** if needed, then **Clear temporary files**. This permanently deletes eligible files in your own Temp folder immediately, without asking for confirmation. A small blue notice in the lower right shows how many files were removed and closes on its own.
+
+Files in use, protected files, Windows temp files and the Recycle Bin stay untouched. The shortcut needs a dedicated Temp or Tmp folder. To review files first or remove the shortcut, go to **Disk cleanup**.
+
+### Save space on your Windows drive
+
+Open **Disk cleanup → Compression**. The app checks whether Windows is already compressed. Opening the page leaves your settings alone.
+
+- If **Windows compression is on**, you can leave it on. The app measures the space saved in the background. A dated result can be reused for up to one day or until restart. **Check again** requests a fresh measurement.
+- **Compress Windows** starts immediately. Windows chooses its own system files. You don’t need to choose a folder or a method. Your games, apps and personal documents stay as they are.
+- **Turn off compression** asks you to confirm. Allow several gigabytes of free space for Windows to use again.
+- **Check again** reads the setting and updates the estimate if compression is on. If the app can’t tell whether compression is on, it won’t offer to change it.
+
+**How much space am I saving?** Compare **Now** with **Without compression**. For example, if the files use 10.5 GB and would normally take up 18 GB, you’re saving about 7.5 GB. The estimate covers compressed files the app could check in your Windows folder. It counts each file once. Protected files and Windows updates can affect the total.
+
+Keep your PC on while Windows works. You can minimise the app. If you have plenty of space, leave the setting alone. Some things may take longer to open.
+
+![Space used with and without Windows compression, using example figures](windows-compression.png)
+
+### Compress a folder
+
+1. Close any apps using the folder. Go to **Disk cleanup → Compression → Choose folder**. Pick a folder saved on this PC. This step only scans the folder and its subfolders.
+2. Review the largest files, then open the file list to search by file or subfolder name. A game folder can include local saves and settings. Check that you want to include them. The size shown is the amount to process. Actual savings vary. **Skip photos, videos and archives** is on by default. Changing this option checks the folder again.
+3. Choose a method below, select **Compress folder** and confirm. Use **Rescan** if the review is over 15 minutes old.
+
+   | Method | When to choose it |
+   | --- | --- |
+   | **Balanced** (XPRESS8K) | Start here for a mix of everyday files. |
+   | **Fastest** (XPRESS4K) | Use it for frequently opened games or apps when speed matters more than space. |
+   | **Extra savings** (XPRESS16K) | Pick it for a larger folder you open occasionally when you can wait a little longer. |
+   | **Maximum savings** (LZX) | Pick it for older projects you rarely change. It usually takes longest and saves the most space. |
+
+4. You can visit other pages. **Stop after this file** finishes the current file and keeps completed changes. Check the result for skipped files and space saved.
+
+Your files stay in place and keep their quality. They may take longer to open. Editing a file may undo its compression. Files added later stay as they are.
+
+- On a **fast drive (SSD)**, try **Fastest** on one game and check how quickly it loads.
+- On a **hard drive (HDD)**, try **Balanced** on older files while you’re away from the PC.
+- On **either drive**, skip files you change every day. Keep space free for updates and undo.
+
+**Compressed folders** shows the last recorded savings. **Review** checks the files again, including after a restart. Choose **View files** to see the list, then **Undo compression** to restore the files compressed by Tech Lounge. Check the free space needed before confirming. If a folder also contains files compressed elsewhere, review it again after undoing Tech Lounge’s changes to see the separate **Uncompress folder** option.
+
+The app skips files in use, protected or very small files, links and files stored only online. Folder compression leaves the Windows setting alone. Select **Windows drive** to return to it.
+
+![Compression methods, filter and previously compressed folders with sample data](compression.png)
+
+### Files in use
+
 Disk cleanup retries ordinary read-only files and continues past locked or
 protected files. It retains the existing app-folder and junction exclusions,
 never overrides permissions or file locks, and deletes read-only files through
@@ -57,7 +128,9 @@ verified active plan and marks that option with a check, without a separate
 success screen. The selector is disabled while switching; a failed switch is
 reported inline so it does not silently appear successful.
 
-On **Home**, choose a power plan at the top. The four readouts below it are for a quick look. The first time you open Home, the tray scans for cleanup files. **Space to free** includes every category in that scan, even the ones you leave unchecked. The **Cleanup** tab reuses the same scan and shows exactly how much is selected for deletion. Speed and restore readings come from this tray session. A blank history does not mean Windows has no restore points. The subtle motion around the readouts stops when you switch tabs or close the tray.
+On **Home**, choose a power plan at the top. The row below it shows CPU and GPU temperatures and how much memory is in use. **N/A** means a reading is unavailable. The readings and animations pause when you switch tabs or close the tray.
+
+**Space to free** uses the latest standard scan from Overview or the tray for up to five minutes. It includes unchecked categories. Open **Cleanup** to review the files and see how much you’ve selected. Speed and restore readings come from this tray session. A blank history does not mean Windows has no restore points.
 
 Use the bottom tabs to move between **Home**, **Cleanup**, **Speed**, **Restore** and **Drivers**. Press **Esc** to return home. **Start test** begins the connection test and **Create point** asks Windows to save a restore point. Opening either tab lets you review it first.
 
@@ -80,7 +153,7 @@ WebView cannot show a previous release's cached design after an update. Saved
 themes are retained. Installed releases update quietly through the tray companion while the desktop app stays open. Active tray actions defer the check.
 Overview keeps one restore-point shortcut above the tweak controls.
 The Overview connection shortcut starts testing immediately. Tests continue when
-you visit another tab; returning to Networking restores progress and results for
+you visit another tab; returning to Speed test restores progress and results for
 the current app session. The run button is hidden while a test is active.
 Window minimise, maximise and restore dispatch immediately through Windows'
 native compositor while retaining the custom title bar. Accepted close requests
@@ -104,7 +177,7 @@ server-owned category IDs and skips symbolic links/junctions and protected app f
 
 [![Tech Lounge Tweaks video preview](https://raw.githubusercontent.com/RaheemC4/tech-tips/main/docs/techlounge-feature-tour-poster.png)](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
 
-[Watch the 70-second tour in the README](https://github.com/RaheemC4/tech-tips#readme) or [download the 4K video](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4). The opening shows the automatic GeForce check. At **0:45**, see how to filter devices, check Windows Update and compare driver versions. The tour uses sample data, an original soundtrack and a [publisher preview of OpenMouse](https://github.com/OpenMouse-Project/Desktop/blob/v1.8.0/docs/screenshots/overview.jpg).
+[Watch the 32-second tour in the README](https://github.com/RaheemC4/tech-tips#readme) or [download the 4K video](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4). See how to find a tweak, keep your Start pins, follow a driver update and undo a setting. The tour uses the dashboard with sample data, condensed progress and an original soundtrack.
 
 Rapid floating-tool drags retain movements that arrive while the host is catching up.
 
@@ -173,7 +246,7 @@ The native tray companion runs without administrator rights. It opens a compact
 moonlit popup using the saved accent colour, with real power-plan selection
 (including creating and selecting Ultimate Performance when absent), disk cleanup,
 a connection test, a restore point and GPU driver checks. Actions run inside the
-popup. **Open app** opens the full interface directly. Work continues when the
+popup. Minimize the dashboard for the fastest return with **Open app**. **X** closes the dashboard completely and leaves the tray running. **Opening…** appears when the tray starts a fresh dashboard. Windows may ask for administrator permission when starting it. Work continues when the
 popup is dismissed, and results remain available until the companion exits.
 Use the tabs to switch tools during a scan, speed test or driver download. Select **Drivers** to follow the same download. The screenshot below uses demonstration data.
 
@@ -450,15 +523,15 @@ the development PC.
 
 ### Connection test
 
-![Networking](network.png)
+![Speed test](network.png)
 
-A proper bufferbloat test - it measures your idle ping, then measures it
-again while saturating the line in each direction. The gap between the two is
-what makes games feel laggy when someone else is streaming.
+Choose **Start test**. The progress ring tracks the current run. Watch the
+highlight move from idle latency to download and upload as readings arrive.
+You can leave the page and return without interrupting the test.
 
-Reports download and upload speed, ping, **jitter**, and a plain-English
-verdict on what your connection can handle. Hover any **?** for an
-explanation of what the number means and what a good value looks like.
+The final grade measures the extra delay when your connection is busy.
+Expand **Added latency (ms)** for the thresholds or select a **?** for more
+detail. Check the activity results for calls, streaming and gaming.
 
 ### System information
 
@@ -470,11 +543,14 @@ opens, so switching tabs is instant.
 
 ### Tools
 
-- **Windows setup** - under Resources, shows your current Windows name, edition,
-  release, build and activation status. If the displayed status is already
-  activated, **Activate Windows** immediately shows a dialog without loading MAS.
-  Otherwise it checks licensing before opening the bundled MAS HWID tool.
-  Each action clears old feedback and shows a loading indicator.
+- **Windows setup** in **More tools → Windows setup & repair** groups your Windows edition,
+  release, build and activation status. **Open MAS menu** verifies the bundled
+  Microsoft Activation Scripts 3.12 file before opening its interactive menu
+  in PowerShell. Choose an action there or exit. Opening the menu by itself
+  does not select an activation or change your edition.
+  **Activation details** shows the current status when Windows is activated.
+  Otherwise **Activate Windows** checks licensing before opening the bundled
+  MAS HWID tool.
   **Change Windows Version** opens a mouse-operated chooser inside the app,
   shows the current edition and lists Windows-supported target editions. The
   scrollable list has a slim, rounded theme-accent scrollbar with room beside
@@ -489,20 +565,121 @@ opens, so switching tabs is instant.
   anti-cheat keeps working. Every change is written to a rollback file.
 - **Disk Cleanup** - temp files, Windows Update cache, delivery optimization,
   crash dumps, thumbnails. Shows size per item, you pick what goes.
-- **Drivers** lists connected devices by category. Search for a name, provider,
-  version or driver file. Matching devices with the same driver and status share
-  a row. Expand it to see the file, device class and any reported problem code.
-  You can read the list offline.
+- **Drivers** checks for updates as soon as you open the page. You can switch
+  pages or cancel the check. Returning within 30 seconds reuses recent results.
+  For five minutes after a successful search, automatic checks can use
+  recent Windows results for the same devices. The catalog is still checked
+  online. Choose **Check again** for a fresh online search. The scan uses
+  your configured Windows Update service and skips Microsoft Voice Clarity.
 
-  Choose **Check for updates** to search the Windows Update source configured
-  on your PC. You can change pages or cancel the search. “No drivers offered”
-  means Windows Update found none. A manufacturer may still have a newer driver.
+  Available updates appear first. The rest of your installed drivers appear
+  below. Filter both groups by device type or search for a name, provider,
+  version or driver file. Matching devices with the same driver and status
+  share a row. Expand an installed driver for the file, device class and
+  any reported problems. The installed list works offline. Use its circular
+  arrow to refresh devices, or **Check graphics again** for a vendor check.
 
-  Choose **Review** to see the offer. Save your work before choosing **Download
-  and install**. Tech Lounge checks the offer again and checks the device before
-  downloading and installing. If either changes, run a new check. Windows may
-  ask for input. Wait for installation to finish before closing the app. If a
-  restart is needed, you choose when to restart.
+  On Windows 11 x64 the scan sends supported model IDs to the
+  Microsoft Update Catalog. Device instance IDs stay on your PC. Supported
+  adapters include models from Intel, Realtek, Qualcomm, MediaTek, Broadcom,
+  NVIDIA and AMD. It also recognises some [TP-Link](https://devicehunt.com/view/type/usb/vendor/2357),
+  [D-Link](https://devicehunt.com/view/type/usb/vendor/2001), [NETGEAR](https://devicehunt.com/view/type/usb/vendor/0846),
+  [ASUS](https://devicehunt.com/view/type/usb/vendor/0B05), [Edimax](https://devicehunt.com/view/type/usb/vendor/7392),
+  [Belkin](https://devicehunt.com/view/type/usb/vendor/050D) and [Mellanox](https://devicehunt.com/view/type/pci/vendor/15B3)
+  adapters. Coverage depends on the device, its driver and Windows version.
+
+  Windows Update and the Microsoft Update Catalog run together. On the first
+  automatic check, you can start eligible catalog updates while Windows finishes.
+  If you clear a checkbox, late results won’t add drivers to your selection.
+  **Check again** keeps your current results visible until the full search
+  finishes. Cancelling leaves the previous list on screen.
+
+  **Available updates** includes Windows Update offers, exact matches for
+  supported network and Bluetooth packages, and selected Intel releases.
+  Save your work before starting. Your screen or connection may briefly drop.
+  All eligible updates start checked. **Update all** begins immediately.
+  Clear a box or narrow the list to use **Update selected** for the checked
+  drivers you can see. **Update** on a single row starts only that driver.
+  There is no extra confirmation window.
+
+  Follow **Download** and **Installation** for each driver. A download shows
+  its percentage when the total size is known. For other steps, a moving bar
+  shows activity. The row shows when Tech Lounge is checking the package,
+  making a backup, installing the driver or confirming the new version.
+
+  **Retrying** means a direct download was interrupted. Tech Lounge makes
+  up to two more attempts. It also waits briefly if Windows Update is busy.
+  **Downloaded** means the package is ready. **Already downloaded** means
+  the app verified a saved copy and reused it. Tech Lounge keeps up to 3 GB
+  of direct downloads and clears files older than seven days the next time
+  it checks that folder. Windows Update manages its own downloads.
+
+  **Confirming** means Tech Lounge is waiting for Windows to show the new
+  driver on the same device. When the other drivers finish, Tech Lounge
+  checks any direct installs it couldn't confirm once more without running
+  setup again. If you see **Not confirmed**, read the note in that
+  row. You can check the device’s **Driver** tab in Device Manager.
+
+  A failed download or installation affects that driver alone. **Retry failed**
+  tries those drivers again without searching for updates or reinstalling
+  completed ones. Each row explains what happened. A restart request won’t
+  stop the app from trying your other drivers. When Windows requires a restart
+  before it can install a particular driver, save your work and restart once
+  the batch finishes. Open **Drivers** afterwards for an automatic check.
+
+  For seven days after an interrupted update, Tech Lounge can recognise
+  unfinished work on this PC. It checks installed versions again and selects
+  only matching unfinished updates. Choose **Resume updates** to continue.
+  If the device or package changed, check the new result before installing.
+  Opening the app never starts a driver installation by itself.
+
+  Tech Lounge checks direct downloads against their checksums, verifies signatures
+  and saves existing driver packages in the Driver backups folder in local app data.
+  Windows can decline a driver.
+
+  Tech Lounge downloads and checks all direct packages before updating any
+  devices, so a network change won’t interrupt the remaining direct downloads.
+  For [Intel X550 Ethernet](https://www.intel.com/content/www/us/en/download/727998/intel-network-adapter-driver-for-microsoft-windows-11.html)
+  and [supported Intel graphics](https://www.intel.com/content/www/us/en/download/864990/intel-11th-14th-gen-processor-graphics-windows.html),
+  starting an update accepts the linked terms for that driver.
+  The graphics driver installs last without a separate wizard or optional apps.
+  Tech Lounge leaves your apps open and lets you decide when to restart.
+  The supported system packages
+  include specific versions for Intel Management Engine and Serial IO GPIO.
+
+  On Windows 11 x64 from 23H2 the scan checks for newer catalog entries for
+  selected Intel models and falls back to the bundled comparison if unavailable.
+  A newer, exact catalog match can replace the bundled graphics offer on the
+  same driver branch. Direct Intel downloads use the versions and file checks
+  included with this copy of Tech Lounge.
+  The catalog check also recognises supported Broadcom and ASIX USB adapters
+  and Marvell and Aquantia network controllers.
+  **Review only** means a model or version match has no approved installation
+  route here. These rows stay out of **Update all**. Check the listing and your
+  PC maker’s support page. Other versions may exist outside these sources.
+
+  Use the arrow beside **Update** for **Details** or **Ignore this version**.
+  The arrow beside **Update all** or **Update selected** can ignore multiple
+  versions. Newer releases still appear. Under **Ignored**, use **Restore**
+  or **Restore all**. Only offers from the last scan can reappear immediately.
+
+  **Back up driver** saves a supported driver in the Driver backups folder.
+  For a supported device, expand its installed row and choose **Roll back**
+  or use **Roll back in Windows** from its update menu. Choose **Restore
+  previous driver** to back up your current driver and request the previous
+  one from Windows. Follow the Windows prompt. If Windows has no previous
+  driver, it keeps the current one. For shared or unsupported packages,
+  review the device in Device Manager. **Export driver list** saves your
+  installed drivers as a CSV file in the folder you choose.
+
+  Choose **Uninstall driver** from a row’s menu or expand an installed
+  driver and choose **Uninstall driver**. It is available for
+  certain third-party packages used by a single device. Removing a driver
+  can interrupt your connection or disable the device. Review the device and
+  package before confirming. Tech Lounge checks for shared packages, including
+  disconnected devices, and exports a backup under
+  `%LOCALAPPDATA%\TechLoungeTweaks\Driver backups` before removal. Use Device
+  Manager to reinstall the driver from that folder if needed.
 
   Firmware, uncertain matches and drivers needing additional terms are left
   to Windows. **Driver tools** opens Device Manager, optional updates or update
@@ -518,7 +695,7 @@ opens, so switching tabs is instant.
   and verifies the installer inside. You can cancel while it unpacks. Windows may ask for
   permission before NVIDIA opens. Review the licence and choose the components in NVIDIA setup.
   The downloaded file stays in Downloads. The temporary copy is removed when setup closes.
-- **Resources** - SFC, DISM and a read-only disk check, each with a clear
+- **Windows setup & repair** - SFC, DISM and a read-only disk check, each with a clear
   verdict on whether anything was actually wrong.
 - **BIOS Info** - firmware version, boot mode, Secure Boot, TPM,
   virtualization and memory speed.
@@ -527,14 +704,16 @@ opens, so switching tabs is instant.
 - **Virtual Machines** - switch the CPU between VirtualBox and Windows'
   hypervisor-backed security. See below.
 
-### Extra Tools and updates
+### Included tools and updates
 
-![Extra Tools](tools.png)
+![Included tools](tools.png)
 
 This personal build also includes **IObit Driver Booster 13.5.1.400** and
 **TreeSize Professional 9.8.0.2301** from the supplied archives. Open launches their
-application executables directly in the host's floating tool frame. Their custom
-headers remain accessible. They show an **Included version**, and TechLoungeTweaks
+application executables directly in the host's floating tool frame. Drag the
+tool name or the app’s title bar to move both windows together. **Hide** keeps the session running. Choose **Open** to
+restore it or **×** to close it. Their custom headers remain accessible.
+They show an **Included version**, and TechLoungeTweaks
 does not automatically replace them with a different publisher or repack version.
 TreeSize's About window is verified as Professional 9.8.0.2301, and Driver Booster
 is confirmed displaying 13.5 Pro (bundled executable 13.5.1.400). Both packaged
@@ -591,7 +770,7 @@ app stays open until it can close, so no tool is left orphaned on the desktop.
 
 Open **Updates** to compare installed and available versions. Choose **Update** when a newer release is available. Updating NVIDIA Profile Inspector keeps your profile and original settings backup separate.
 
-**OpenMouse Desktop** is included under **More tools → Extra tools** and **Updates**.
+**OpenMouse Desktop** is included under **More tools → Included tools** and **Updates**.
 Choose **Open** to use its native mouse and keyboard controls. If you already run
 a standalone copy, choose **Quit** on its tray icon first. The desktop app can
 show its own tray icon during a session. Click the backdrop to keep working later
@@ -848,28 +1027,26 @@ Change those settings in the firmware itself at POST.
 
 ---
 
-## Undoing things
+## How do I undo a change?
 
-- Legacy tweaks: **Restore Session Changes** restores values captured before the first change in the current app session;
-  **Windows Defaults** switches those tweaks off.
-- Debloat registry settings - use their individual **Undo** buttons. Removed
-  apps and Start pins need manual reinstalling or repinning.
-- Any individual tweak - toggle it off.
-- A whole category - **Revert category** at the top of the page.
-- NVIDIA profile - toggle it off; your own pre-profile settings come back.
-- Defender - the same toggle turns it back on.
-- Microsoft Store / Xbox apps - the Install / restore button on the Install
-  Apps page, as long as the image still holds a copy to restore from.
-- Boot Optimizer - the **Undo** button restores from its rollback file.
-- Everything, including things this app never touched - Windows System
-  Restore, using the point you made before you started.
+Start with **Overview → Undo changes**. Choose **Undo** beside a setting to restore its saved value. Some settings keep their previous value after you close the dashboard. Others can only be restored during the same session.
+
+- **Several tweaks at once**. Use **Undo session** or **Presets → Restore session changes** before closing the dashboard. **Windows Defaults** switches tweaks off and can differ from your original setup.
+- **An entire category**. Use **Revert category** on the Tweaks page.
+- **Removed apps and Start pins**. Reinstall the apps you want and pin them again manually. For Microsoft Store and Xbox apps, try the restore option in **Apps** if Windows still has the necessary files.
+- **NVIDIA profile**. Switch the profile off to restore your saved settings.
+- **Drivers**. Expand the installed device under **Drivers** and look for **Roll back**. Windows needs a previous driver to return to.
+- **Compression**. Open **Disk cleanup → Compression**. Undoing compression requires free space.
+- **Boot Optimizer**. Choose **Undo** to use the rollback file.
+
+**Activity** lists earlier results. To see what needs attention today, use **PC status**. Windows System Restore can help recover system settings and drivers. Keep a separate backup of personal files. Deleted cleanup files cannot be recovered through Undo.
 
 ---
 
 ## Something not working?
 
 `%LOCALAPPDATA%\TechLoungeTweaks\Logs\TL-api.log` records what the app did, in plain text.
-If something misbehaves, that file says why - send it over.
+For help, include the action you tried, the message you saw and the relevant lines from the log. Remove personal details, including account names and file paths, before sharing.
 
 ---
 
@@ -899,7 +1076,7 @@ Screenshots use sample system data to demonstrate the interface.
 ## Credits
 
 The personal build bundles unmodified [Microsoft Activation Scripts 3.12](https://github.com/massgravel/Microsoft-Activation-Scripts)
-HWID and Change Windows Edition scripts. Their GPL-3.0 licence and pinned source
+interactive menu, HWID and Change Windows Edition scripts. Their GPL-3.0 licence and pinned source
 reference are included in `_internal/vendor/mas/` beside the script source.
 The native edition adapter follows the MAS edition-change approach while limiting
 the chooser to targets reported by Windows DISM.
@@ -918,7 +1095,7 @@ by xHybred for the NVIDIA Profile page.
 The Install Apps page installs vendor software from each vendor's own servers, or
 through the Windows Package Manager. The official DLSS, BCU and NVPI bundles retain
 their licences and upstream references. The two user-supplied personal tools are
-separate modified builds, as described under Extra Tools above.
+separate modified builds, as described under Included tools above.
 
 The Discord installer downloads unmodified [OpenAsar](https://github.com/GooseMod/OpenAsar)
 on demand from its official nightly release. OpenAsar is licensed under AGPL-3.0
@@ -942,7 +1119,7 @@ Updates stage the complete replacement beside the installed folder before swappi
 ### Performance and installer reliability
 
 The Overview hardware summary and System Information reuse the same section cache.
-**Re-read hardware** clears it so explicit refreshes still collect new values.
+**Refresh** in System info clears it so explicit refreshes still collect new values.
 A read-only comparison on the development PC reduced the startup hardware-read
 sequence from 31 PowerShell queries to 11, with the same summary. This measures
 the hardware stage, not total application launch time.

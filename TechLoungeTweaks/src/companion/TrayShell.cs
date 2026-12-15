@@ -8,8 +8,8 @@ using System.Windows.Forms;
 namespace TechLounge {
 static class TrayShell {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls,string text);
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string cls,string text);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] internal static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string cls,string text);
+    [DllImport("user32.dll")] internal static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
@@ -17,7 +17,7 @@ static class TrayShell {
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd,int message,IntPtr w,IntPtr l);
     [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(IntPtr hwnd);
 
-    static uint Owner(IntPtr window){
+    internal static uint Owner(IntPtr window){
         uint pid;
         return GetWindowThreadProcessId(window,out pid)==0 ? 0 : pid;
     }

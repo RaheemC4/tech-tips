@@ -2,13 +2,13 @@
 
 import ctypes
 import functools
+import json
 import os
 import shutil
-import subprocess
 import sys
 import stat
+import time
 
-from tweaks_engine import CREATE_NO_WINDOW
 
 def _self_dirs():
     """Folders belonging to this running app - never scan or delete these.
@@ -47,32 +47,53 @@ WIN = os.environ.get("SystemRoot", r"C:\Windows")
 TEMP = os.environ.get("TEMP", "")
 
 
+def _temp_root():
+    """A missing or misconfigured TEMP must never turn a whole drive or profile into a cleanup target."""
+    if not os.path.isabs(TEMP) or not os.path.splitdrive(TEMP)[0] or TEMP.startswith(("\\\\", "//")):
+        return ""
+    root = os.path.normcase(os.path.abspath(TEMP))
+    home = os.path.expanduser("~")
+    if root.startswith(os.path.normcase(os.path.abspath(WIN)) + os.sep):
+        return ""
+    protected = [WIN, LOCAL, home]
+    protected.extend(os.path.join(home, name) for name in ("Desktop", "Documents", "Downloads", "Pictures",
+                                                          "Videos", "Music", "OneDrive"))
+    protected.extend(os.environ.get(key) for key in ("APPDATA", "ProgramData", "ProgramFiles", "PUBLIC"))
+    if os.path.dirname(root) == root or _is_self(root):
+        return ""
+    for path in protected:
+        if path:
+            folder = os.path.normcase(os.path.abspath(path))
+            if root == folder or folder.startswith(root + os.sep):
+                return ""
+    return root
+
+
 def _paths():
     return [
-        ("Your temp files", TEMP, "files", True,
-         "Everything apps dumped in %TEMP% and never cleaned up."),
+        ("Your temp files", _temp_root(), "files", True,
+         "Temporary files created by your apps."),
         ("Windows temp files", os.path.join(WIN, "Temp"), "files", True,
-         "System-wide scratch folder. Safe to empty."),
+         "Temporary files created by Windows and installers."),
         ("Windows Update cache", os.path.join(WIN, "SoftwareDistribution",
                                               "Download"), "files", True,
-         "Installers for updates that are already applied."),
+         "Downloaded update files. Windows may download them again."),
         ("Delivery Optimization", os.path.join(
             WIN, "ServiceProfiles", "NetworkService", "AppData", "Local",
             "Microsoft", "Windows", "DeliveryOptimization"), "files", True,
-         "Peer-to-peer update chunks cached for other PCs."),
+         "Cached Windows updates shared with other PCs."),
         ("Crash dumps", os.path.join(LOCAL, "CrashDumps"), "files", True,
-         "Memory dumps written when an app crashed."),
+         "Diagnostic files saved when apps crash."),
         ("Thumbnail cache", os.path.join(
             LOCAL, "Microsoft", "Windows", "Explorer"), "thumbs", True,
-         "Explorer rebuilds these automatically."),
+         "File Explorer rebuilds these previews as you browse."),
         ("Windows error reports", os.path.join(
             LOCAL, "Microsoft", "Windows", "WER"), "files", True,
-         "Queued crash reports waiting to be sent to Microsoft."),
+         "Reports saved by Windows after errors."),
         ("Prefetch data", os.path.join(WIN, "Prefetch"), "files", False,
-         "Helps apps start faster. Windows rebuilds it, but there is no "
-         "real benefit to clearing it."),
+         "Apps may open more slowly while Windows rebuilds this data."),
         ("Recycle Bin", "<recycle>", "recycle", False,
-         "Permanently deletes everything currently in the bin."),
+         "Permanently deletes everything in the Recycle Bin."),
     ]
 
 
@@ -82,12 +103,15 @@ CATEGORY_IDS = ('user_temp', 'windows_temp', 'update_cache', 'delivery_cache',
 
 def resolve_categories(selected):
     """Only server-owned catalogue entries may reach the deletion code."""
-    if not isinstance(selected, list) or any(not isinstance(x, str) for x in selected):
+    if not isinstance(selected, list) or not selected or any(not isinstance(x, str) for x in selected):
         raise ValueError('Select cleanup category IDs, not paths.')
     catalogue = dict(zip(CATEGORY_IDS, _paths()))
     if any(x not in catalogue for x in selected):
         raise ValueError('Unknown cleanup category.')
-    return [catalogue[x][:3] for x in dict.fromkeys(selected)]
+    items = [catalogue[x][:3] for x in dict.fromkeys(selected)]
+    if any(kind != 'recycle' and not os.path.isabs(path) for _, path, kind in items):
+        raise ValueError("Couldn’t verify the cleanup folder. Scan again.")
+    return items
 
 
 def _unsafe_path(path):
@@ -169,33 +193,14 @@ class _BinInfo(ctypes.Structure):
 
 
 def _recycle_size():
-    # Ask the shell for this user's bin, excluding other accounts and metadata.
-    try:
-        info = _BinInfo(ctypes.sizeof(_BinInfo))
-        query = ctypes.windll.shell32.SHQueryRecycleBinW
-        query.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(_BinInfo)]
-        query.restype = ctypes.c_long
-        if query(None, ctypes.byref(info)) == 0 and info.size >= 0 and info.count >= 0:
-            return info.size, info.count
-    except (AttributeError, OSError):
-        pass
-    return _recycle_size_fallback()
-
-
-def _recycle_size_fallback():
-    cmd = ("$s=0; foreach($d in (Get-PSDrive -PSProvider FileSystem)) { "
-           "$p = Join-Path $d.Root '$Recycle.Bin'; if (Test-Path $p) { "
-           "$s += (Get-ChildItem $p -Recurse -Force -ErrorAction "
-           "SilentlyContinue | Measure-Object -Property Length -Sum)."
-           "Sum } }; [long]$s")
-    try:
-        p = subprocess.run(["powershell", "-NoProfile", "-Command", cmd],
-                           capture_output=True, text=True, timeout=90,
-                           stdin=subprocess.DEVNULL,
-                           creationflags=CREATE_NO_WINDOW)
-        return int((p.stdout or "0").strip() or 0), 0
-    except Exception:
-        return 0, 0
+    # The shell reports this user's bin. Walking $Recycle.Bin directly counts other accounts.
+    info = _BinInfo(ctypes.sizeof(_BinInfo))
+    query = ctypes.windll.shell32.SHQueryRecycleBinW
+    query.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(_BinInfo)]
+    query.restype = ctypes.c_long
+    if query(None, ctypes.byref(info)) != 0 or info.size < 0 or info.count < 0:
+        raise OSError("Windows couldn't read the Recycle Bin.")
+    return info.size, info.count
 
 
 def scan(progress=None):
@@ -214,106 +219,149 @@ def scan(progress=None):
                     size, files = _dir_size(path, match="thumbcache")
             elif path and os.path.isdir(path):
                 size, files = _dir_size(path)
-        except Exception:
-            pass
+        except (OSError, AttributeError):
+            files = -1
         out.append((name, path, kind, default, desc, size, files))
     if progress:
         progress("Done", 1.0)
     return out
 
 
+def last_estimate():
+    """Display only. Cleanup choices always come from a full scan."""
+    import startup_summary
+    try:
+        path = startup_summary.cache_path('cleanup')
+        if path.stat().st_size <= 512:
+            record = json.loads(path.read_text('utf-8'))
+            n = record['bytes']
+            if type(n) is int and 0 <= n < 2**60 and 0 <= time.time() - record['saved'] < 300:
+                return human(n)
+    except (OSError, TypeError, KeyError, ValueError, OverflowError, RecursionError):
+        pass
+    return None
+
+
+def _save_estimate(total):
+    import startup_summary
+    startup_summary._save('cleanup', 'bytes', total)
+
+
 def summary():
     """One scan result format for the desktop and the tray."""
     items = scan()
-    total, used, free = drive_usage("C")
+    estimate = sum(max(0, row[5]) for row in items)
+    _save_estimate(estimate)
+    letter = os.path.splitdrive(WIN)[0].rstrip(":") or "C"
+    total, used, free = drive_usage(letter)
     return {
+        "estimate": human(estimate),
         "items": [{"id": cid, "name": n, "default": d, "desc": ds,
-                   "bytes": b, "files": f, "human": human(b)}
+                   "bytes": b, "files": max(0, f), "unavailable": f < 0, "human": human(b)}
                   for cid, (n, _, _, d, ds, b, f) in zip(CATEGORY_IDS, items)],
-        "disk": {"total": total, "used": used, "free": free,
+        "disk": {"drive": letter, "total": total, "used": used, "free": free,
                  "totalH": human(total), "usedH": human(used), "freeH": human(free)},
     }
 
 
-def _remove_file(path):
-    """Delete read-only files by handle, without altering attributes or locks."""
-    try:
-        os.remove(path)
-        return
-    except PermissionError:
-        info = os.lstat(path)
-        if (not getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_READONLY
-                or not stat.S_ISREG(info.st_mode) or _unsafe_path(path) or _is_self(path)):
-            raise
-    import ctypes
-    from ctypes import wintypes
-    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
-                                  ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
-    kernel.CreateFileW.restype = wintypes.HANDLE
-    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    for name in ('GetFileInformationByHandleEx', 'SetFileInformationByHandle'):
-        fn = getattr(kernel, name)
-        fn.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-        fn.restype = wintypes.BOOL
-    # DELETE | FILE_READ_ATTRIBUTES, exclusive sharing, OPEN_EXISTING,
-    # FILE_FLAG_OPEN_REPARSE_POINT. No lock bypass or path-based chmod retry.
-    handle = kernel.CreateFileW(path, 0x10080, 0, None, 3, 0x00200000, None)
-    if handle == ctypes.c_void_p(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
-    try:
-        attrs = (wintypes.DWORD * 2)()  # FILE_ATTRIBUTE_TAG_INFO, class 9
-        if not kernel.GetFileInformationByHandleEx(handle, 9, ctypes.byref(attrs), ctypes.sizeof(attrs)):
-            raise ctypes.WinError(ctypes.get_last_error())
-        if attrs[0] & (stat.FILE_ATTRIBUTE_DIRECTORY | stat.FILE_ATTRIBUTE_REPARSE_POINT):
-            raise PermissionError('Refusing a directory or reparse target.')
-        # FileDispositionInfoEx: DELETE | IGNORE_READONLY_ATTRIBUTE. Windows
-        # still enforces DELETE permission and sharing; attributes never change.
-        flags = wintypes.DWORD(0x11)
+def _remove_file(path, reviewed_at):
+    """Check age, sharing, identity and size on the same handle used for deletion."""
+    from file_handles import checked_open, info, kernel, StandardInfo
+    with checked_open(path, 0x10080) as (handle, basic):  # DELETE | FILE_READ_ATTRIBUTES
+        if reviewed_at is not None and basic.newer_than(reviewed_at):
+            raise OSError("Changed since review.")
+        file = info(handle, 1, StandardInfo)
+        if file.links != 1 or file.pending:
+            raise OSError("Shared or pending deletion.")
+        # FileDispositionInfoEx: DELETE | IGNORE_READONLY_ATTRIBUTE, without chmod.
+        flags = ctypes.c_uint32(0x11)
         if not kernel.SetFileInformationByHandle(handle, 21, ctypes.byref(flags), ctypes.sizeof(flags)):
             raise ctypes.WinError(ctypes.get_last_error())
-    finally:
-        kernel.CloseHandle(handle)
+        return file.size
 
 
-def _purge_dir(path, match=None):
-    freed = 0
-    skipped = 0
-    if _unsafe_path(path) or _is_self(path):
-        return 0, 1
-    for root, dirs, names in os.walk(path, topdown=True, followlinks=False):
-        if _is_self(root) or _unsafe_path(root):
-            dirs[:] = []
-            continue
-        safe_dirs = [d for d in dirs if not _is_self(os.path.join(root, d))
-                     and not _unsafe_path(os.path.join(root, d))]
-        skipped += len(dirs) - len(safe_dirs)
-        dirs[:] = safe_dirs
-        for n in names:
-            if match and not n.lower().startswith(match):
-                continue
-            fp = os.path.join(root, n)
-            if _is_self(fp) or _unsafe_path(fp):
-                skipped += 1
-                continue
-            try:
-                sz = os.path.getsize(fp)
-                _remove_file(fp)
-                freed += sz
-            except OSError:
-                skipped += 1
+def _changed_folder(path, reviewed_at):
+    from file_handles import checked_open
+    try:
+        with checked_open(path, 0x80, share=7, directory=True) as (_, basic):
+            return basic.newer_than(reviewed_at)
+    except OSError:
+        return True
+
+
+def _purge_dir(path, match=None, *, reviewed_at=None):
+    freed, skipped, _ = _purge_files(path, match, reviewed_at=reviewed_at)
     return freed, skipped
 
 
+def _purge_files(path, match=None, *, reviewed_at=None):
+    freed = skipped = removed = 0
+    if _unsafe_path(path) or _is_self(path):
+        return 0, 1, 0
+
+    # A large Temp tree can have thousands of empty folders. Read each
+    # directory once, and verify its ancestors only if we will use its entries.
+    root = os.path.abspath(path)
+    pending = [root]
+    while pending:
+        directory = pending.pop()
+        try:
+            if directory != root:
+                attrs = os.lstat(directory).st_file_attributes
+                if attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT or not attrs & stat.FILE_ATTRIBUTE_DIRECTORY:
+                    skipped += 1
+                    continue
+            with os.scandir(directory) as entries:
+                children = list(entries)
+        except OSError:
+            skipped += 1
+            continue
+        if not children:
+            continue
+        if directory != root and (_unsafe_path(directory) or
+                (reviewed_at is not None and _changed_folder(directory, reviewed_at))):
+            skipped += 1
+            continue
+        for entry in children:
+            try:
+                attrs = entry.stat(follow_symlinks=False).st_file_attributes
+                if attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT or _is_self(entry.path):
+                    skipped += 1
+                elif attrs & stat.FILE_ATTRIBUTE_DIRECTORY:
+                    pending.append(entry.path)
+                elif not match or entry.name.lower().startswith(match):
+                    freed += _remove_file(entry.path, reviewed_at)
+                    removed += 1
+            except OSError:
+                skipped += 1
+    return freed, skipped, removed
+
+
+def clear_temp():
+    """One pass over this user's Temp folder. Explorer never supplies a target."""
+    started = time.time_ns()
+    path = _temp_root()
+    if not path or _unsafe_path(path) or not os.path.isdir(path):
+        raise ValueError("Couldn’t verify your temporary folder.")
+    # Refuse a misdirected TEMP variable before an unattended delete.
+    name = os.path.basename(path)
+    if name.isdecimal():  # Separate per-session Temp folders.
+        name = os.path.basename(os.path.dirname(path))
+    if name.lower() not in ("temp", "tmp"):
+        raise ValueError("Use Disk cleanup to review this custom Temp location.")
+    freed, skipped, removed = _purge_files(path, reviewed_at=started)
+    if removed:
+        _save_estimate(None)
+    return dict(files=removed, freed=human(freed), skipped=skipped)
+
+
 def _empty_recycle():
-    try:
-        subprocess.run(["powershell", "-NoProfile", "-Command",
-                        "Clear-RecycleBin -Force -ErrorAction SilentlyContinue"],
-                       capture_output=True, timeout=180,
-                       stdin=subprocess.DEVNULL,
-                       creationflags=CREATE_NO_WINDOW)
-    except Exception:
-        pass
+    # Both interfaces confirm before calling this. Suppress shell UI and sound.
+    empty = ctypes.windll.shell32.SHEmptyRecycleBinW
+    empty.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint32]
+    empty.restype = ctypes.c_long
+    if empty(None, None, 0x1 | 0x2 | 0x4) != 0:
+        raise OSError("Windows couldn't empty the Recycle Bin.")
 
 
 def clean(selected, progress=None, log=None):
@@ -331,21 +379,20 @@ def clean(selected, progress=None, log=None):
         before_freed, before_skipped = freed, skipped
         try:
             if kind == "recycle":
-                before, _ = _recycle_size()
-                _empty_recycle()
-                after, _ = _recycle_size()
-                freed += max(0, before - after)
-            elif kind == "thumbs":
-                if os.path.isdir(path):
-                    f, sk = _purge_dir(path, match="thumbcache")
-                    freed += f
-                    skipped += sk
+                before, count = _recycle_size()
+                if count:
+                    _empty_recycle()
+                    after, remaining = _recycle_size()
+                    freed += max(0, before - after)
+                    skipped += remaining
             elif path and os.path.isdir(path):
-                f, sk = _purge_dir(path)
+                f, sk = _purge_dir(path, match="thumbcache" if kind == "thumbs" else None)
                 freed += f
                 skipped += sk
-        except Exception:
-            pass
+            else:
+                skipped += 1
+        except OSError:
+            skipped += 1
         item_freed = freed - before_freed
         item_skipped = skipped - before_skipped
         per_item.append((name, item_freed, item_skipped))
@@ -354,6 +401,13 @@ def clean(selected, progress=None, log=None):
     if progress:
         progress("Done", 1.0)
     return freed, skipped, per_item
+
+
+def clean_categories(selected, log):
+    """Use the same validated choices in the dashboard and the lightweight tray worker."""
+    freed, skipped, _ = clean(resolve_categories(selected), log=log)
+    _save_estimate(None)
+    return {"ok": True, "freed": human(freed), "skipped": skipped}
 
 
 def human(n):

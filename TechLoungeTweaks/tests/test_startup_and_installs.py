@@ -13,6 +13,62 @@ from main import Api
 
 
 class StartupAndInstallTests(unittest.TestCase):
+    def test_preloaded_overview_is_consumed_only_once(self):
+        api = Api()
+        with patch.object(api, '_tweaks'), \
+                patch("main.startup_summary.load", side_effect=[{'CPU': 'Saved'}, {'CPU': 'New'}]) as read, \
+                patch("main.startup_summary.load_tweaks", return_value=[]):
+            api._warm_tweaks()
+            self.assertEqual(api.init()['specs']['CPU'], 'Saved')
+            read.assert_called_once()
+            self.assertEqual(api.init()['specs']['CPU'], 'New')
+
+    def test_overview_is_visible_before_background_scans_begin(self):
+        api = Api()
+        api._window = Mock()
+        shown = threading.Event()
+        api._window.show.side_effect = shown.set
+        scans = []
+        ran = threading.Event()
+
+        def scan():
+            scans.append(shown.is_set())
+            ran.set()
+
+        api._background_start = scan
+        api._updates = Mock()
+        with patch("main.startup_summary.load", return_value={"CPU": "Cached"}), \
+             patch("main.startup_summary.load_tweaks", return_value=[]):
+            self.assertEqual(api.init()["specs"], {"CPU": "Cached"})
+        api._updates.start_automatic.assert_not_called()
+        self.assertFalse(ran.is_set())
+        api.reveal()
+        self.assertTrue(ran.wait(3))
+        api.reveal()
+        api._updates.start_automatic.assert_called_once()
+        self.assertEqual(scans, [True])
+
+    def test_simultaneous_clicks_share_one_background_job(self):
+        api = Api.__new__(Api)
+        api._jobs, api._jobslock, api._dl_cancel = {}, threading.Lock(), set()
+        api._emit = Mock()
+        api._driver_offers = {0: ('test', 'NVIDIA')}
+        reserve = api._job_new
+        def together(*args, **kwargs):
+            barrier.wait(3)
+            return reserve(*args, **kwargs)
+        api._job_new = together
+        with patch('main.threading'), patch('main.log'), ThreadPoolExecutor(max_workers=2) as pool:
+            for fn, args in [(api.app_install, ('steam',)), (api.download_driver, ('test','NVIDIA')),
+                             (api.resource_task, ('sfc',))]:
+                with self.subTest(operation=fn.__name__):
+                    barrier = threading.Barrier(2)
+                    requests = [pool.submit(fn, *args) for _ in range(2)]
+                    results = [req.result(5) for req in requests]
+                    self.assertEqual(sum(r['started'] for r in results), 1)
+                    self.assertEqual(next(r['job']['state'] for r in results if not r['started']), 'running')
+        self.assertEqual(api._emit.call_count, 3)
+
     def test_pending_reads_are_shared_and_refresh_discards_old_results(self):
         api = Api.__new__(Api)
         api._cache = {}
@@ -68,7 +124,7 @@ class StartupAndInstallTests(unittest.TestCase):
                 patch("main.sysinfo.disk_inventory", return_value=[{"Model": "Test SSD"}]) as disks:
             first = api.specs()
             readers["Storage"].assert_not_called()
-            # Startup emits specs, prefetches specs, then warms the sections.
+            # The overview and individual tabs share the same live readings.
             self.assertEqual(api.specs(), first)
             for name in rows:
                 api.sysinfo_section(name)
@@ -87,12 +143,25 @@ class StartupAndInstallTests(unittest.TestCase):
             for reader in readers.values():
                 self.assertEqual(reader.call_count, 2)
 
+    def test_opening_overview_does_not_query_unrelated_hardware_tabs(self):
+        api = Api()
+        api._nv_startup = Mock()
+        api.scan = Mock(return_value=[])
+        api.specs = Mock(return_value={'CPU':'CPU 1'})
+        api.bios_info = Mock()
+        api.sysinfo_section = Mock()
+        with patch('main.startup_summary.save'):
+            api._background_start()
+        self.assertTrue(api._startup_updates_ready)
+        api.specs.assert_called_once()
+        api.bios_info.assert_not_called()
+        api.sysinfo_section.assert_not_called()
+
     def test_hardware_arrives_while_tweak_scan_is_still_running(self):
         api = Api.__new__(Api)
         api._cache = {}
         api._cachelock = threading.Lock()
         api._nv_startup = Mock()
-        api._prefetch = Mock()
         hardware_arrived = threading.Event()
         api.specs = Mock(return_value={"CPU": "Live CPU"})
         events = []

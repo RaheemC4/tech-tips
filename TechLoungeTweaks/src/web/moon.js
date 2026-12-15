@@ -11,7 +11,7 @@ const recommendedGroups = [
     'activity_history':'Stop saving your activity history',
     'typing_insights':'Stop tracking how you type',
     'speech_data':'Stop sharing voice samples',
-    'ink_collection':'Stop sharing handwriting and typing samples'
+    'ink_collection':'Stop using handwriting, typing and contacts for your personal dictionary'
   }],
   ['eye-off','Show fewer ads','Updating ads and suggestions',{
     'cdm_ads':'Hide suggested apps and promotions',
@@ -64,13 +64,19 @@ const icon = name => glyphs[name] ? `<svg viewBox="0 0 24 24" aria-hidden="true"
 const dialog = document.getElementById('recommendDialog');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 let draft, origin, job, visible = false;
-const resting = () => document.hidden || !document.hasFocus() || dialog.open || !visible;
+const resting = () => document.hidden || !visible || !document.hasFocus() ||
+  document.getElementById('shell').inert || !!document.querySelector('dialog[open]');
 function pause() { document.body.classList.toggle('resting',resting()); }
 new IntersectionObserver(([item])=>{visible=item.isIntersecting;pause();}).observe(artwork);
 document.addEventListener('visibilitychange',pause);
 window.addEventListener('blur',pause);
 window.addEventListener('focus',pause);
-dialog.addEventListener('close',pause);
+// Native dialogs (including Escape and outside clicks) and our modal overlay
+// both cover Overview. Resume only when the last overlay has gone away.
+const overlays = new MutationObserver(()=>{pause();syncReadings();});
+for(const node of document.querySelectorAll('dialog,#shell')){
+  overlays.observe(node,{attributes:true,attributeFilter:['open','inert']});
+}
 function onPage(name) {
   if (name==='Presets') {
     document.getElementById('presetsList').hidden=false;

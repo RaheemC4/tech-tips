@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Data=System.Collections.Generic.Dictionary<string,object>;
 
@@ -53,7 +54,7 @@ sealed partial class Popup:Form {
     int BodyWidth {get{return LayoutWidth-40;}}
     int PopupHeight {
         get {
-            int needed=200;
+            int needed=page=="home"?230:200;
             Job job;
             if(page=="scan"&&!review&&tray.Jobs.TryGetValue(page,out job)&&Has(job,"items"))
                 needed=Math.Max(needed,CleanupHeight(job));
@@ -142,7 +143,55 @@ sealed partial class Popup:Form {
         Activated+=(s,e)=>{++dismissGeneration;motion.Reopen();};
         Deactivate+=(s,e)=>QueueDismiss();FormClosed+=(s,e)=>{tray.Window=null;tray.UpdateIcon(false);};Render();
     }
-    void OpenDashboard(){if(!tray.Preview)tray.OpenApp();}
+    bool openingDashboard;
+    System.Threading.CancellationTokenSource monitor;
+    Label sensors;
+    string estimate;
+    void StopReadings(){
+        var active=monitor;monitor=null;
+        if(active!=null)active.Cancel();
+    }
+    static string Metric(Data data,string key,string unit){
+        object value;
+        return data.TryGetValue(key,out value)&&value!=null?Convert.ToString(value)+unit:"N/A";
+    }
+    internal void ShowReadings(Data data){
+        if(sensors==null||sensors.IsDisposed)return;
+        sensors.Text="CPU "+Metric(data,"cpu"," °C")+"     ·     GPU "+Metric(data,"gpu"," °C")+"     ·     RAM "+Metric(data,"ram","%");
+        object total;
+        estimate=data.TryGetValue("cleanupEstimate",out total)?total as string:null;
+        Job scan,clean;
+        tray.Jobs.TryGetValue("scan",out scan);tray.Jobs.TryGetValue("clean",out clean);
+        if(estimate==null && !tray.Preview && !tray.Updating && (clean==null||!clean.Running) &&
+           (scan==null||(!scan.Running && (DateTime.Now-scan.Completed).TotalSeconds>60)))
+            tray.Run("scan",null,false);
+        else RefreshHomeItem("scan");
+    }
+    async void WatchReadings(){
+        if(monitor!=null||tray.Preview||tray.Updating||openingDashboard||page!="home")return;
+        using(var active=new System.Threading.CancellationTokenSource()){
+            monitor=active;
+            try{
+                // A quick Open app click should only launch the dashboard.
+                await Task.Delay(650,active.Token);
+                if(IsDisposed||!Visible||tray.Window!=this||tray.Exiting||tray.Updating)return;
+                await Task.Run(()=>Tray.CallWorker("readings",null,false,data=>tray.Post(()=>{
+                    if(monitor==active && Visible)ShowReadings(data);
+                }),active.Token),active.Token);
+            }catch(OperationCanceledException){}
+            catch(Exception){
+                if(monitor==active&&!IsDisposed)ShowReadings(new Data());
+            }finally{if(monitor==active)monitor=null;}
+        }
+    }
+    void OpenDashboard(){if(!tray.Preview&&!openingDashboard)tray.OpenApp();}
+    internal void ShowOpening(bool opening){
+        openingDashboard=opening;
+        if(opening)StopReadings();else WatchReadings();
+        if(mainAction!=OpenDashboard)return;
+        Primary(openOption.Text,OpenDashboard);
+        openFooter.Refresh();
+    }
     void ShowOptions(){
         if(options.Visible){options.Close();return;}
         // Detail pages can keep the default primary action, e.g. multiple GPUs.
@@ -191,7 +240,7 @@ sealed partial class Popup:Form {
         using(var fill=new SolidBrush(Color.FromArgb(24,32,48)))graphics.FillRectangle(fill,bounds.Left,y,bounds.Width,Pixels(DockHeight));
         using(var pen=new Pen(Color.FromArgb(23,Color.White)))graphics.DrawLine(pen,bounds.Left,y,bounds.Right,y);
     }
-    protected override void Dispose(bool disposing){if(disposing&&options!=null)options.Dispose();base.Dispose(disposing);}
+    protected override void Dispose(bool disposing){if(disposing){StopReadings();if(options!=null)options.Dispose();}base.Dispose(disposing);}
     protected override void OnResize(EventArgs e){base.OnResize(e);if(Width>0&&Height>0)using(var p=Round(ClientRectangle,Math.Max(1,Pixels(FrameRadius)))){var old=Region;Region=new Region(p);if(old!=null)old.Dispose();}}
     Label Label(string text,int x,int y,int width,int height,int size,bool bold,Control parent){var l=new Label{Text=text,BackColor=Color.Transparent,ForeColor=ForeColor,Font=FontAt(size,bold),TextAlign=ContentAlignment.MiddleLeft,UseMnemonic=false,UseCompatibleTextRendering=false};l.SetBounds(Pixels(x),Pixels(y),Pixels(width),Pixels(height));parent.Controls.Add(l);return l;}
     GlassButton Button(string text,int x,int y,int w,int h,Action click,Control parent,bool primary=false){var b=new GlassButton{Text=text,Tint=tray.Accent,Primary=primary,BackColor=BackColor,Font=FontAt(10,true)};b.SetBounds(Pixels(x),Pixels(y),Pixels(w),Pixels(h));b.Click+=(s,e)=>click();parent.Controls.Add(b);return b;}
@@ -218,6 +267,8 @@ sealed partial class Popup:Form {
     }
     void Primary(string title,Action click,string icon="",bool enabled=true){
         mainAction=click;
+        openFooter.Busy=openingDashboard && click==OpenDashboard;
+        if(openFooter.Busy){title="Opening…";icon="refresh";}
         var tint=review?Color.FromArgb(193,48,73):tray.Accent;
         if(openFooter.Text==title&&openFooter.LeadingIcon==icon&&openFooter.Enabled==enabled&&openFooter.Tint==tint)return;
         openFooter.Text=title;openFooter.AccessibleName=title;
@@ -259,7 +310,7 @@ sealed partial class Popup:Form {
                 foreach(Control c in Children(body))c.Dispose();
                 body.Controls.Clear();displayedJob=null;loading=null;detailMessage=null;connectionCards.Clear();
                 Chrome();
-                if(page=="home")Home();else Detail();
+                if(page=="home")Home();else {StopReadings();Detail();}
                 int direction=Array.IndexOf(Routes,ActivePage)<Array.IndexOf(Routes,renderedPage)?-1:1;
                 pageMotion.Start(previous,destination,continuing?offset:Pixels(11*direction),animate||Visible&&PopupMotion.Enabled()&&previous.Height!=height);
                 renderedPage=page;Invalidate();
@@ -288,6 +339,7 @@ sealed partial class Popup:Form {
         Job power;plans.Busy=(!plansReady&&planJob!=null&&planJob.Running)||(tray.Jobs.TryGetValue("power",out power)&&power.Running);
     }
     void Home(){
+        WatchReadings();
         var choices=tray.CreateMenu();
         long dismissedFromSelector=0;
         plans=Button("",0,0,BodyWidth,41,()=>{
@@ -320,8 +372,11 @@ sealed partial class Popup:Form {
         int room=BodyHeight-(showError?32:0);
         int planHeight=Math.Min(42,room/4);
         plans.Height=Pixels(planHeight);
+        int strip=room>=210?32:25;
+        sensors=Label(sensors==null||renderedPage!="home"?"Reading temperatures…":sensors.Text,0,planHeight+2,BodyWidth,strip,9,true,body);
+        sensors.ForeColor=LinkColour;sensors.TextAlign=ContentAlignment.MiddleCenter;sensors.AutoEllipsis=true;
         var readings=new TrayReadings(this);
-        readings.SetBounds(0,Pixels(planHeight+6),Pixels(BodyWidth),Pixels(room-planHeight-9));
+        readings.SetBounds(0,Pixels(planHeight+strip+2),Pixels(BodyWidth),Pixels(room-planHeight-strip-5));
         body.Controls.Add(readings);
         for(int i=1;i<Routes.Length;i++){
             int index=i-1;
@@ -339,9 +394,9 @@ sealed partial class Popup:Form {
     }
     void RefreshReading(TrayReading item){
         string key=item.Route;
-        if(key=="scan"&&!tray.Jobs.ContainsKey("scan")&&tray.Jobs.ContainsKey("clean"))key="clean";
+        if(key=="scan"&&estimate==null&&!tray.Jobs.ContainsKey("scan")&&tray.Jobs.ContainsKey("clean"))key="clean";
         Job job;tray.Jobs.TryGetValue(key,out job);
-        bool busy=job!=null&&job.Running;
+        bool busy=(job!=null&&job.Running)||(key=="scan"&&job==null&&estimate==null&&monitor!=null);
         string label=key=="connection"?"Speed test":key=="drivers"?"GPU drivers":key=="restore"?"Restore point":"Space to free";
         string value=key=="connection"?"No test yet":key=="restore"?"No save yet":key=="drivers"?"Unavailable":"Not scanned";
         if(busy){
@@ -378,14 +433,18 @@ sealed partial class Popup:Form {
                 if(current&&count>0)value="Up to date";
             }else if(key=="drivers"&&Has(job,"ok"))value="Downloaded";
         }
+        if(key=="scan"&&estimate!=null&&!busy)value=estimate;
         item.SetReading(label,value,busy);
     }
     internal void RefreshHomeDriver(){if(page=="home")JobChanged("drivers");}
+    void RefreshHomeItem(string route){
+        foreach(Control child in body.Controls)if(child is TrayReadings)
+            foreach(TrayReading item in child.Controls)if(item.Route==route)RefreshReading(item);
+    }
     internal void JobChanged(string action){
+        if(action=="clean"||action=="scan")estimate=null;
         if(page=="home"){
-            string route=action=="clean"?"scan":action;
-            foreach(Control child in body.Controls)if(child is TrayReadings)
-                foreach(TrayReading item in child.Controls)if(item.Route==route)RefreshReading(item);
+            RefreshHomeItem(action=="clean"?"scan":action);
             if(action=="plans"&&plans!=null&&!plans.IsDisposed)RefreshPlans();
             else if(action=="power"||action=="updates")Render();
             return;

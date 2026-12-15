@@ -43,6 +43,20 @@ def read_value(hive, path, name):
         return None
 
 
+def restore_value(hive, path, name, previous):
+    if previous is None:
+        try:
+            with winreg.OpenKey(hive, path, 0, winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY) as key:
+                winreg.DeleteValue(key, name)
+        except FileNotFoundError:
+            pass
+    else:
+        with winreg.CreateKeyEx(hive, path, 0, winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY) as key:
+            winreg.SetValueEx(key, name, 0, previous[1], previous[0])
+    if read_value(hive, path, name) != previous:
+        raise OSError('The original registry value could not be restored.')
+
+
 def capture_value(hive, path, name):
     previous = read_value(hive, path, name)
     missing = []
@@ -60,17 +74,7 @@ def capture_value(hive, path, name):
         session.created_keys.update((hive, x.lower()) for x in missing)
 
     def restore():
-        if previous is None:
-            try:
-                with winreg.OpenKey(hive, path, 0, winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY) as key:
-                    winreg.DeleteValue(key, name)
-            except FileNotFoundError:
-                pass
-        else:
-            with winreg.CreateKeyEx(hive, path, 0, winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY) as key:
-                winreg.SetValueEx(key, name, 0, previous[1], previous[0])
-        if read_value(hive, path, name) != previous:
-            raise OSError('The original registry value could not be restored.')
+        restore_value(hive, path, name, previous)
         for key_path in missing:
             try:
                 # Delete only empty keys created by this session, never other values.

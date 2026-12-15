@@ -196,7 +196,7 @@ sealed class GlassButton:Button {
             int textWidth=TextRenderer.MeasureText(g,Text,Font,new Size(int.MaxValue,int.MaxValue),Flags&~TextFormatFlags.EndEllipsis).Width;
             int icon=popup.Pixels(16),gap=popup.Pixels(6),left=(Width-textWidth-gap-icon)/2;
             if(LeadingIcon!=""){
-                TraySymbols.Draw(g,LeadingIcon,Centred(left+icon/2,cy,icon),ink);
+                TraySymbols.Draw(g,LeadingIcon,Centred(left+icon/2,cy,icon),ink,turn);
                 TextRenderer.DrawText(g,Text,Font,new Rectangle(left+icon+gap,0,textWidth+1,Height),ink,Flags);
                 return;
             }

@@ -161,6 +161,11 @@ class ToolSurface:
     def ensure_chrome(self):
         # WinForms may recreate native caption styles after loading/restoring.
         # Reapply only when publisher changes reintroduce managed chrome.
+        if self.key in ('driverbooster', 'treesize'):
+            ex = self.user.GetWindowLongPtrW(self.hwnd, -20)
+            owned = (ex & ~0x00040000) | 0x00000080
+            if ex != owned:
+                self.user.SetWindowLongPtrW(self.hwnd, -20, owned)
         style=self.user.GetWindowLongPtrW(self.hwnd,-16)
         chrome=self.strip & ~0x21000000  # Leave runtime minimize/maximize state to Windows.
         if style & chrome:
@@ -213,8 +218,10 @@ class ToolSurface:
         self.gdi.CombineRgn(self.applied_region,region,region,5)
         if not self.user.SetWindowRgn(self.hwnd,region,True):
             self.gdi.DeleteObject(region)
-            if not self.user.IsWindow(self.hwnd): return  # Normal close raced this paint.
-            raise ctypes.WinError(ctypes.get_last_error())
+            # A publisher can be rebuilding its frame. A missed crop must
+            # never detach the entire tool. Retry on the next geometry pass.
+            self.last_region = None
+            return
         self.last_region=signature  # Windows owns the successfully applied region.
         if self.covers: self.covers.update(self.applied_region,signature)
 
@@ -246,6 +253,8 @@ class WindowLink:
         self.tool_rect = self.rect(tool)
         self.updating = False
         self.dragging = None
+        self.custom_caption = bool(surface and surface.key in ('driverbooster', 'treesize'))
+        self.caption_capture = False
         self.hooks = []
         self.callback = None
         self.pending_events = []
@@ -261,15 +270,27 @@ class WindowLink:
         bounds = self.rect(self.owner)
         if not bounds: return
         geometry = self.surface.geometry if self.surface else inset_rect
-        desired = geometry(bounds, self.user.GetDpiForWindow(self.owner) or 96)
+        dpi = self.user.GetDpiForWindow(self.owner) or 96
+        desired = geometry(bounds, dpi)
+        previous_dpi = self.user.GetDpiForWindow(self.tool)
         # GPUI applies its standalone minimum in WM_WINDOWPOSCHANGING. The
         # host owns the bounds here, including on short, high-DPI screens.
-        flags = 0x0014
+        flags = 0x0214  # NOZORDER | NOACTIVATE | NOOWNERZORDER
         if self.surface and self.surface.key == 'openmouse':
             flags |= 0x0400  # SWP_NOSENDCHANGING
         self.user.SetWindowPos(self.tool, None, *desired, flags)
+        # Some apps accept WM_DPICHANGED's suggested size during the move,
+        # scaling the new physical bounds twice. Refit once on the new monitor.
+        if (previous_dpi != self.user.GetDpiForWindow(self.tool) and
+                self.rect(self.owner) == bounds and self.user.GetDpiForWindow(self.owner) == dpi):
+            desired = geometry(bounds, dpi)
+            x, y, width, height = desired
+            if self.rect(self.tool) != (x, y, x + width, y + height):
+                self.user.SetWindowPos(self.tool, None, *desired, flags)
         if self.surface: self.surface.apply_crop()
-        self.owner_rect, self.tool_rect = self.rect(self.owner), self.rect(self.tool)
+        # SetWindowPos crosses processes. The owner may already have moved
+        # again. Remember only the rectangle that we actually fitted.
+        self.owner_rect, self.tool_rect = bounds, self.rect(self.tool)
         if self.dialogs:
             self.dialogs.follow()
 
@@ -285,14 +306,10 @@ class WindowLink:
                 if owner != self.owner_rect and self.dragging != self.tool:
                     self.from_owner()
             elif source == self.tool and tool != self.tool_rect:
-                if self.dragging != self.tool or (self.surface and self.surface.key in ('driverbooster','treesize')):
+                if self.dragging != self.tool or not self.tool_rect or u.IsZoomed(self.tool):
                     # Startup/layout/close movements are not user drags.
                     # In particular, never propagate an app's maximized bounds.
                     if u.IsZoomed(self.tool): u.ShowWindow(self.tool,9)
-                    self.from_owner()
-                    return
-                # A host change can arrive before its event. Respect its origin.
-                if owner != self.owner_rect and self.dragging != self.tool:
                     self.from_owner()
                     return
                 dx, dy = tool[0]-self.tool_rect[0], tool[1]-self.tool_rect[1]
@@ -300,7 +317,9 @@ class WindowLink:
                     if u.IsZoomed(self.owner):
                         u.ShowWindow(self.owner, 9)
                         owner = self.rect(self.owner)
-                        offset = inset_rect(owner, u.GetDpiForWindow(self.owner) or 96)
+                        if not owner: return
+                        geometry = self.surface.geometry if self.surface else inset_rect
+                        offset = geometry(owner, u.GetDpiForWindow(self.owner) or 96)
                         x, y = tool[0]-(offset[0]-owner[0]), tool[1]-(offset[1]-owner[1])
                     else:
                         x, y = owner[0]+dx, owner[1]+dy
@@ -335,7 +354,7 @@ class WindowLink:
             callback_type,wintypes.DWORD,wintypes.DWORD,wintypes.DWORD]
         u.SetWinEventHook.restype = wintypes.HANDLE
         u.UnhookWinEvent.argtypes = [wintypes.HANDLE]
-        ranges = [(0x800B,0x800B),(0x000A,0x000B)]
+        ranges = [(0x800B,0x800B),(0x0008 if self.custom_caption else 0x000A,0x000B)]
         if self.dialogs:
             ranges.append((0x8001,0x8002))  # Destroy/show, including unowned tool dialogs.
         for first, last in ranges:
@@ -360,11 +379,24 @@ class WindowLink:
                 elif code in (0x800B, 0x000B):
                     self.dialogs.place(hwnd, moved=True)
                 continue
-            if code == 0x000A:
+            if code == 0x0008 and hwnd == self.tool and not self.dragging:
+                # Custom captions sometimes use mouse capture instead of the
+                # Windows move loop. Ignore clicks in the tool's content area.
+                point = wintypes.POINT()
+                rect = self.tool_rect
+                scale = (u.GetDpiForWindow(hwnd) or 96) / 96
+                if (rect and u.GetCursorPos(ctypes.byref(point))
+                        and rect[0] <= point.x < rect[2]
+                        and rect[1] <= point.y < rect[1] + round(32 * scale)):
+                    self.caption_capture = True
+                    self.dragging = hwnd
+            elif code == 0x000A:
+                self.caption_capture = False
                 self.dragging = hwnd
-            elif code == 0x000B:
+            elif code == 0x000B or (code == 0x0009 and self.caption_capture and hwnd == self.tool):
                 self.changed(hwnd)
                 self.dragging = None
+                self.caption_capture = False
                 if self.visible() and not u.IsIconic(self.owner) and not u.IsIconic(self.tool):
                     self.updating = True
                     try: self.from_owner()
@@ -382,16 +414,23 @@ class WindowLink:
             u.TranslateMessage(ctypes.byref(message))
             u.DispatchMessageW(ctypes.byref(message))
         self.process_events()
-        # Custom publisher drag loops can move/reset ownership without the
-        # standard move-start/end events. Personal tools stay fitted to the host.
-        if self.surface and self.surface.key in ('driverbooster', 'treesize') and self.visible():
-            if not u.IsIconic(self.owner) and not u.IsIconic(self.tool):
-                if u.GetWindowLongPtrW(self.tool,-8) != self.owner:
-                    u.SetWindowLongPtrW(self.tool,-8,self.owner)
-                bounds=self.rect(self.owner)
-                if bounds:
-                    x,y,w,h=self.surface.geometry(bounds,u.GetDpiForWindow(self.owner) or 96)
-                    if self.rect(self.tool)!=(x,y,x+w,y+h):self.from_owner()
+        self.reconcile()
+
+    def reconcile(self):
+        """Repair lost ownership and missed events without fighting a drag."""
+        u = self.user
+        if not self.custom_caption or not self.visible() or u.IsIconic(self.owner) or u.IsIconic(self.tool):
+            return
+        if u.GetWindowLongPtrW(self.tool,-8) != self.owner:
+            u.SetWindowLongPtrW(self.tool,-8,self.owner)
+        if self.dragging == self.tool:
+            self.changed(self.tool)
+            return
+        bounds = self.rect(self.owner)
+        if bounds:
+            x,y,w,h = self.surface.geometry(bounds,u.GetDpiForWindow(self.owner) or 96)
+            if self.rect(self.tool) != (x,y,x+w,y+h):
+                self.from_owner()
 
     def close(self):
         for handle in self.hooks: self.user.UnhookWinEvent(handle)
@@ -572,6 +611,26 @@ class FloatingTools:
         deadline = time.monotonic() + 90
         process_ids = {pid}
         callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        folder_path = Path(folder) if folder else None
+        # EnumWindows is synchronous. Reuse the callback and clear its results on each probe.
+        candidates = []
+
+        @callback_type
+        def visit(candidate, unused):
+            process_id = wintypes.DWORD()
+            user.GetWindowThreadProcessId(candidate, ctypes.byref(process_id))
+            if process_id.value in process_ids:
+                title = ctypes.create_unicode_buffer(512)
+                user.GetWindowTextW(candidate, title, 512)
+                if not is_main_tool_window(key, title.value):
+                    return True
+                rect = wintypes.RECT()
+                user.GetWindowRect(candidate, ctypes.byref(rect))
+                area = (rect.right - rect.left) * (rect.bottom - rect.top)
+                if area > 80000:
+                    candidates.append((area, candidate))
+            return True
+
         try:
             while not self.stop.is_set() and user.IsWindow(owner):
                 if link:
@@ -585,22 +644,22 @@ class FloatingTools:
                     hwnd = None
                     if time.monotonic() > deadline:
                         break
-                    try:
-                        process_ids.update(p.pid for p in psutil.Process(pid).children(recursive=True))
-                    except psutil.Error:
-                        pass
                     if key == 'openmouse':
-                        # Never attach to a separate copy or to its installer.
+                        # This tool must stay attached only to the original process.
                         if not psutil.pid_exists(pid):
                             break
-                        process_ids = {pid}
-                    elif folder:
-                        for process in psutil.process_iter(['pid', 'exe']):
-                            try:
-                                if process.info['exe'] and Path(process.info['exe']).is_relative_to(Path(folder)):
-                                    process_ids.add(process.info['pid'])
-                            except (psutil.Error, OSError):
-                                pass
+                    else:
+                        try:
+                            process_ids.update(p.pid for p in psutil.Process(pid).children(recursive=True))
+                        except psutil.Error:
+                            pass
+                        if folder_path:
+                            for process in psutil.process_iter(['pid', 'exe']):
+                                try:
+                                    if process.info['exe'] and Path(process.info['exe']).is_relative_to(folder_path):
+                                        process_ids.add(process.info['pid'])
+                                except (psutil.Error, OSError):
+                                    pass
                     if key in ('driverbooster', 'treesize') and folder:
                         expected = Path(folder) / ('DriverBooster.exe' if key == 'driverbooster' else 'TreeSize.exe')
                         exact = set()
@@ -611,21 +670,7 @@ class FloatingTools:
                             except (psutil.Error, OSError):
                                 pass
                         process_ids = exact
-                    candidates = []
-                    @callback_type
-                    def visit(candidate, unused):
-                        process_id = wintypes.DWORD()
-                        user.GetWindowThreadProcessId(candidate, ctypes.byref(process_id))
-                        if process_id.value in process_ids:
-                            title=ctypes.create_unicode_buffer(512)
-                            user.GetWindowTextW(candidate,title,512)
-                            if not is_main_tool_window(key,title.value): return True
-                            rect = wintypes.RECT()
-                            user.GetWindowRect(candidate, ctypes.byref(rect))
-                            area = (rect.right-rect.left)*(rect.bottom-rect.top)
-                            if area > 80000:
-                                candidates.append((area, candidate))
-                        return True
+                    candidates.clear()
                     user.EnumWindows(visit, 0)
                     if not candidates:
                         continue

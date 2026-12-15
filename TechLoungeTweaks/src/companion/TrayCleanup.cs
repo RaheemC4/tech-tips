@@ -42,6 +42,7 @@ sealed partial class Popup {
         return selected;
     }
     string CleanupAvailable(Job job){
+        if(job.Result.ContainsKey("estimate"))return Convert.ToString(job.Result["estimate"]);
         long total;SelectionSize(job,out total);
         return SizeText(total);
     }

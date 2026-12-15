@@ -3,7 +3,7 @@ let WINDOWS_STATUS = null;
 let WINDOWS_BUSY = false;
 let windowActionBusy = false;
 function windowMotion(leaving = false) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
+  if (!motionAllowed()) return Promise.resolve();
   const target = document.getElementById('main');
   if (!target) return Promise.resolve();
   const frames = [{opacity: 1, transform: 'scale(1)'}, {opacity: .65, transform: 'scale(.992)'}];
@@ -25,7 +25,7 @@ async function changeAppWindow(action) {
 // Called by the host only after tool/save checks allow shutdown.
 function prepareWindowClose() {
   windowMotion(true);
-  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 140;
+  return motionAllowed() ? 140 : 0;
 }
 async function closeAppWindow(button) {
   button.disabled = true;
@@ -53,15 +53,31 @@ function setupBusy(busy) {
 function paintWindowsStatus(status) {
   const edition = H('windowsCurrentEdition'), activation = H('windowsActivationStatus');
   if (!edition || !activation) return;
+  const active = status?.ok && status.activated === true;
+  H('activationAction').textContent = active ? 'Activation details' : 'Activate Windows';
+  activation.dataset.state = active ? 'active' : status?.ok && status.activated === false ? 'inactive' : 'unknown';
   if (!status?.ok) {
-    edition.textContent = 'Current Windows version unavailable.';
-    activation.textContent = status?.message || 'Could not read Windows status. Try Refresh status.';
+    WINDOWS_STATUS = null;
+    edition.textContent = 'Windows status unavailable';
+    H('windowsVersion').textContent = '';
+    activation.textContent = status?.message || 'Try refreshing the status.';
     return;
   }
   WINDOWS_STATUS = status;
-  edition.textContent = 'Currently installed: ' + status.name + (status.version ? ' · ' + status.version : '') + (status.build ? ' · Build ' + status.build : '');
-  activation.textContent = status.activated === true ? 'Activation: Windows is activated.' : status.activated === false ? 'Activation: Windows is not activated.' : 'Activation: status unavailable.';
-  activation.style.color = status.activated === true ? 'var(--good)' : 'var(--muted)';
+  edition.textContent = (status.name || 'Windows').replace(/^Microsoft\s+/i,'');
+  H('windowsVersion').textContent = [status.version && 'Version '+status.version,
+    status.build && 'Build '+status.build].filter(Boolean).join(' · ');
+  activation.innerHTML = active ? svg('check')+' Activated' :
+    status.activated === false ? 'Not activated' : 'Activation status unavailable';
+}
+async function openMasMenu() {
+  if (WINDOWS_BUSY) return;
+  setupBusy(true);
+  setupMessage('Opening the MAS menu in PowerShell…', true);
+  try {
+    const result = await api('windows_setup', 'menu');
+    setupMessage(result?.message || 'Couldn’t open the MAS menu.', false, !!result?.ok);
+  } finally { setupBusy(false); }
 }
 function alreadyActivated(status) {
   setupMessage();
@@ -131,18 +147,30 @@ async function chooseWindowsEdition() {
   });
 }
 function wireWindowsSetup() {
+  H('setupInfo').onclick = e => {
+    const details=H('windowsInfo');
+    details.hidden=!details.hidden;
+    e.currentTarget.setAttribute('aria-expanded',String(!details.hidden));
+    if (!details.hidden) enterPage(details);
+  };
+  document.querySelector('[data-windows-setup="menu"]').onclick = openMasMenu;
   document.querySelector('[data-windows-setup="activate"]').onclick = activateWindows;
   document.querySelector('[data-windows-setup="edition"]').onclick = chooseWindowsEdition;
-  H('refreshWindowsStatus').onclick = async () => {
+  H('refreshWindowsStatus').onclick = async e => {
     if (WINDOWS_BUSY) return;
-    setupBusy(true); setupMessage('Refreshing Windows status...', true);
-    try { WINDOWS_STATUS = null; paintWindowsStatus(await api('windows_status')); setupMessage(); }
-    finally { setupBusy(false); }
+    const button = e.currentTarget;
+    setupBusy(true);
+    button.classList.add('drv-working');
+    setupMessage();
+    try { paintWindowsStatus(await api('windows_status')); }
+    finally { button.classList.remove('drv-working'); setupBusy(false); }
   };
   if (WINDOWS_STATUS) paintWindowsStatus(WINDOWS_STATUS);
   else {
-    setupMessage('Reading Windows status...', true);
-    api('windows_status').then(result => { paintWindowsStatus(result); if (!WINDOWS_BUSY) setupMessage(); });
+    const target=H('windowsCurrentEdition');
+    api('windows_status').then(result => {
+      if (target.isConnected && !WINDOWS_BUSY && !WINDOWS_STATUS) paintWindowsStatus(result);
+    });
   }
   setupBusy(WINDOWS_BUSY);
 }

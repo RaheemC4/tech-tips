@@ -2,6 +2,7 @@
 
 // Lucide icons, see Lucide-LICENSE.txt.
 Object.assign(ICONS, {
+  'clock':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   'layout-grid':'<rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" /><rect width="7" height="7" x="14" y="14" rx="1" /><rect width="7" height="7" x="3" y="14" rx="1" />',
   'sliders-horizontal':'<path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" />',
   'layers':'<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />',
@@ -37,12 +38,16 @@ const sections = [
   ['Settings','Settings','settings']
 ];
 const tools = [
-  ['Extra Tools','Extra tools','box'], ['Debloat & Customization','Debloat & Customization','sliders-horizontal'],
-  ['Boot Optimizer','Boot Optimizer','zap'], ['BIOS Info','BIOS Info','cpu'],
-  ['NVIDIA Profile','NVIDIA Profile','gpu'], ['Defender','Windows Defender','shield'],
-  ['Resources','Resources','wrench'], ['Virtual Machines','Virtual Machines','monitor']
+  ['Extra Tools','Included tools','box','OpenMouse, Driver Booster, TreeSize and more'],
+  ['Debloat & Customization','Debloat & Customization','sliders-horizontal','Choose Windows features and apps to remove'],
+  ['Boot Optimizer','Boot Optimizer','zap','Preview startup and shutdown changes'],
+  ['BIOS Info','BIOS Info','cpu','Check firmware, Secure Boot and TPM'],
+  ['NVIDIA Profile','NVIDIA Profile','gpu','Review graphics settings for your driver'],
+  ['Defender','Windows Defender','shield','Check protection and security settings'],
+  ['Resources','Windows setup & repair','wrench','Windows edition, activation, file repair and disk checks'],
+  ['Virtual Machines','Virtual Machines','monitor','Choose how Windows uses virtualisation']
 ];
-const pageLabel = name => sections.find(item=>item[0]===name)?.[1];
+const pageLabel = name => (sections.find(item=>item[0]===name) || tools.find(item=>item[0]===name))?.[1];
 const filterFor = name => name==='Tweaks' ? 'All' : name==='Network tweaks' ? 'Networking' :
   name!=='Networking' && STATE.cats.includes(name) ? name : null;
 const filterRoute = category => category==='All' ? 'Tweaks' : category==='Networking' ? 'Network tweaks' : category;
@@ -54,15 +59,25 @@ function syncTrayMotion(){
   trayMotionWrite=trayMotionWrite.then(()=>api('companion_motion',document.body.classList.contains('quiet')));
 }
 const motionAllowed = () => !document.hidden && !reduceMotion.matches && !document.body.classList.contains('quiet');
-const arrival = {duration:260, easing:'cubic-bezier(.2,.82,.3,1)'};
+const arrival = {duration:210, easing:'cubic-bezier(.2,.82,.3,1)'};
+const arrivals = new WeakMap();
 function enterPage(element, direction=0) {
-  element.getAnimations().forEach(animation=>animation.cancel());
+  const previous=arrivals.get(element);
+  const running=previous?.playState==='running';
+  if (running && !direction && motionAllowed()) return;
+  const start=running?getComputedStyle(element):null;
+  const first=start?{opacity:start.opacity,transform:start.transform}:{
+    opacity:direction ? .55 : .7,
+    transform:direction ? `translateX(${direction*10}px)` : 'translateY(5px)'
+  };
+  previous?.cancel();
   if(!motionAllowed()) return;
-  const offset = direction ? `translateX(${direction*15}px)` : 'translateY(7px)';
-  element.animate([{opacity:direction ? .36 : 0,transform:offset},{opacity:1,transform:'none'}],arrival);
+  arrivals.set(element,element.animate([first,{opacity:1,transform:'none'}],arrival));
 }
 function markNavigation(name) {
-  const route = filterFor(name)!==null ? 'Tweaks' : tools.some(([key])=>key===name) ? 'More tools' : name;
+  const child = tools.some(([key])=>key===name);
+  H('toolBack').hidden=!child;
+  const route = filterFor(name)!==null ? 'Tweaks' : child ? 'More tools' : name;
   for(const link of document.querySelectorAll('[data-nav]')){
     const active = link.dataset.nav===route;
     link.classList.toggle('active',active);
@@ -77,7 +92,15 @@ function buildNav(){
   if(!H('navlist').children.length){
     H('navlist').innerHTML=sections.slice(0,4).map(navItem).join('')+'<div class="kicker">Tools</div>'+sections.slice(4,-1).map(navItem).join('');
     H('settingsLink').innerHTML=navItem(sections.at(-1));
-    document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>show(b.dataset.nav));
+    document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{
+      if (STATE.page!==b.dataset.nav) show(b.dataset.nav);
+    });
+    H('toolBack').innerHTML=svg('arrow');
+    H('toolBack').onclick=()=>{
+      const current=STATE.page;
+      show('More tools');
+      document.querySelector(`[data-tool-page="${current}"]`)?.focus();
+    };
     H('find').innerHTML=svg('search')+'<span>Search tweaks and tools</span><kbd>Ctrl K</kbd>';
     H('updatesButton').insertAdjacentHTML('afterbegin',svg('bell'));
     H('dialIcon').innerHTML=svg('gauge');
@@ -109,33 +132,50 @@ function syncMotion(){
   H('reduce').disabled=reduceMotion.matches;
   H('reduce').classList.toggle('on',quiet);
   H('reduce').setAttribute('aria-checked',String(quiet));
-  if(quiet)H('scroll').getAnimations({subtree:true}).forEach(a=>a.cancel());
+  if(quiet)finishTransitions();
 }
+function finishTransitions(){
+  // Finish pending close callbacks and leave looping indicators to CSS.
+  for (const a of document.getAnimations()) {
+    if (Number.isFinite(a.effect?.getComputedTiming().endTime) && a.playbackRate) a.finish();
+  }
+}
+document.addEventListener('visibilitychange',()=>{ if(document.hidden)finishTransitions(); });
 try{document.body.classList.toggle('quiet',localStorage.getItem('tl-quiet')==='true');}catch{}
 syncMotion();
 reduceMotion.addEventListener('change',syncMotion);
 function pageTools(){
   pageShell('More tools',{text:'',crumb:''},
-    `<div class="surface tool-directory">${tools.map(([key,title,symbol])=>
-      `<button data-tool-page="${textEscape(key)}">${svg(symbol)}${textEscape(title)}${svg('chevron-right')}</button>`).join('')}</div>`);
+    `<div class="tool-directory">${tools.map(([key,title,symbol,detail])=>
+      `<button data-tool-page="${textEscape(key)}"><span class="utility-icon">${svg(symbol)}</span>
+      <span>${textEscape(title)}<small>${textEscape(detail)}</small></span>${svg('chevron-right')}</button>`).join('')}</div>`);
   H('page-generic').querySelectorAll('[data-tool-page]').forEach(b=>b.onclick=()=>show(b.dataset.toolPage));
 }
 const shortCuts = [
-  ['System Restore','history','Restore point','Create a backup'],
+  ['System Restore','history','System restore','Create a point'],
   ['Disk Cleanup','brush-cleaning','Disk cleanup','Scanning…'],
-  ['Drivers','cpu','Check drivers','Scan for updates'],
-  ['Networking','gauge','Speed test','Test connection']
+  ['Drivers','cpu','Drivers','View updates'],
+  ['Networking','gauge','Speed test','Start 30s test']
 ];
 function buildQuick(){
   H('quickRow').innerHTML=shortCuts.map(([route,symbol,name,sub])=>
     `<button class="shortcut" data-target="${route}"><span class="tile">${svg(symbol)}</span>
       <span>${name}<small${route==='Disk Cleanup'?' id="spaceAvailable"':''}>${sub}</small></span>${svg('arrow-up-right')}</button>`).join('');
-  for(const b of H('quickRow').children)b.onclick=()=>b.dataset.target==='Networking'?openConnectionTest():show(b.dataset.target);
+  for(const b of H('quickRow').children)b.onclick=()=>{
+    if(b.dataset.target==='Networking')return openConnectionTest();
+    if(b.dataset.target==='Disk Cleanup')return openCleanup();
+    show(b.dataset.target);
+
+  };
   paintSpace();
 }
 function openConnectionTest(){
   show('Networking');
   if(!NET_JOB.running && !NET_JOB.result)runNetTest();
+}
+function syncSpeedShortcut(){
+  const label=H('quickRow').querySelector('[data-target="Networking"] small');
+  if(label)label.textContent=NET_JOB.running?'View progress':NET_JOB.result?'View results':'Start 30s test';
 }
 function renderSpecs(specs){
   if(!specs || typeof specs!=='object')return;
@@ -149,13 +189,18 @@ function renderSpecs(specs){
     return `<div class="specrow">${svg(symbol)}<span>${textEscape(label)}</span><b title="${textEscape(value)}">${textEscape(value)}</b></div>`;
   }).join('');
 }
-const pinned = new Set((()=>{
-  try {
-    const saved=JSON.parse(localStorage.getItem('tl-pins'));
-    if(Array.isArray(saved))return saved.filter(k=>typeof k==='string').slice(0,6);
-  } catch {}
-  return ['game_mode','hags','mouse_accel','context_menu'];
-})());
+const pinned = new Set(['game_mode','hags','mouse_accel','context_menu']);
+function restoreWorkspacePreferences(prefs){
+  if(typeof prefs?.['tl-quiet']==='boolean'){
+    document.body.classList.toggle('quiet',prefs['tl-quiet']);
+    syncMotion();
+  }
+  const saved=dashboardList('tl-pins',prefs);
+  if(saved){
+    pinned.clear();
+    saved.filter(k=>typeof k==='string').slice(0,6).forEach(k=>pinned.add(k));
+  }
+}
 const tweakIcon = t=>({game_mode:'gamepad-2',gamedvr:'gamepad-2',hags:'gpu',mouse_accel:'mouse-pointer-2',
   context_menu:'panels-top-left',fse:'monitor',power_throttle:'power',ultimate_power:'zap',games_task:'gauge',
   mem_integrity:'shield',vrr:'monitor',swap_effect:'app-window',pause_windows_updates:'refresh-cw'})[t.key]||t.icon||'cpu';
@@ -165,6 +210,7 @@ function changePin(key,button){
     pinned.add(key);
   }
   try{localStorage.setItem('tl-pins',JSON.stringify([...pinned]));}catch{}
+  shareDashboardList('tl-pins',[...pinned]);
   button.setAttribute('aria-pressed',String(pinned.has(key)));
   button.title=pinned.has(key)?'Unpin':'Pin to Overview';
   updateWorkspace();
@@ -256,25 +302,137 @@ function tweakRow(t){
 }
 // Browse a small set of destinations. Typing searches every descendant.
 let searchTrail=[];
+const taskWords = {
+  Home:'home dashboard',
+  Tweaks:'windows settings',
+  'Disk Cleanup':'free up space clean junk files temporary temp empty recycle bin disk storage',
+  'System Restore':'create save restore point backup undo roll back recover',
+  'System Info':'computer specs hardware pc',
+  'Install Apps':'install applications app downloads',
+  Drivers:'driver device uninstall bluetooth network audio sound',
+  Networking:'internet download upload speed wifi ping latency bufferbloat bandwidth network',
+  Settings:'change theme colour color appearance accent reduce motion animations dark light',
+  Resources:'resources repair windows setup change windows version edition activation activate mas',
+  'Extra Tools':'extra tools utilities',
+  'Boot Optimizer':'edit startup settings shutdown',
+  'BIOS Info':'firmware boot tpm'
+};
+function searchText(value){
+  return value.toLowerCase().replace(/wi[- ]?fi/g,'wifi').replace(/\bturn off\b/g,'disable')
+    .replace(/[^a-z0-9]+/g,' ').trim();
+}
+function matchScore(item,term,words){
+  const name=searchText(item.title);
+  if(name===term || item.aliases?.includes(term))return 6;
+  const title=name.split(' ');
+  if(words.every(w=>title.includes(w)))return 5;
+  if(name.startsWith(term))return 4;
+  if(words.every(w=>title.some(t=>t.startsWith(w))))return 3;
+  const tokens=searchText([name,item.keywords,item.context].join(' ')).split(' ');
+  if(words.every(w=>tokens.includes(w)))return item.t?1:2;
+  return words.every(w=>tokens.some(t=>t.startsWith(w)))?1:0;
+}
 function openSearch(){
   if(document.querySelector('dialog[open], #modal.show'))return;
-  const page=([route,title,icon])=>({route,title,icon});
-  const tweaks=STATE.tweaks.map(t=>({title:t.name,route:filterRoute(t.category),icon:tweakIcon(t),t}));
+  const destination=([route,title,icon])=>({route,title,icon,keywords:taskWords[route]});
+  const page=key=>destination(sections.find(row=>row[0]===key));
+  const tweaks=STATE.tweaks.map(t=>({title:t.name,route:filterRoute(t.category),icon:tweakIcon(t),context:t.category,keywords:t.desc,t}));
   const categoryIcons={Performance:'gauge',Graphics:'monitor',GPU:'gpu',Networking:'net',Power:'zap',
     Advanced:'wrench',System:'cpu',Privacy:'shield','Explorer & UI':'folder'};
-  const categories=STATE.cats.map(title=>{
-    const children=tweaks.filter(x=>x.t.category===title);
-    return {title,icon:categoryIcons[title]||'sliders-horizontal',children};
+  const categories=STATE.cats.map(title=>({
+    title,icon:categoryIcons[title]||'sliders-horizontal',children:tweaks.filter(x=>x.t.category===title)
+  }));
+  const included=EXTRA_TOOLS.map(tool=>({
+    title:tool.name,route:'Extra Tools',icon:tool.icon,context:pageLabel('Extra Tools'),tool:tool.id,
+    keywords:tool.id+' '+(tool.id==='bcu'?'uninstall installed apps remove programs':tool.id==='openmouse'?'open mouse sensitivity':tool.text)
+  }));
+  const repairs=RES.map(([id,title,desc,icon])=>({
+    title,route:'Resources',icon,context:'Repair tools',repair:id,keywords:id+' '+desc
+  }));
+  const hardware=Object.entries({
+    CPU:'processor',Mainboard:'motherboard',Memory:'ram',Graphics:'graphics card',
+    Storage:'ssd hdd hard drive',Network:'network adapter',Windows:'operating system'
+  }).map(([section,words])=>({...page('System Info'),title:section,context:'System info',keywords:words,aliases:[words],section}));
+  const apps={...page('Install Apps'),aliases:['app'],children:[{...page('Install Apps'),title:'Browse apps'}]};
+  const root={title:'Search tweaks and tools',more:hardware,children:[
+    {...page('Tweaks'),children:[{...page('Tweaks'),title:'All tweaks'},...categories]},
+    {title:'Tools',icon:'wrench',children:[
+      {...page('Disk Cleanup'),aliases:['bin'],cleanup:'cleanStandard',more:[
+        {title:'Advanced cleanup',route:'Disk Cleanup',context:'Disk cleanup',icon:'brush-cleaning',cleanup:'cleanAdvanced',
+          keywords:'graphics shader browser caches clear cache Discord developer DirectX NVIDIA apps Chrome Edge'},
+        {title:'Windows and folder compression',route:'Disk Cleanup',context:'Disk cleanup',icon:'folder',cleanup:'cleanCompression',
+          keywords:'compact OS Windows compress folders LZX XPRESS4K undo uncompress decompress'},
+        {title:'Desktop temp shortcut',route:'Disk Cleanup',context:'Disk cleanup',icon:'brush-cleaning',cleanup:'tempShortcut',
+          keywords:'desktop right click clear temporary files menu review temp cleanup'}
+      ]},...['Drivers','Networking','System Restore'].map(page),
+      {...page('More tools'),children:tools.map(destination),more:[...included,...repairs]},
+      {title:'Driver updates',route:'Drivers',icon:'cpu',view:'driverSearch',keywords:'wifi update drivers'},
+      {title:'Graphics drivers',route:'Drivers',icon:'gpu',view:'showGraphics',keywords:'graphics driver nvidia amd intel gpu'},
+      {title:'Ignored drivers',route:'Drivers',icon:'cpu',view:'showIgnored',keywords:'restore hidden ignored drivers'}
+    ]},
+    apps,...['Home','Presets','System Info','Settings'].map(page),
+    {title:'PC status',route:'Home',icon:'shield',care:'health',aliases:['system health'],keywords:'health restart problems checks temperatures cpu gpu ram memory usage'},
+    {title:'Undo changes',route:'Home',icon:'history',care:'history',keywords:'maintenance revert restore session changes tweaks'},
+    {title:'Activity',route:'Home',icon:'clock',care:'activity',keywords:'history past actions driver updates cleanup'},
+    {title:'App updates',icon:'refresh-cw',aliases:['update','updates'],keywords:'update app tools software tech lounge tweaks',updates:true}
+  ]};
+  function addApps(cat){
+    apps.children.push(...cat.groups.map(group=>({title:group,route:'Install Apps',icon:'boxes',context:'Apps',group})));
+    for (const app of cat.apps) apps.children.push({
+      title:app.name,route:'Install Apps',icon:'box',context:app.group,keywords:'install '+app.id,group:app.group,app
+    });
+  }
+  if(APPCACHE)addApps(APPCACHE);
+  else getAppCatalog().then(cat=>{
+    if(!cat || !H('searchDialog').open || searchTrail[0]?.group!==root)return;
+    addApps(cat);
+    if((searchTrail.at(-1).group===apps || H('query').value) && document.activeElement===H('query'))searchResults();
   });
-  const root=[
-    {...page(sections[1]),children:[{...page(sections[1]),title:'All tweaks'},...categories]},
-    {title:'Tools',icon:'wrench',children:[...sections.slice(4,-2).map(page),
-      {...page(sections.at(-2)),children:tools.map(page)}]},
-    ...[sections[0],sections[2],sections[3],sections.at(-1)].map(page)
-  ];
   searchTrail=[];
-  searchInto({title:'Search tweaks and tools',children:root});
+  searchInto(root);
   H('searchDialog').showModal();
+}
+function focusSearchTarget(el){
+  if(!el)return;
+  el.tabIndex=-1;
+  el.classList.add('search-target');
+  el.scrollIntoView({block:'center',behavior:'instant'});
+  el.focus({preventScroll:true});
+}
+function openMatch(item){
+  H('searchDialog').close();
+  if(item.updates)return openUpdates();
+  if(item.care)return openMaintenance(item.care);
+  if(item.cleanup)return openCleanup(item.cleanup);
+  if(item.section){
+    if(STATE.page==='System Info'){
+      const tab=document.querySelector(`[data-sec="${item.section}"]`);
+      if(tab){tab.click();tab.focus();}
+      else if(!H('sysTabs').childElementCount)SYS_SEC=item.section;
+      return;
+    }
+    SYS_SEC=item.section;
+  }
+  show(item.route);
+  if(item.t){
+    const sw=H('tweakGrid').querySelector(`[data-sw="${CSS.escape(item.t.key)}"]`);
+    sw?.scrollIntoView({block:'center',behavior:'instant'});
+    sw?.focus({preventScroll:true});
+  }else if(item.group){
+    const tab=document.querySelector(`[data-app-category="${CSS.escape(item.group)}"]`);
+    tab?.click();
+    if(item.app)focusSearchTarget(document.querySelector(`[data-app="${CSS.escape(item.app.id)}"]`));
+    else tab?.focus();
+  }else if(item.tool){
+    focusSearchTarget(document.querySelector(`[data-extra-tool="${CSS.escape(item.tool)}"]`)?.closest('.extra-tool'));
+  }else if(item.repair){
+    focusSearchTarget(document.querySelector(`[data-res="${item.repair}"]`)?.closest('.repair-list>div'));
+  }else if(item.view){
+    const target=H(item.view);
+    if (target.getAttribute('aria-expanded')==='false') target.click();
+    target.focus();
+    target.scrollIntoView({block:'nearest'});
+  }
 }
 function searchInto(group){
   searchTrail.push({group,query:'',scroll:0});
@@ -296,24 +454,39 @@ function searchResults(direction){
     H('searchIcon').hidden=nested;
     query.focus({preventScroll:true});
   }
-  const term=query.value.trim().toLowerCase();
-  const words=term.split(/\s+/);
+  const term=searchText(query.value);
+  const words=term.split(' ').filter(word=>!['how','to','my','the','i','do','a','an','pc'].includes(word));
+  if(term && !words.length)words.push(term);
   const results=[];
-  function collect(items){
-    for(const item of items){
-      const text=[item.title,item.route,item.t?.category,item.t?.desc].join(' ').toLowerCase();
-      if(!term || words.every(word=>text.includes(word)))results.push(item);
-      if(term && item.children)collect(item.children);
+  function collect(group){
+    const rows=group.children || [];
+    for(const item of (term && group.more ? [...rows,...group.more] : rows)){
+      if(!term)results.push(item);
+      else{
+        const score=matchScore(item,term,words);
+        if(score)results.push({...item,score});
+        if(item.children || item.more)collect(item);
+      }
     }
   }
-  collect(scope.group.children);
-  if(term)results.sort((a,b)=>Number(b.title.toLowerCase().startsWith(term))-Number(a.title.toLowerCase().startsWith(term)));
-  list.innerHTML=results.map(({title,icon,children,t},i)=>
-    `<button data-match="${i}">${svg(icon)}<span>${textEscape(title)}</span>${children?svg('chevron-right'):t && term?`<small>${textEscape(t.category)}</small>`:''}</button>`).join('')||
-    '<p>No matches. Try a different name.</p>';
+  collect(scope.group);
+  if(term)results.sort((a,b)=>b.score-a.score);
+  H('matchCount').textContent=term
+    ? `${results.length} ${results.length===1?'result':'results'}`
+    : nested?scope.group.title:'All sections';
+  list.innerHTML=results.map(({title,icon,children,context},i)=>
+    `<button data-match="${i}">${svg(icon)}<span>${textEscape(title)}</span>${children?svg('chevron-right'):context && term?`<small>${textEscape(context)}</small>`:''}</button>`).join('')||
+    (nested?'<p>No matches in this section.</p><button data-everywhere>Search everywhere</button>':'<p>No matches. Try an app, a tool or a task like “free up space”.</p>');
   list.scrollTop=direction===-1?scope.scroll:0;
   if(direction)enterPage(list,direction);
   list.onclick=e=>{
+    if(e.target.closest('[data-everywhere]')){
+      searchTrail.length=1;
+      searchTrail[0].query=query.value;
+      searchTrail[0].scroll=0;
+      searchResults(-1);
+      return;
+    }
     const button=e.target.closest('button[data-match]');
     if(!button)return;
     const item=results[+button.dataset.match];
@@ -323,17 +496,17 @@ function searchResults(direction){
       searchInto(item);
       return;
     }
-    H('searchDialog').close();
-    show(item.route);
-    if(item.t){
-      const sw=H('tweakGrid').querySelector(`[data-sw="${CSS.escape(item.t.key)}"]`);
-      sw?.scrollIntoView({block:'center',behavior:'instant'});
-      sw?.focus({preventScroll:true});
-    }
+    openMatch(item);
   };
 }
 H('searchDialog').onkeydown=e=>{
   if(e.isComposing)return;
+  if(e.key==='Escape'){
+    // A native search input consumes the first Escape when it has text.
+    e.preventDefault();
+    H('searchDialog').close();
+    return;
+  }
   if((e.key==='Backspace' && !H('query').value) || (e.key==='ArrowLeft' && e.altKey)){
     e.preventDefault();searchBack();return;
   }

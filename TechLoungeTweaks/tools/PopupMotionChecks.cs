@@ -128,7 +128,7 @@ static class PopupMotionChecks {
                 Require(rows==12,"Cleanup did not show every complete row together");
                 Button clean=null;foreach(Control c in popup.Controls)if(c is Button&&c.Text.StartsWith("Clean up "))clean=(Button)c;
                 Require(clean!=null&&clean.Bottom<=popup.ClientSize.Height,"Cleanup action did not stay in the footer");
-                Require(Popup.FontFor(10,false).Name.StartsWith("TL Orbit Text"),"Tray failed to load the private Inter text face");
+                Require(Popup.FontFor(10,false).Name.StartsWith("TL Orbit Text"),"Tray failed to load the private Manrope text face");
                 CheckBox last=null;foreach(Control c in viewport.Controls)if(c is CheckBox)last=(CheckBox)c;
                 Require(FindButton(popup,"Next")==null&&FindButton(popup,"Previous")==null,"Cleanup retained pagination");
                 Require(last!=null&&last.Visible&&last.Focus(),"Last cleanup option was not visible/focusable");
@@ -231,6 +231,15 @@ static class PopupMotionChecks {
             var home=Dock(popup,"Home");
             var gpu=Reading(popup,"drivers");
             var grid=(TrayReadings)gpu.Parent;
+            popup.ShowReadings(new Dictionary<string,object>{{"cpu",44},{"gpu",36},{"ram",52},{"cleanupEstimate","2.6 GB"}});
+            Require(Reading(popup,"scan").Value=="2.6 GB","Tray did not use the shared estimate");
+            Label temperatures=null;
+            foreach(Control child in grid.Parent.Controls)if(child is Label&&child.Text.Contains("CPU"))temperatures=(Label)child;
+            Require(temperatures!=null&&temperatures.Text.Contains("44 °C")&&temperatures.Text.Contains("36 °C")&&
+                temperatures.Text.Contains("52%")&&temperatures.Bottom<=grid.Top,"Missing or overlapping hardware readings");
+            Capture(popup,"home-sensors.png");
+            popup.ShowReadings(new Dictionary<string,object>{{"gpu",35},{"ram",53}});
+            Require(temperatures.Text.Contains("CPU N/A")&&temperatures.Text.Contains("35 °C"),"Missing sensor kept an old value");
             double angle=gpu.Orbit.Angle;
             for(int i=0;i<10;i++){
                 home.PerformClick();Pump(18);

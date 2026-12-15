@@ -51,6 +51,16 @@ static class Program {
             PopupDpi.Enable();
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             string mode=args.Length==0?"--open":args[0];
+            if(mode=="--review-temp")return 2;
+            if(mode=="--clear-temp"){
+                if(args.Length!=1)return 2;
+                // Explorer already started the notice host. Launch only the worker.
+                bool first;
+                using(var once=new Mutex(true,"Local\\TechLoungeTempReview-"+Sid,out first)){
+                    if(first)TempNotice.Clear();
+                }
+                return 0;
+            }
             if(mode=="--driver-toast")return args.Length==2?DriverToast.Activate(args[1]):1;
             if(mode=="--preview-driver-toast")return args.Length==1 && DriverToast.Preview()?0:1;
             if(mode=="--install") {if(args.Length==1 || Setting("Startup","1")=="1")Startup(true);PruneVersions();return 0;}
@@ -65,15 +75,19 @@ static class Program {
             if(mode=="--preview") {
                 using(var tray=new Tray(true))using(var popup=new Popup(tray)){
                     popup.Show();Application.DoEvents();
-                    using(var bitmap=popup.Snapshot())bitmap.Save(args[1]);
+                    popup.ShowReadings(new Dictionary<string,object>{{"cpu",41},{"gpu",36},{"ram",55},{"cleanupEstimate","1.7 GB"}});
+                    using(var bitmap=new Bitmap(popup.Width,popup.Height)){
+                        popup.DrawToBitmap(bitmap,popup.ClientRectangle);
+                        bitmap.Save(args[1],System.Drawing.Imaging.ImageFormat.Png);
+                    }
                 }return 0;
             }
             if(!File.Exists(Path.Combine(Here,"TechLoungeTweaks.exe"))) {
                 Start(Path.Combine(Current,"TechLounge.exe"),mode=="--handoff"?"--handoff":"--tray");
-                if(mode!="--tray"&&mode!="--handoff")Start(Path.Combine(Current,"TechLoungeTweaks.exe"),"");
+                if(mode!="--tray"&&mode!="--handoff")Dashboard.Open(Current);
                 return 0;
             }
-            if(mode!="--tray"&&mode!="--handoff")Start(Path.Combine(Here,"TechLoungeTweaks.exe"),"");
+            if(mode!="--tray"&&mode!="--handoff")Dashboard.Open(Here);
             bool owner;
             using(var single=new Mutex(true,"Local\\TechLoungeTray-"+Sid,out owner)) {
                 if(!owner){
@@ -314,12 +328,27 @@ sealed class Tray : ApplicationContext {
             Window.Reveal();return;
         }
         Run("plans",null,false);
-        // Populate Home on demand. The Cleanup tab shares this read-only scan.
-        if(!drivers&&!Preview&&!Updating&&!Jobs.ContainsKey("scan")&&!Jobs.ContainsKey("clean"))Run("scan",null,false);
         Window=new Popup(this,drivers);
         Window.Show();
     }
-    public void OpenApp(bool updates=false){try{Program.Start(Path.Combine(Program.Here,"TechLoungeTweaks.exe"),updates?"--updates":"");if(Window!=null)Window.Close();}catch(Exception ex){Jobs["open"]=new Job{Message=ex.Message};Refresh();}}
+    public async void OpenApp(bool updates=false){
+        if(exiting || Preview)return;
+        var popup=Window;
+        try{
+            bool started=Dashboard.Open(Program.Here,updates,()=>{
+                if(popup!=null&&!popup.IsDisposed)popup.ShowOpening(true);
+            });
+            if(popup==null||popup.IsDisposed)return;
+            // Losing focus normally dismisses this popup as soon as Windows
+            // displays the dashboard. Bound the wait if the launch stalls.
+            if(!started){popup.Close();return;}
+            await Task.Delay(4000);
+            if(popup==Window&&!popup.IsDisposed)popup.ShowOpening(false);
+        }catch(Exception ex){
+            if(popup!=null&&!popup.IsDisposed)popup.ShowOpening(false);
+            Jobs["open"]=new Job{Message=ex.Message};Refresh();
+        }
+    }
     public void Run(string action,object payload,bool elevate) {
         Job existing;if(Jobs.TryGetValue(action,out existing)&&existing.Running)return;
         if(exiting)return;
@@ -342,34 +371,49 @@ sealed class Tray : ApplicationContext {
                         return;
                     }
                 }
-                var security=new PipeSecurity();
-                security.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User,PipeAccessRights.FullControl,AccessControlType.Allow));
-                security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null),PipeAccessRights.ReadWrite,AccessControlType.Allow));
-                string name="TLT-"+Guid.NewGuid().ToString("N");
-                using(var pipe=new NamedPipeServerStream(name,PipeDirection.In,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,4096,4096,security)) {
-                    string encoded=Convert.ToBase64String(Encoding.UTF8.GetBytes(Program.Json.Serialize(new Dictionary<string,object>{{"value",payload},{"user_sid",Program.Sid}})));
-                    var start=new ProcessStartInfo(Path.Combine(Program.Here,"TechLoungeTweaks.exe"),"--companion-worker "+name+" "+action+" "+encoded){UseShellExecute=true,WindowStyle=ProcessWindowStyle.Hidden};
-                    if(elevate)start.Verb="runas";
-                    using(var process=Process.Start(start)) {
-                        var connect=Task.Factory.FromAsync(pipe.BeginWaitForConnection,pipe.EndWaitForConnection,null);
-                        if(await Task.WhenAny(connect,Task.Delay(90000))!=connect)throw new TimeoutException("The action did not start. You can retry.");
-                        await connect;
-                        using(var reader=new StreamReader(pipe,Encoding.UTF8)) {
-                            while(true){
-                                // Keep an active job owned until its worker finishes. A slow
-                                // cleanup must not time out and allow a duplicate cleanup.
-                                string line=await reader.ReadLineAsync();if(line==null)throw new IOException("The action ended without a result.");
-                                if(line.Length>1024*1024)throw new IOException("Action result too large.");
-                                var message=Program.Json.Deserialize<Dictionary<string,object>>(line);
-                                var data=message["data"] as Dictionary<string,object>;
-                                if(message.ContainsKey("done")) {Post(()=>FinishJob(action,job,data));break;}
-                                if(data!=null)Post(()=>ApplyProgress(action,job,data));
-                            }
+                var reply=await CallWorker(action,payload,elevate,data=>Post(()=>ApplyProgress(action,job,data)));
+                Post(()=>FinishJob(action,job,reply));
+            }catch(Exception ex){Post(()=>{job.Running=false;job.Failed=true;job.Message=ex is System.ComponentModel.Win32Exception?"Action cancelled or Windows permission was denied.":ex.Message;RefreshJob(action);});}
+        });
+    }
+    internal static async Task<Dictionary<string,object>> CallWorker(string action,object payload,bool elevate,
+            Action<Dictionary<string,object>> progress=null,CancellationToken stop=default(CancellationToken)){
+        var security=new PipeSecurity();
+        security.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User,PipeAccessRights.FullControl,AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null),PipeAccessRights.ReadWrite,AccessControlType.Allow));
+        string name="TLT-"+Guid.NewGuid().ToString("N");
+        bool readings=action=="readings";
+        using(var pipe=new NamedPipeServerStream(name,readings?PipeDirection.InOut:PipeDirection.In,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous,4096,4096,security)) {
+            string encoded=Convert.ToBase64String(Encoding.UTF8.GetBytes(Program.Json.Serialize(new Dictionary<string,object>{{"value",payload},{"user_sid",Program.Sid}})));
+            var worker=Path.Combine(Program.Here,"TechLoungeTweaks.exe");
+            if(action=="clear-temp" && !File.Exists(worker))
+                worker=Path.Combine(Program.Current,"TechLoungeTweaks.exe");
+            var start=new ProcessStartInfo(worker,"--companion-worker "+name+" "+action+" "+encoded){
+                UseShellExecute=elevate,CreateNoWindow=!elevate,WindowStyle=ProcessWindowStyle.Hidden
+            };
+            if(elevate)start.Verb="runas";
+            using(var process=Process.Start(start)) {
+                var connect=Task.Factory.FromAsync(pipe.BeginWaitForConnection,pipe.EndWaitForConnection,null);
+                if(await Task.WhenAny(connect,Task.Delay(90000))!=connect)throw new TimeoutException("The action did not start. You can retry.");
+                await connect;
+                using(var reader=new StreamReader(pipe,Encoding.UTF8)) {
+                    while(true){
+                        // Keep an active job owned until its worker finishes. A slow
+                        // cleanup must not time out and allow a duplicate cleanup.
+                        string line=await reader.ReadLineAsync();if(line==null)throw new IOException("The action ended without a result.");
+                        if(line.Length>1024*1024)throw new IOException("Action result too large.");
+                        var message=Program.Json.Deserialize<Dictionary<string,object>>(line);
+                        var data=message["data"] as Dictionary<string,object>;
+                        if(message.ContainsKey("done"))return data;
+                        if(data!=null && progress!=null)progress(data);
+                        if(readings){
+                            await Task.Delay(5000,stop);
+                            await pipe.WriteAsync(new byte[]{1},0,1,stop);
                         }
                     }
                 }
-            }catch(Exception ex){Post(()=>{job.Running=false;job.Failed=true;job.Message=ex is System.ComponentModel.Win32Exception?"Action cancelled or Windows permission was denied.":ex.Message;RefreshJob(action);});}
-        });
+            }
+        }
     }
     void FinishJob(string action,Job job,Dictionary<string,object> data){
         job.Failed=data.ContainsKey("error")||data.ContainsKey("__error__");

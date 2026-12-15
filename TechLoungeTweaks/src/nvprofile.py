@@ -15,6 +15,7 @@ import glob
 import shutil
 import subprocess
 import threading
+from pathlib import Path
 
 CREATE_NO_WINDOW = 0x08000000
 
@@ -144,7 +145,7 @@ def ensure_backup(has_nvidia):
 
     # Mark the attempt so we never export again, whatever the result.
     try:
-        open(_backup_marker(), "w").write("1")
+        Path(_backup_marker()).write_text("1", encoding="ascii")
     except Exception:
         pass
 
@@ -215,7 +216,7 @@ def apply_profile(on):
     if ok:
         try:
             if on:
-                open(_marker_path(), "w").write("1")
+                Path(_marker_path()).write_text("1", encoding="ascii")
             elif os.path.exists(_marker_path()):
                 os.remove(_marker_path())
         except Exception:
@@ -280,7 +281,7 @@ def _load_reference():
         if not path or not os.path.exists(path):
             continue
         try:
-            raw = open(path, "rb").read().decode("utf-8", "replace")
+            raw = Path(path).read_bytes().decode("utf-8", "replace")
         except Exception:
             continue
         for block in re.findall(r"<CustomSetting>(.*?)</CustomSetting>", raw, re.S):
@@ -353,7 +354,7 @@ def _global_block(raw):
 def _parse_nip_values(path):
     import re
     try:
-        raw = open(path, "rb").read().decode("utf-8-sig", "replace")
+        raw = Path(path).read_bytes().decode("utf-8-sig", "replace")
     except Exception:
         return {}
     vals = {}
@@ -432,7 +433,7 @@ def scan_state():
     # Reconcile our marker with what the driver actually has.
     try:
         if state == "applied" and not os.path.exists(_marker_path()):
-            open(_marker_path(), "w").write("1")
+            Path(_marker_path()).write_text("1", encoding="ascii")
         elif state in ("off", "partial") and os.path.exists(_marker_path()):
             os.remove(_marker_path())
     except Exception:

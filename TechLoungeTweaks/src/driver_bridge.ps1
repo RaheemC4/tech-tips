@@ -8,13 +8,20 @@ function Send-Result($value) {
     [Console]::Out.Flush()
 }
 
+function Wait-ForInstaller($installer) {
+    foreach ($delay in 250, 750, 1500, 2500) {
+        if ($installer.RebootRequiredBeforeInstallation -or !$installer.IsBusy) { return }
+        Start-Sleep -Milliseconds $delay
+    }
+}
+
 try {
     $mode = [Console]::ReadLine()
     if ($mode -notin @('scan','offline','install')) { exit 1 }
     $session = New-Object -ComObject Microsoft.Update.Session
     $session.ClientApplicationID = 'Tech Lounge Tweaks'
     $searcher = $session.CreateUpdateSearcher()
-    # Honour managed Windows Update sources. Offline is for read-only verification.
+    # Honour managed sources. Only read-only repeat checks can use local results.
     $searcher.Online = ($mode -ne 'offline')
     $result = $searcher.Search('IsInstalled=0 and IsHidden=0 and Type=''Driver''')
     if ($result.ResultCode -ne 2 -or $result.Warnings.Count) {
@@ -38,8 +45,14 @@ try {
             eligible = [bool]$eligible
         }
     })
-    Send-Result @{offers=$offers}
-    if ($mode -ne 'install') { exit }
+    if ($mode -ne 'install') {
+        Send-Result @{offers=$offers}
+        exit
+    }
+    $cached = @(for ($i=0; $i -lt $offers.Count; $i++) {
+        if ($result.Updates.Item($i).IsDownloaded) { $i }
+    })
+    Send-Result @{offers=$offers; cached=$cached}
 
     # The host checks the previous offer, its revision and the present device
     # against this new search. EOF or any unexpected reply means stop.
@@ -52,10 +65,16 @@ try {
     [void]$collection.Add($update)
     $installer = $session.CreateUpdateInstaller()
     $installer.Updates = $collection
-    if ($installer.IsBusy -or $installer.RebootRequiredBeforeInstallation) {
-        Send-Result @{error='Windows Update is busy or waiting for a restart. Check Windows Update.'}
+    Wait-ForInstaller $installer
+    if ($installer.RebootRequiredBeforeInstallation) {
+        Send-Result @{reboot=$true; message='Windows requires a restart before installing this driver.'}
         exit
     }
+    if ($installer.IsBusy) {
+        Send-Result @{error='Windows is installing another update. Try again when it finishes.'}
+        exit
+    }
+    $saved = $update.IsDownloaded
     if (!$update.IsDownloaded) {
         $downloader = $session.CreateUpdateDownloader()
         $downloader.Updates = $collection
@@ -65,9 +84,15 @@ try {
             exit
         }
     }
-    Send-Result @{ready=$true}
+    # Allow a competing update to finish before the host's last device check.
+    Wait-ForInstaller $installer
+    Send-Result @{ready=$true; reused=[bool]$saved}
     if ([Console]::ReadLine() -cne 'install') { exit 1 }
-    if ($installer.IsBusy -or $installer.RebootRequiredBeforeInstallation -or $update.IsInstalled -or
+    if ($installer.RebootRequiredBeforeInstallation) {
+        Send-Result @{reboot=$true; message='Windows requires a restart before installing this driver.'}
+        exit
+    }
+    if ($installer.IsBusy -or $update.IsInstalled -or
         $update.IsHidden -or !$update.EulaAccepted -or !$update.IsDownloaded) {
         Send-Result @{error='Windows Update changed while downloading. Check again.'}
         exit

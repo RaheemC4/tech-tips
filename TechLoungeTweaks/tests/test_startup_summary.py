@@ -9,6 +9,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import startup_summary
 
 class StartupSummaryTests(unittest.TestCase):
+    def test_dashboard_ports_share_only_known_preferences(self):
+        import winreg
+        with patch.object(winreg, 'OpenKey'), patch.object(winreg, 'CreateKey'), \
+             patch.object(winreg, 'QueryValueEx', side_effect=[
+                 ('["hags"]', winreg.REG_SZ), ('broken', winreg.REG_SZ), ('1', winreg.REG_SZ)]), \
+             patch.object(winreg, 'SetValueEx') as write:
+            self.assertEqual(startup_summary.preferences(), {'tl-pins': ['hags'], 'tl-quiet': True})
+            self.assertFalse(startup_summary.save_list('ReduceMotion', []))
+            self.assertFalse(startup_summary.save_list('tl-pins', ['x' * 65536]))
+            self.assertFalse(startup_summary.save_list('tl-pins', 'string'))
+            self.assertTrue(startup_summary.save_list('tl-ignored-drivers-v1', []))
+            write.assert_called_once()
+            self.assertEqual(write.call_args.args[1:], ('IgnoredDrivers', 0, winreg.REG_SZ, '[]'))
+
     def test_roundtrip_expiry_corruption_and_failed_read(self):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "summary.json"

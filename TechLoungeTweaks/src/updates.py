@@ -4,6 +4,7 @@ No network or subprocess work happens at import, construction or status reads.
 The app's reviewed adapters are updated only by a complete app release.
 """
 import copy
+from concurrent.futures import Future
 from datetime import datetime
 import hashlib
 import json
@@ -143,6 +144,22 @@ def get_json(url):
     if len(data) > 4 * 1024 * 1024:
         raise ValueError('Release metadata is too large.')
     return json.loads(data)
+
+
+def _metadata_request(limit, query, arg):
+    # ThreadPoolExecutor waits for outstanding requests at interpreter exit.
+    # These read-only checks must not hold X open for a network timeout.
+    result = Future()
+
+    def run():
+        try:
+            with limit:
+                result.set_result(query(arg))
+        except Exception as exc:
+            result.set_exception(exc)
+
+    threading.Thread(target=run, daemon=True).start()
+    return result
 
 
 def release(repo):
@@ -428,6 +445,14 @@ class UpdateManager:
                             launch=bool(self._tool_path(k)), local=bool(t.get('local')), action=None, message='Checking publisher…')
                        for k, t in TOOLS.items()]
             self._set(items=copy.deepcopy(initial))
+            # Only independent metadata requests overlap. Preserve the tool
+            # order, validation, and serial transactional installation.
+            limit = threading.Semaphore(4)
+            manifest_check = _metadata_request(limit, app_manifest, self.build) if include_app else None
+            repos = [t['repo'] for t in TOOLS.values() if not t.get('local')]
+            if include_app:
+                repos.extend(repo for _, repo, _ in REVIEWED.values())
+            checks = {repo: _metadata_request(limit, release, repo) for repo in dict.fromkeys(repos)}
             for key, tool in TOOLS.items():
                 old = self.installed.get(key, {})
                 row = dict(id=key, name=tool['name'], description=tool['description'],
@@ -441,7 +466,7 @@ class UpdateManager:
                         completed = {r['id'] for r in items}
                         self._set(items=copy.deepcopy(items + [r for r in initial if r['id'] not in completed]))
                         continue
-                    data = release(tool['repo'])
+                    data = checks[tool['repo']].result()
                     tag = data['tag_name']
                     row['available'] = tag
                     if key == 'openmouse' and tag == 'v' + str(row['installed']):
@@ -462,8 +487,7 @@ class UpdateManager:
                 row = dict(id='app', name='TechLoungeTweaks', installed=self.build.get('version'), action=None, status='checking',
                            message='The full app update includes tested Windows integrations.')
                 try:
-                    manifest = app_manifest(self.build)
-                    remote = manifest['built_utc']
+                    manifest = manifest_check.result()
                     is_new = newer_app(manifest, self.build)
                     row['available'] = manifest['version']
                     row['status'] = 'ready' if self.status().get('ready') else 'available' if is_new else 'current'
@@ -473,7 +497,7 @@ class UpdateManager:
                         if not url.startswith('https://github.com/' + APP_REPO + '/releases/download/'):
                             raise ValueError('Unexpected app release download source.')
                         offers['app'] = dict(url=url, sha256=sha,
-                                             version=remote, app_revision=manifest['app_revision'], name='TechLoungeTweaks.zip')
+                                             version=manifest['built_utc'], app_revision=manifest['app_revision'], name='TechLoungeTweaks.zip')
                         row['action'] = 'Update' if getattr(sys, 'frozen', False) else None
                         if not getattr(sys, 'frozen', False):
                             offers.pop('app', None)
@@ -508,7 +532,7 @@ class UpdateManager:
                 for key, (name, repo, baseline) in REVIEWED.items():
                     row = dict(id=key, name=name, installed=baseline or 'Bundled', action=None)
                     try:
-                        latest = release(repo)['tag_name']
+                        latest = checks[repo].result()['tag_name']
                         row['available'] = latest
                         row['message'] = ('New upstream release; requires a tested TechLoungeTweaks release.'
                                           if baseline and version(latest) > version(baseline) else
@@ -521,9 +545,15 @@ class UpdateManager:
             with self.lock:
                 self.offers = offers
                 message = 'App update ready. Restart to apply when your work is finished.' if self.state.get('ready') else 'Checks finished. Available updates install automatically.'
-                self.state.update(items=items, checked=time.time(), message=message)
+                self.state.update(items=items, checked=time.time(), message=message, check_failed=False)
         except Exception as exc:
-            self._set(message='Unable to check updates: ' + str(exc))
+            # An old offer must never become the result of a failed refresh.
+            with self.lock:
+                self.offers.clear()
+                for row in self.state['items']:
+                    row.update(action=None, check_error=True, message='Check unavailable')
+                self.state.update(check_failed=True, message='Unable to check updates: ' + str(exc))
+            return
         finally:
             self._set(checking=False)
         if automatic and self.automatic:
@@ -531,7 +561,7 @@ class UpdateManager:
 
     def apply_all(self, background=True):
         with self.lock:
-            if self.state['busy'] or self.state['checking'] or self.state.get('restarting'):
+            if self.state['busy'] or self.state['checking'] or self.state.get('restarting') or self.state.get('check_failed'):
                 return self.status_unlocked()
             pending = {key: copy.deepcopy(offer) for key, offer in self.offers.items()}
             if not pending:

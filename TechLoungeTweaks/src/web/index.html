@@ -9,6 +9,13 @@
 <link rel="stylesheet" href="workspace.css">
 <link rel="stylesheet" href="details.css">
 <link rel="stylesheet" href="device-drivers.css">
+<link rel="stylesheet" href="cleanup.css">
+<link rel="stylesheet" href="folder-compression.css">
+<link rel="stylesheet" href="utilities.css">
+<link rel="stylesheet" href="speed-test.css">
+<link rel="stylesheet" href="resources.css">
+<link rel="stylesheet" href="typography.css">
+<link rel="stylesheet" href="fit.css">
 </head>
 <body class="booting">
 <div id="aurora"><span class="a"></span><span class="b"></span><span class="c"></span></div>
@@ -48,13 +55,14 @@
 
     <main id="main">
       <div id="pagehead">
+        <button id="toolBack" class="btn ghost" hidden aria-label="Back to More tools" title="Back to More tools"></button>
         <div class="page-label">
           <div class="crumb" id="crumb"></div>
           <h2 id="ptitle">Overview</h2>
           <p id="psub"></p>
         </div>
         <button id="find" aria-haspopup="dialog" aria-label="Search tweaks and tools" aria-keyshortcuts="Control+k"></button>
-        <button id="updatesButton" title="Updates" aria-haspopup="dialog" aria-expanded="false" onclick="toggleUpdates()">
+        <button id="updatesButton" title="Updates" aria-label="App and tool updates" aria-haspopup="dialog" aria-expanded="false" onclick="toggleUpdates()">
           <span id="updatesButtonLabel">Updates</span><span id="updatesButtonCount" hidden></span>
         </button>
       </div>
@@ -74,7 +82,7 @@
                   <circle id="ring" cx="80" cy="80" r="65" pathLength="400" stroke="url(#rg)" stroke-dasharray="300 400" stroke-dashoffset="300"/>
                 </g>
               </svg>
-              <span id="dialIcon"></span><div class="val"><b id="scoreNum">0</b><span>OUT OF 100</span></div>
+              <span id="dialIcon"></span><div class="val"><b id="scoreNum">0</b><span>out of 100</span></div>
             </div>
             <div class="moon-copy">
               <h3>Tweak score <span class="info" data-t="Tweak score|The percentage of available tweaks currently on. This includes optional settings.|Choose the settings that suit your PC. A higher score does not mean a faster PC.">?</span></h3>
@@ -85,11 +93,18 @@
             </div>
           </div>
 
-          <h3 class="overview-title">Quick actions</h3>
+          <div class="maintenance-bar">
+            <h3 class="overview-title">Quick actions</h3>
+            <button class="btn ghost" id="pcHealth">PC status</button>
+            <button class="btn ghost" id="pcHistory">Undo changes</button>
+            <button class="btn ghost" id="pcActivity">Activity</button>
+          </div>
           <div id="quickRow"></div>
           <div class="home-grid">
             <div class="surface"><div class="panel-title"><h3>Pinned tweaks</h3><button class="go" onclick="show('Tweaks')">All tweaks</button></div><div id="pins"></div></div>
-            <div class="surface"><div class="panel-title"><h3>Your PC</h3><button class="go" onclick="show('System Info')">Full specs</button></div><div id="specs"></div></div>
+            <div class="surface"><div class="panel-title"><h3>Your PC</h3><button class="go" onclick="show('System Info')">Full specs</button></div>
+              <div id="homeReadings" class="pc-readings" aria-label="Current usage"></div>
+              <div id="specs"></div></div>
           </div>
         </section>
         <section class="page" id="page-presets">
@@ -128,7 +143,7 @@
             <div class="panel-title"><h3>Tech Lounge Tweaks</h3></div>
             <div class="setting-row">Access<span id="footAdmin"></span></div>
             <div class="setting-row">Tweaks<span id="footCount"></span></div>
-            <div class="setting-row">Automatic updates<span>Checked in the tray</span></div>
+            <div class="setting-row">App and tool updates<button id="settingsUpdates" class="btn ghost" aria-haspopup="dialog" onclick="openUpdates()">View updates</button></div>
           </div>
         </section>
         <section class="page" id="page-generic"></section>
@@ -140,16 +155,26 @@
 <dialog id="searchDialog" closedby="any" aria-label="Search tweaks and tools">
   <div class="search-top"><button id="searchBack" aria-label="Back" hidden></button><span id="searchIcon"></span><input id="query" type="search" placeholder="Search tweaks and tools" aria-label="Search tweaks and tools" autofocus autocomplete="off"><button onclick="this.closest('dialog').close()">Esc</button></div>
   <div id="matches" aria-label="Search results"></div>
+  <footer class="search-guide">
+    <span id="matchCount" role="status"></span>
+    <span><kbd>↑</kbd> <kbd>↓</kbd> Move</span>
+    <span><kbd>Enter</kbd> Open</span>
+  </footer>
 </dialog>
 <dialog id="recommendDialog" closedby="any" aria-labelledby="recommendTitle"></dialog>
 <script src="app-icons.js"></script>
 <script src="moon.js"></script>
+<script src="folder-compression.js"></script>
+<script src="cleanup.js"></script>
 <script src="app.js"></script>
 <script src="workspace.js"></script>
+<script src="maintenance.js"></script>
+<script src="speed-test.js"></script>
 <script src="debloat.js"></script>
 <script src="windows-setup.js"></script>
 <script src="updates.js"></script>
 <script src="device-drivers.js"></script>
 <script src="defender-removal.js"></script>
+<script src="fit.js"></script>
 </body>
 </html>

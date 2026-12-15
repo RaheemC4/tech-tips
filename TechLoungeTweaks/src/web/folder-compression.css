@@ -1,0 +1,92 @@
+#cleanup.folder-mode #tempMenu{display:none}
+#cleanup .clean-modes{max-width:100%;flex-wrap:wrap}
+#folderSummary{border-radius:19px;overflow:hidden;border:1px solid var(--stroke)}
+#folderSummary .clean-kicker span,.folder-line strong,#modal .modal-card:has(#confirmActionNo) p{overflow-wrap:anywhere}
+#cleanup #folderTitle{font-size:clamp(26px,3.9cqw,44px);line-height:1.12;letter-spacing:-.045em;margin:10px 0 7px}
+#folderNote{font-size:15px;line-height:1.48;font-weight:500;color:#d3def3;max-width:min(64%,490px)}
+#folderSummary .btn{background:linear-gradient(#367dff,#1151df);border:1px solid #559aff;color:white}
+#folderSummary .ghost{background:#222f4a;border-color:#ffffff29}
+#folderSummary .clean-hero[data-state=working] svg{animation:clean-turn .9s linear infinite}
+#folderProgress{display:block;margin-top:14px;max-width:430px;width:65%;height:6px;border:0;border-radius:8px;overflow:hidden;accent-color:#67caff}
+#folderProgress::-webkit-progress-bar{background:#ffffff25}
+#folderProgress::-webkit-progress-value{background:linear-gradient(90deg,#448eff,#5ee2ff);transition:width .15s linear}
+#folderPanel .clean-heading{flex-wrap:wrap}
+#folderPanel .clean-heading span,.folder-line p,.folder-line>span>span,.folder-tip{display:block;color:var(--muted);font-size:14px;line-height:1.48}
+.folder-restore{margin-top:14px}
+.folder-scope{display:grid;grid-template-columns:1fr 1fr;margin-top:16px}
+.folder-scope>div{padding:17px 20px;min-width:0}
+.folder-scope>div+div{border-left:1px solid var(--stroke)}
+#cleanup .folder-scope h3{display:flex;align-items:center;gap:8px;font-size:16px;letter-spacing:-.02em}
+.folder-scope svg{color:var(--accent)}
+#cleanup .folder-scope p,.folder-files p,.folder-paging{color:var(--muted);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+#cleanup .folder-scope>div p,.folder-files p{margin:6px 0 0}
+.folder-advice,.folder-exclusions{grid-column:1/-1;border-top:1px solid var(--stroke);padding:11px 20px}
+.folder-advice strong{color:var(--text)}
+.savings-comparison{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-top:12px;color:var(--muted);font-size:14px}
+.savings-comparison strong{color:var(--text);font-weight:650;font-variant-numeric:tabular-nums;margin-left:3px}
+.savings-track,#windowsSavings progress{display:block;height:7px;width:100%;border:0;border-radius:6px;overflow:hidden;margin:10px 0;background:var(--stroke);accent-color:var(--accent)}
+.savings-track>div{height:100%;border-radius:inherit;background:var(--accent)}
+#windowsSavings progress::-webkit-progress-bar{background:var(--stroke)}
+#windowsSavings progress::-webkit-progress-value{background:var(--accent)}
+#compactRefresh:disabled{opacity:.65;cursor:default}
+#cleanup .folder-advice p{max-width:98ch;margin:10px 0 3px}
+.folder-rows{list-style:none;padding:0;margin:6px 0;font-size:14px;line-height:1.45}
+.folder-rows li{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+.folder-rows bdi{overflow-wrap:anywhere;min-width:0}
+.folder-rows li span{color:var(--muted);flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+.folder-scope bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cleanup #folderFiles,#cleanup #folderRestoreFiles{font-size:14px;min-height:34px;padding:7px 12px}
+#modal .folder-files{display:flex;flex-direction:column;width:min(700px,96vw);padding:22px;max-height:calc(100vh - 40px)}
+.folder-files p{flex:none;display:flex;gap:4px;white-space:nowrap}
+.folder-files p bdi,#folderItems bdi{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#folderFilter{flex:none;width:100%;margin:15px 0 6px;background:var(--bg);border:1px solid var(--stroke);border-radius:11px;padding:10px 14px;font:inherit;color:var(--text)}
+#folderItems{min-height:38px}
+#folderItems li{height:38px;align-items:center}
+#folderItems li+li{border-top:1px solid var(--stroke)}
+.folder-paging{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:12px;border-top:1px solid var(--stroke)}
+#folderRange{margin-right:auto}
+.folder-paging .btn{font-size:14px;min-height:36px;padding:7px 13px}
+@container(max-width:760px){
+  .folder-scope{grid-template-columns:minmax(0,1fr)}
+  .folder-scope>div{padding:14px 16px}
+  .folder-scope>div+div{border-left:0;border-top:1px solid var(--stroke)}
+}
+.folder-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.folder-choice{display:flex;align-items:flex-start;gap:12px;position:relative;padding:16px 17px;border:1px solid var(--stroke);
+  background:var(--surface);border-radius:16px;cursor:pointer;transition:background-color .16s,border-color .16s}
+.folder-choice:has(:enabled):hover{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
+.folder-choice:has(:disabled){cursor:default}
+.folder-choice:has(:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--surface))}
+.folder-choice:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.folder-choice input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--accent);cursor:inherit;flex:none}
+.folder-method-body{display:grid;gap:5px;flex:1;min-width:0}
+.method-name{display:flex;align-items:center;gap:5px 10px;flex-wrap:wrap;font-size:16px;line-height:1.35}
+.method-name strong{font-weight:680;letter-spacing:-.02em}
+.method-pick{font-size:12px;line-height:1.5;font-weight:650;color:color-mix(in srgb,var(--accent) 42%,var(--text));background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:8px;padding:1px 7px}
+.method-copy{font-size:14px;color:var(--muted);line-height:1.45}
+#cleanup .folder-tip summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:5px}
+#cleanup .folder-tip summary:focus:not(:focus-visible){outline:none}
+.folder-tip summary{cursor:pointer;color:var(--text);font-weight:600;width:fit-content}
+#cleanup .folder-tip p{margin:6px 0;max-width:78ch}
+.folder-line{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;padding:17px 20px;flex-wrap:wrap}
+.folder-line+.folder-line{border-top:1px solid var(--stroke)}
+.folder-line>div,.folder-line>span{flex:1 1 240px;min-width:0}
+.folder-line strong,.folder-line label{font-size:16px;font-weight:650;line-height:1.4}
+#cleanup .folder-line p,.folder-line>span>span{margin-top:4px}
+label.folder-line{cursor:pointer}
+#cleanup .folder-tip:not(.folder-advice){margin:12px 3px 0}
+@container(max-width:660px){
+  .folder-methods{grid-template-columns:1fr}
+  .folder-choice{padding:13px 14px}
+  #folderNote{max-width:95%}
+  .folder-line{padding:14px}
+  #cleanup .clean-modes button{padding-inline:10px;font-size:13px}
+}
+body.quiet .folder-choice{transition:none}
+@media(prefers-reduced-motion:reduce){
+  .folder-choice{transition:none}
+  #folderSummary .clean-hero[data-state=working] svg{animation:none}
+  #folderProgress::-webkit-progress-value{transition:none}
+}
+body.quiet #folderSummary .clean-hero svg{animation:none}
+body.quiet #folderProgress::-webkit-progress-value{transition:none}

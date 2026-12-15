@@ -15,7 +15,7 @@ function animatePanel(element, opening, onClosed = () => {}, fadeOnly = false) {
   const end = {opacity: opening ? 1 : 0,
     transform: opening || fadeOnly ? 'none' : 'translateY(-6px) scale(.98)'};
   const animation = element.animate([start, end], {
-    duration: opening ? 320 : 180, easing: opening ? 'cubic-bezier(.2,.8,.2,1)' : 'cubic-bezier(.4,0,.8,.4)', fill: 'both'
+    duration: opening ? 215 : 145, easing: opening ? 'cubic-bezier(.2,.8,.2,1)' : 'cubic-bezier(.4,0,.8,.4)', fill: 'both'
   });
   panelAnimations.set(element, animation);
   animation.finished.then(() => {
@@ -128,7 +128,8 @@ applyTheme(currentTheme());
 // screen and made toggles look like they applied when nothing was written.
 // It is now opt-in via ?demo=1 and can never trigger by accident.
 const DEMO_ALLOWED = location.search.indexOf('demo=1') !== -1;
-const IN_APP = location.protocol !== 'http:' && location.protocol !== 'https:';
+const IN_APP = (location.protocol !== 'http:' && location.protocol !== 'https:') ||
+  (location.hostname === '127.0.0.1' && /^\/ui\/[a-f0-9]{64}\/index\.html$/.test(location.pathname));
 let USE_DEMO = false;
 
 function bridgeReady() {
@@ -189,7 +190,7 @@ function banner(msg) {
     el = document.createElement('div');
     el.id = 'errbar';
     el.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:200;' +
-      'padding:11px 18px;font-size:12px;background:rgba(255,93,108,.16);' +
+      'padding:11px 18px;font-size:var(--copy-size);background:rgba(255,93,108,.16);' +
       'color:#ffb4bc;border-top:1px solid rgba(255,93,108,.35);' +
       'backdrop-filter:blur(14px);cursor:pointer;font-family:ui-monospace,Consolas,monospace';
     el.onclick = () => el.remove();
@@ -203,7 +204,7 @@ const ICONS = {
   check:'<path d="M5 12l4 4L19 6"/>',
   chevron:'<path d="m6 9 6 6 6-6"/>',
   arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
-  help:'<path d="M9 8a3 3 0 1 1 5 2.2c-1.2.8-2 1.3-2 3.3M12 18h.01"/>',
+  help:'<path d="M8.8 9.4C8.8 5.4 15.2 5.4 15.2 9.4C15.2 11.8 12 11.8 12 14.1" stroke-width="2"/><circle cx="12" cy="17.4" r="1.2" fill="currentColor" stroke="none"/>',
   home:'<path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
   bolt:'<path d="M13 2 4 14h6l-1 8 9-12h-6z"/>',
   gpu:'<rect x="2" y="6" width="20" height="12" rx="2"/><rect x="6" y="10" width="5" height="4" rx="1"/>',
@@ -220,6 +221,7 @@ const ICONS = {
   mouse:'<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
   box:'<path d="M21 8v8a2 2 0 0 1-1 1.7l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.7l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/>'
 };
+ICONS.helpCircle = '<circle cx="12" cy="12" r="10.5" stroke-width="1.5" stroke-opacity=".75"/>' + ICONS.help;
 const svg = k => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]||ICONS.cpu}</svg>`;
 
@@ -249,7 +251,13 @@ function show(name, recordHistory = true) {
   }
   if (typeof closeUpdates === 'function') closeUpdates();
   const previous = STATE.page;
+  // Reselecting an active workspace must not recreate its controls or live readings.
+  if (previous === name && H('page-generic').classList.contains('show') &&
+      ['Disk Cleanup','Networking','System Restore','System Info','Install Apps','More tools','Drivers','Extra Tools'].includes(name)) return;
+  if (previous==='Drivers') deviceDrivers.hideMenu();
   STATE.page = name;
+  if (document.body.classList.contains('launch-ready')) syncReadings();
+  if (name==='Home' && previous && previous!==name) refreshHealth();
   Lunar.onPage(name);
   const category = filterFor(name);
   markNavigation(name);
@@ -300,7 +308,7 @@ function show(name, recordHistory = true) {
     H('page-home').classList.add('show');
     if (document.body.classList.contains('launch-ready')) enterPage(H('page-home'));
     refreshCounts();
-    scanCleanup();
+    if (document.body.classList.contains('launch-ready')) scanCleanup();
   }
   document.getElementById('scroll').scrollTop = 0;
 }
@@ -361,6 +369,7 @@ function paintTweakRow(t, card) {
   const sw = card.querySelector('.sw');
   if (sw) {
     sw.classList.toggle('on', !!t.applied);
+    sw.setAttribute('aria-busy', card.getAttribute('aria-busy'));
     if (sw.getAttribute('role') === 'switch') sw.setAttribute('aria-checked', String(!!t.applied));
     sw.disabled = BULK_BUSY;
   }
@@ -580,7 +589,7 @@ const tip = document.getElementById('tip');
 tip.setAttribute('role','tooltip');
 function wireTips() {
   document.querySelectorAll('.info[data-t]').forEach(el => {
-    el.innerHTML = svg('help');
+    el.innerHTML = svg('helpCircle');
     el.onmouseenter = () => {
       const [t, b, g] = el.dataset.t.split('|');
       tip.innerHTML = `<b>${t}</b><p>${b}</p>${g ? `<div class="good">${g}</div>` : ''}`;
@@ -604,6 +613,28 @@ function wireTips() {
   });
 }
 
+// Preserve settings if an overlapping dashboard needs a different local port.
+// Existing profiles migrate on first use. Browser previews stay local.
+let preferenceWrites = Promise.resolve();
+function shareDashboardList(name, items) {
+  if (!window.pywebview?.api?.save_dashboard_list) return;
+  preferenceWrites = preferenceWrites.then(async () => {
+    if (await api('save_dashboard_list', name, items) === false)
+      banner('Couldn’t save this preference for other windows.');
+  });
+}
+function dashboardList(name, prefs) {
+  if (Array.isArray(prefs?.[name])) return prefs[name];
+  try {
+    const items = JSON.parse(localStorage.getItem(name));
+    if (Array.isArray(items)) {
+      shareDashboardList(name, items);
+      return items;
+    }
+  } catch {}
+  return null;
+}
+
 /* ---------- boot ---------- */
 let boot = async function boot() {
   document.body.classList.add('booting');
@@ -615,6 +646,8 @@ let boot = async function boot() {
     info = await api('init');
   }
   if (info) {
+    restoreWorkspacePreferences(info.preferences);
+    deviceDrivers.restoreIgnored(info.preferences);
     STATE.tweaks = info.tweaks; STATE.cats = info.categories;
     STATE.admin = info.admin;
     document.getElementById('footAdmin').textContent =
@@ -623,20 +656,19 @@ let boot = async function boot() {
       info.admin ? 'var(--good)' : 'var(--warn)';
     renderSpecs(Object.keys(STATE.specs).length ? STATE.specs : (info.specs || {}));
   }
-  const sharedTheme = await api('companion_theme');
+  const sharedTheme = info?.theme ?? await api('companion_theme');
   if (THEMES.some(t => t[0] === sharedTheme)) {
     try { localStorage.setItem('tl-theme', sharedTheme); } catch (e) {}
   }
   buildNav(); show('Home'); refreshCounts(); wireTips(); wireTheme();
   buildQuick(); wireBulk();
-  // Commit Home underneath the loader before beginning the handoff.
-  await new Promise(resolve => setTimeout(resolve, 0));
   document.body.classList.add('launch-ready');
   document.body.classList.remove('booting', 'booting-slow');
-  // The native host stays hidden until Home, rather than the centred loader,
-  // is the first frame it can reveal. Browser previews retain the same entrance.
-  await new Promise(resolve => setTimeout(resolve, 0));
+  // Finish layout before revealing the hidden WebView. Hidden windows can
+  // throttle timers and animation frames, so don't wait on either here.
+  void H('shell').offsetHeight;
   await api('reveal');
+  if (STATE.page==='Home') { scanCleanup(); syncReadings(); }
   Lunar.status();
   if (typeof startUpdateMonitor === 'function') startUpdateMonitor();
   if (info?.open_updates && typeof openUpdates === 'function') openUpdates();
@@ -733,6 +765,7 @@ window.py_scanned = d => {
   }
   refreshCounts();
   if (hadNone) { buildQuick(); wireBulk(); }
+  if (STATE.page==='Home') refreshHealth();
   const category = filterFor(STATE.page);
   if (category !== null) renderTweaks(category);
   if (STATE.page === 'Networking') pageNetworking();
@@ -748,21 +781,31 @@ const JOB_RENDERERS = {};        // key -> fn(job)
 
 window.py_job = job => {
   if (!job || !job.key) return;
+  const current = JOBS[job.key];
+  if (current?.started && job.started && (job.started < current.started ||
+      (job.started === current.started && current.state !== 'running' && job.state === 'running'))) return;
   JOBS[job.key] = job;
   const r = JOB_RENDERERS[job.key];
   if (r) r(job);
 };
 
 async function restoreJobs() {
-  // Called when a page mounts: pull whatever is still running so the page can
-  // paint its in-progress state.
-  let list = [];
-  try { list = await api('active_jobs') || []; } catch (e) {}
-  list.forEach(j => {
-    JOBS[j.key] = j;
-    const r = JOB_RENDERERS[j.key];
-    if (r) r(j);
-  });
+  const previous = {...JOBS};
+  const list = await api('active_jobs');
+  if (!Array.isArray(list)) return;
+  for (const job of list) {
+    // A progress event that arrived during this read has fresher information.
+    if (previous[job.key] === JOBS[job.key]) window.py_job(job);
+  }
+}
+
+async function startTask(paint, method, ...args) {
+  paint({state:'running', progress:0, line:'Starting…'});
+  const reply = await api(method, ...args);
+  if (reply?.started) return;
+  if (reply?.job) return window.py_job(reply.job);
+  const message = reply?.message || reply?.error || 'Couldn’t start this task. Please try again.';
+  paint({state:'error',result:{ok:false, message}});
 }
 
 // The NVIDIA settings are read once in the background at startup, so the tab
@@ -796,177 +839,68 @@ function pageShell(title, sub, html) {
 /* ---------------- System Info ---------------- */
 let SYS_SEC = 'CPU';
 let sysSections, hardwareRevision = 0;
+function specList(rows) {
+  return `<dl class="spec-list surface">${rows.map(([k,v]) =>
+    `<div><dt>${textEscape(k)}</dt><dd>${textEscape(v)}</dd></div>`).join('')}</dl>`;
+}
+function hardwareHeading(label) {
+  return `<div class="utility-heading"><h3 id="hardwareSection">${textEscape(label)}</h3>
+    <button id="refreshHardware" class="btn ghost" onclick="refreshAll()">${svg('refresh-cw')} Refresh</button></div>`;
+}
+function readingHardware(busy) {
+  const button=H('refreshHardware');
+  if (!button) return;
+  button.disabled=busy;
+  button.classList.toggle('drv-working',busy);
+}
 async function pageSysInfo() {
+  pageShell('System info', {crumb:'System › System Info'},
+    `<div class="segments" id="sysTabs" role="group" aria-label="Hardware categories"></div>
+     ${hardwareHeading(SYS_SEC)}
+     <div id="sysBody" aria-live="polite">Reading hardware…</div>`);
+  const tabs = H('sysTabs');
+  readingHardware(true);
   if (!sysSections) sysSections = await api('sysinfo_sections');
-  const secs = sysSections || ['CPU'];
-  if (STATE.page !== 'System Info') return;
-  pageShell('System Information', {crumb:'System › System Info',
-    text:'What is actually inside this machine.'},
-    `<div class="row" id="sysTabs" style="margin-bottom:16px"></div>
-     <div class="row" style="margin-bottom:12px">
-       <button class="btn ghost" onclick="refreshAll()">Re-read hardware</button>
-       <span style="color:var(--faint);font-size:11.5px">Read once when the app
-       opens - components rarely change while it is running.</span></div>
-     <div class="grid g3" id="sysBody"><div class="card">Reading...</div></div>`);
-  H('sysTabs').innerHTML = secs.map(sname =>
-    `<button class="btn ghost" data-sec="${sname}">${sname}</button>`).join('');
-  H('sysTabs').querySelectorAll('[data-sec]').forEach(b =>
-    b.onclick = () => loadSys(b.dataset.sec));
+  if (!tabs.isConnected) return;
+  const secs = sysSections?.length ? sysSections : ['CPU'];
+  tabs.innerHTML = secs.map(name =>
+    `<button data-sec="${textEscape(name)}">${textEscape(name)}</button>`).join('');
+  for (const b of tabs.children) b.onclick = () => {
+    if (b.dataset.sec !== SYS_SEC) loadSys(b.dataset.sec);
+  };
   loadSys(secs.includes(SYS_SEC) ? SYS_SEC : secs[0]);
 }
 const SYSCACHE = new Map();
 async function loadSys(name) {
   SYS_SEC = name;
-  document.querySelectorAll('[data-sec]').forEach(b =>
-    b.className = 'btn ' + (b.dataset.sec === name ? '' : 'ghost'));
+  const body = H('sysBody');
+  if (!body) return;
+  H('hardwareSection').textContent = name;
+  for (const b of H('sysTabs').children) b.setAttribute('aria-pressed', b.dataset.sec === name);
   if (!SYSCACHE.has(name)) {
-    H('sysBody').innerHTML = '<div class="card">Reading...</div>';
+    readingHardware(true);
+    body.textContent = 'Reading hardware…';
     SYSCACHE.set(name, api('sysinfo_section', name));
   }
   const pending = SYSCACHE.get(name);
   const groups = await pending;
   if (SYSCACHE.get(name) !== pending) return;
   if (!Array.isArray(groups)) SYSCACHE.delete(name);
-  if (STATE.page === 'System Info' && SYS_SEC === name) paintSys(Array.isArray(groups) ? groups : []);
+  if (!body.isConnected || SYS_SEC !== name) return;
+  readingHardware(false);
+  body.innerHTML = groups?.length ? groups.map(specList).join('') :
+    '<p>Windows returned no hardware details. Try refreshing.</p>';
+  enterPage(body);
 }
-function paintSys(groups) {
-  if (!H('sysBody')) return;
-  H('sysBody').innerHTML = groups.length ? groups.map(rows => `<div class="card">${
-    rows.map(([k, v]) => `<div style="padding:7px 0">
-      <div class="label">${textEscape(k)}</div>
-      <div style="font-weight:600;font-size:13px;margin-top:2px">${textEscape(v)}</div></div>`).join('')
-  }</div>`).join('') : '<div class="card">Nothing reported.</div>';
-}
-
 async function refreshAll() {
-  hardwareRevision++;
+  const revision = ++hardwareRevision;
+  readingHardware(true);
   await api('refresh_all');
+  if (revision !== hardwareRevision) return;
   SYSCACHE.clear();
   BIOSCACHE = null;
   if (STATE.page === 'System Info') loadSys(SYS_SEC);
-  if (STATE.page === 'BIOS Info') pageBios();
-}
-
-/* ---------------- Disk Cleanup ---------------- */
-let CLEAN = [];
-const CLEAN_JOB = {running:false, message:'', log:[], failed:false};
-let cleanupScan = null, cleanupDisk = null, cleanupStamp = 0, cleanupError = '';
-function paintSpace() {
-  const label = H('spaceAvailable');
-  if (!label) return;
-  const total = CLEAN.reduce((sum, item) => sum + (item.default ? item.bytes : 0), 0);
-  label.textContent = CLEAN_JOB.running ? 'Cleaning…' : cleanupScan ? 'Scanning…' :
-    cleanupError ? 'Retry scan' : cleanupDisk ? human(total) + ' available' : 'Scan for files';
-}
-function scanCleanup(force = false) {
-  if (CLEAN_JOB.running || cleanupScan) return cleanupScan;
-  if (!force && cleanupDisk && Date.now()-cleanupStamp < 60000) return;
-  cleanupError = '';
-  // Both pages share one read. Its result survives navigation and expires without polling.
-  cleanupScan = api('clean_scan').then(result => {
-    if (!Array.isArray(result?.items) || !result.items.length || !result.disk)
-      throw new Error('No cleanup results');
-    CLEAN = result.items;
-    cleanupDisk = result.disk;
-    cleanupStamp = Date.now();
-  }).catch(() => {
-    CLEAN = [];
-    cleanupDisk = null;
-    cleanupError = 'Could not scan this PC. Choose Rescan to try again.';
-  }).finally(() => {
-    cleanupScan = null;
-    paintSpace();
-    if (STATE.page === 'Disk Cleanup' && H('cleanList')) renderClean();
-  });
-  paintSpace();
-  if (STATE.page === 'Disk Cleanup' && H('cleanList')) paintCleanJob();
-  return cleanupScan;
-}
-function pageClean() {
-  pageShell('Disk Cleanup', {crumb:'System › Disk Cleanup',
-    text:'Find and remove junk that is safe to delete.'},
-    `<div class="card clean-summary">
-       <div class="row clean-actions"><h3 id="cleanTotal">Scanning...</h3>
-       <div class="spacer"></div>
-       <button class="btn ghost" id="cleanRescan" onclick="scanCleanup(true)">Rescan</button>
-       <button class="btn" id="cleanRun" onclick="runClean()">Clean Up</button></div>
-       <p id="cleanStatus" role="status" aria-live="polite"></p>
-       <div class="bar"><i id="diskBar"></i></div>
-       <p id="diskLbl"></p>
-     </div>
-     <div class="card clean-list" id="cleanList"></div>
-     <details id="cleanDetails" class="clean-details"><summary>Cleanup details</summary>
-       <div id="cleanLog"></div></details>`);
-  scanCleanup();
-  renderClean();
-}
-function renderClean() {
-  const disk = cleanupDisk;
-  H('diskBar').style.width = disk?.total ? (disk.used / disk.total * 100) + '%' : '0%';
-  H('diskLbl').textContent = disk?.total ?
-    `Drive C: ${disk.usedH} of ${disk.totalH} used · ${disk.freeH} free` : '';
-  H('cleanList').innerHTML = CLEAN.map((it, i) => `
-    <label class="clean-row">
-      <input type="checkbox" ${it.default && it.bytes ? 'checked' : ''}
-        ${!it.bytes || CLEAN_JOB.running ? 'disabled' : ''} data-cl="${i}">
-      <span class="clean-copy"><b>${it.name}</b><span>${it.desc}${it.files ? ' · ' + it.files.toLocaleString() + ' files' : ''}</span></span>
-      <b class="clean-size ${it.bytes ? 'available' : ''}">${it.human}</b>
-    </label>`).join('');
-  document.querySelectorAll('[data-cl]').forEach(c => c.onchange = recalcClean);
-  paintCleanJob();
-}
-function recalcClean() {
-  let t = 0;
-  document.querySelectorAll('[data-cl]').forEach(c => {
-    if (c.checked) t += CLEAN[+c.dataset.cl].bytes; });
-  H('cleanTotal').textContent = cleanupScan ? 'Scanning your PC…' : cleanupError ? 'Scan unavailable' : human(t) + ' can be freed';
-  H('cleanRun').disabled = !!cleanupScan || !!cleanupError || CLEAN_JOB.running || !t;
-}
-function human(n) {
-  const u = ['B','KB','MB','GB','TB']; let i = 0;
-  while (n >= 1024 && i < 4) { n /= 1024; i++; }
-  return (i < 2 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i];
-}
-function paintCleanJob() {
-  if (STATE.page !== 'Disk Cleanup' || !H('cleanRun')) return;
-  H('cleanRun').textContent = CLEAN_JOB.running ? 'Cleaning...' : 'Clean Up';
-  H('cleanRun').setAttribute('aria-busy', String(CLEAN_JOB.running));
-  H('cleanRescan').disabled = CLEAN_JOB.running || !!cleanupScan;
-  H('cleanList').setAttribute('aria-busy', String(!!cleanupScan));
-  H('cleanStatus').textContent = cleanupError || CLEAN_JOB.message;
-  H('cleanStatus').classList.toggle('working', CLEAN_JOB.running || !!cleanupScan);
-  H('cleanStatus').classList.toggle('failed', CLEAN_JOB.failed || !!cleanupError);
-  H('cleanLog').textContent = CLEAN_JOB.log.join('\n');
-  H('cleanDetails').hidden = !CLEAN_JOB.log.length;
-  document.querySelectorAll('[data-cl]').forEach(c => {
-    c.disabled = !!cleanupScan || CLEAN_JOB.running || !CLEAN[+c.dataset.cl].bytes;
-  });
-  recalcClean();
-}
-window.py_cleanlog = d => {
-  if (!CLEAN_JOB.running) return;
-  const message = `${d.name}: freed ${d.freed}${d.skipped ? `, ${d.skipped} in use` : ''}`;
-  CLEAN_JOB.log.push(message);
-  CLEAN_JOB.message = 'Cleaning... ' + message;
-  paintCleanJob();
-};
-async function runClean() {
-  if (CLEAN_JOB.running || cleanupScan || cleanupError || STATE.page !== 'Disk Cleanup') return;
-  const sel = [];
-  document.querySelectorAll('[data-cl]').forEach(c => {
-    if (c.checked) sel.push(CLEAN[+c.dataset.cl].id); });
-  if (!sel.length) return;
-  Object.assign(CLEAN_JOB, {running:true, message:'Cleaning selected files. Files in use will be skipped.', log:[], failed:false});
-  paintCleanJob();
-  paintSpace();
-  const r = await api('clean_run', sel);
-  CLEAN_JOB.running = false;
-  CLEAN_JOB.failed = !r?.ok;
-  CLEAN_JOB.message = r?.ok
-    ? `Freed ${r.freed}${r.skipped ? ` · ${r.skipped} file(s) in use or protected were skipped` : ''}`
-    : r?.message || 'Cleanup could not finish. Try again.';
-  paintCleanJob();
-  scanCleanup(true);
+  if (STATE.page === 'BIOS Info') readBios();
 }
 
 /* ---------------- Drivers ---------------- */
@@ -974,27 +908,37 @@ function pageDrivers() {
   deviceDrivers.open();
 }
 
-// The dedicated graphics check and verified vendor installer stay independent
-// of Windows Update. Reopening the tab can reuse an in-flight vendor check.
-let graphicsRequest;
-async function loadDriverGraphics() {
-  const list = H('drvList');
-  const refresh = H('drvRefresh');
-  refresh.disabled = true;
-  H('drvStatus').textContent = 'Checking graphics…';
-  graphicsRequest ||= api('check_drivers').finally(() => { graphicsRequest = null; });
-  const d = await graphicsRequest;
-  if (!list.isConnected) return;
-  refresh.disabled = false;
-  if (!d || d.error || !Array.isArray(d.gpus)) {
-    H('drvStatus').textContent = 'Could not check graphics. Try again.';
-    return;
+// Reuse recent reads only when navigating. Explicit refresh always checks again.
+const driverReadInterval = 30000;
+let graphicsRequest, recentGraphics;
+function invalidateGraphics() {
+  graphicsRequest = recentGraphics = null;
+}
+async function loadDriverGraphics(refreshNow=false) {
+  let d = recentGraphics?.data;
+  if (refreshNow || !d || performance.now()-recentGraphics.time > driverReadInterval) {
+    recentGraphics = null;
+    H('drvRefresh').disabled = true;
+    H('drvStatus').textContent = 'Checking graphics…';
+    const request = graphicsRequest ||= api('check_drivers');
+    d = await request;
+    if (graphicsRequest !== request) return;
+    graphicsRequest = null;
+    if (Array.isArray(d?.gpus) && !d.error) recentGraphics = {data:d,time:performance.now()};
+    if (STATE.page !== 'Drivers') return;
+    H('drvRefresh').disabled = false;
+    if (!recentGraphics) {
+      H('drvList').replaceChildren();
+      H('drvStatus').textContent = 'Could not check graphics. Try again.';
+      return;
+    }
   }
+  const list = H('drvList');
   const updates = d.gpus.filter(g => g.status === 'update').length;
   H('drvStatus').textContent = updates ? (updates === 1 ? '1 graphics update' : updates + ' graphics updates') :
     !d.gpus.length ? 'No graphics adapters detected' :
     d.gpus.every(g => ['current','ahead'].includes(g.status)) ? 'Graphics up to date' : 'Graphics drivers';
-  if (updates) list.closest('details').open = true;
+  H('showGraphics').classList.toggle('drv-new', Boolean(updates));
   list.innerHTML = d.gpus.map((g, i) => {
     const needsUpdate = g.status === 'update';
     const status = {current:'Up to date', ahead:'Newer than vendor', update:'Update available', unknown:'Check with vendor'};
@@ -1055,25 +999,32 @@ async function loadDriverGraphics() {
 
 /* ---------------- Boot Optimizer ---------------- */
 async function pageBoot() {
-  pageShell('Boot Optimizer', {crumb:'Tools › Boot Optimizer',
-    text:'Automatic startup and shutdown tuning for this machine.'},
-    `<div class="card" style="margin-bottom:14px"><p style="color:var(--muted);font-size:12px;line-height:1.65">
-      Detects your CPU and GPU, then applies the boot tweaks that suit them.
-      Secure Boot, TPM and VBS are never touched, so kernel anti-cheat keeps
-      working. Every change is written to a rollback file.</p></div>
-     <div class="row" style="margin-bottom:14px">
-       <button class="btn ghost" onclick="runBoot('preview')">Preview Changes</button>
-       <button class="btn" onclick="runBoot('apply')">Apply</button>
-       <button class="btn ghost" onclick="runBoot('undo')">Undo</button></div>
+  pageShell('Boot Optimizer', {crumb:'Tools › Boot Optimizer'},
+    `<div class="card utility-intro">
+       <h3>Startup and shutdown</h3>
+       <p>Preview the changes for your CPU and GPU. Applying them saves a rollback file and leaves Secure Boot, TPM and VBS unchanged.</p>
+       <div class="row" id="bootActions">
+         <button class="btn" onclick="runBoot('preview')">${svg('search')} Preview changes</button>
+         <button class="btn ghost" onclick="runBoot('apply')">Apply</button>
+         <button class="btn ghost" onclick="runBoot('undo')">${svg('history')} Undo</button>
+       </div>
+     </div>
      <div class="card" id="bootLive" style="display:none;text-align:center;padding:26px">
        <div id="bootStep" style="font-size:17px;font-weight:620"></div>
        <div id="bootAct" style="margin-top:12px;font-family:ui-monospace,Consolas,monospace;
-         font-size:12px;color:var(--muted);background:rgba(0,0,0,.28);padding:11px;
+         font-size:var(--copy-size);color:var(--muted);background:rgba(0,0,0,.28);padding:11px;
          border-radius:11px"></div>
-       <div id="bootFeed" style="margin-top:14px;text-align:left;font-size:12px"></div></div>
-     <div id="bootRes"></div>`);
+       <div id="bootFeed" style="margin-top:14px;text-align:left;font-size:var(--copy-size)"></div></div>
+     <div id="bootRes" aria-live="polite"></div>`);
+  setBootBusy(bootBusy);
 }
-let bootFeed = [];
+let bootFeed = [], bootBusy = false;
+function setBootBusy(busy) {
+  bootBusy = busy;
+  for (const b of document.querySelectorAll('#bootActions button')) b.disabled=busy;
+  if (H('bootLive')) H('bootLive').style.display = busy?'block':'none';
+  if (busy && H('bootStep')) H('bootStep').textContent='Checking startup settings…';
+}
 window.py_bootline = d => {
   const live = H('bootLive'); if (!live) return;
   live.style.display = 'block';
@@ -1082,24 +1033,30 @@ window.py_bootline = d => {
   H('bootAct').textContent = '// ' + txt;
   const col = {ok:'var(--good)', plan:'#6ba4e0', warn:'var(--warn)',
                fail:'var(--bad)'}[d.kind] || 'var(--faint)';
-  bootFeed.push(`<div style="color:${col};padding:2px 0">● ${txt}</div>`);
+  bootFeed.push(`<div style="color:${col};padding:2px 0">● ${textEscape(txt)}</div>`);
   bootFeed = bootFeed.slice(-5);
   H('bootFeed').innerHTML = bootFeed.join('');
 };
 async function runBoot(mode) {
-  bootFeed = []; H('bootRes').innerHTML = '';
-  H('bootLive').style.display = 'block';
+  if (bootBusy) return;
+  setBootBusy(true);
+  bootFeed = [];
+  for (const id of ['bootAct','bootFeed','bootRes']) H(id).replaceChildren();
   H('bootStep').textContent = mode === 'preview' ? 'Preview' :
     (mode === 'undo' ? 'Undo' : 'Applying');
-  const r = await api('boot_optimizer', mode);
-  H('bootLive').style.display = 'none';
-  if (!r || r.error) { H('bootRes').innerHTML =
-    `<div class="card">Failed: ${r && r.error}</div>`; return; }
+  let r;
+  try { r = await api('boot_optimizer', mode); }
+  finally { setBootBusy(false); }
+  if (!H('bootRes')) return;
+  if (!r || r.error) {
+    H('bootRes').textContent = r?.error || 'Couldn’t read startup settings.';
+    return;
+  }
   const grp = (title, rows, col) => `<div class="card" style="margin-bottom:11px">
     <div class="row"><b>${title}</b><span class="badge" style="margin-left:9px">${rows.length}</span></div>
-    ${rows.length ? rows.map(([t, dt]) => `<div style="padding:4px 0;font-size:12.5px">
-      <span style="color:${col}">●</span> ${t}${dt ? ` <b style="color:var(--good)">→ ${dt}</b>` : ''}</div>`).join('')
-      : `<p style="color:var(--faint);font-size:12px;margin-top:6px">Nothing here.</p>`}</div>`;
+    ${rows.length ? rows.map(([t, dt]) => `<div style="padding:4px 0;font-size:var(--copy-size)">
+      <span style="color:${col}">●</span> ${textEscape(t)}${dt ? ` <b style="color:var(--good)">→ ${textEscape(dt)}</b>` : ''}</div>`).join('')
+      : `<p style="color:var(--faint);font-size:var(--copy-size);margin-top:6px">Nothing here.</p>`}</div>`;
   H('bootRes').innerHTML = mode === 'preview'
     ? grp('Would change', r.planned, 'var(--good)') + grp('Already done', r.skipped, 'var(--faint)')
     : grp('Changed', r.done, 'var(--good)') + grp('Left alone', r.skipped, 'var(--faint)');
@@ -1110,41 +1067,53 @@ async function runBoot(mode) {
 }
 
 /* ---------------- Resources ---------------- */
+Object.assign(ICONS,{
+  windows:'<path fill="currentColor" stroke="none" d="M2 2h9.1v9.1H2zm10.9 0H22v9.1h-9.1zM2 12.9h9.1V22H2zm10.9 0H22V22h-9.1z"/>',
+  terminal:'<rect x="2" y="4" width="20" height="16" rx="4"/><path d="m6.5 9 3 3-3 3M13 15h4.5"/>',
+  play:'<path d="M6 5.7a1.5 1.5 0 0 1 2.25-1.3l11 6.3a1.5 1.5 0 0 1 0 2.6l-11 6.3A1.5 1.5 0 0 1 6 18.3Z"/>'
+});
 const RES = [
-  ['sfc','System File Checker','Scans every protected Windows file and repairs anything corrupted, using the local component store.'],
-  ['dism','Windows Image Repair','Repairs the component store itself with DISM. Run this first if SFC could not fix something.'],
-  ['chkdsk','Disk Check','Read-only scan of the system drive for file system errors and bad sectors.']
+  ['sfc','System File Checker','Checks protected Windows files and repairs damaged copies.','search'],
+  ['dism','Windows Image Repair','Repairs the Windows component store if System File Checker can’t fix a file.','layers'],
+  ['chkdsk','Disk Check','Checks the system drive for file system errors without changing files.','hard-drive']
 ];
 function pageRes() {
-  pageShell('Resources', {crumb:'System › Resources',
-    text:'Windows setup and repair tools.'},
-    `<div class="card" style="margin-bottom:11px">
-      <b style="font-size:15px">Windows setup</b>
-      <p id="windowsCurrentEdition" style="font-size:13px;margin-top:10px">Checking your Windows version...</p>
-      <p id="windowsActivationStatus" style="color:var(--muted);font-size:12px;margin-top:5px" aria-live="polite"></p>
-      <p style="color:var(--muted);font-size:12px;margin-top:6px;line-height:1.6">
-        Set up Windows after a reset using Microsoft Activation Scripts (MAS 3.12).
-        Activation starts the HWID tool in a separate window and needs internet access.
-        Change Windows Version opens an in-app chooser for supported editions; it does not
-        upgrade Windows 10 to 11. An edition change may require a restart.</p>
-      <div class="row" style="margin-top:12px;flex-wrap:wrap">
-        <button class="btn" data-windows-setup="activate">Activate Windows</button>
-        <button class="btn" data-windows-setup="edition">Change Windows Version</button>
-        <button class="btn ghost" id="refreshWindowsStatus">Refresh status</button>
+  pageShell('Resources', {crumb:'System › Resources'}, `
+    <section class="surface windows-panel">
+      <div class="alpine-band windows-overview">
+        <div class="windows-label">${svg('windows')} Windows setup</div>
+        <h2 id="windowsCurrentEdition">Checking Windows…</h2>
+        <div class="windows-meta">
+          <span id="windowsVersion"></span>
+          <span id="windowsActivationStatus" role="status"></span>
+        </div>
+        <button class="btn ghost" id="refreshWindowsStatus">${svg('refresh-cw')} Refresh status</button>
       </div>
-      <p id="windowsSetupMessage" role="status" aria-live="polite"
-        style="color:var(--muted);font-size:12px;margin-top:10px">
-        Bundled from massgravel/Microsoft-Activation-Scripts · GPL-3.0</p>
-    </div>` +
-    RES.map(([k, t, d]) => `<div class="card" style="margin-bottom:11px">
-      <b style="font-size:15px">${t}</b>
-      <p style="color:var(--muted);font-size:12px;margin-top:6px;line-height:1.6">${d}</p>
-      <div id="res_${k}" style="color:var(--muted);font-size:11.5px;margin-top:10px"></div>
-      <div id="prog_${k}" class="jobbar" style="display:none"><i></i></div>
-      <div id="verdict_${k}" style="margin-top:10px"></div>
-      <div class="row" style="margin-top:12px">
-        <button class="btn" data-res="${k}">Run</button>
-        <button class="btn ghost" data-cancel="${k}" style="display:none">Cancel</button></div></div>`).join(''));
+      <div class="windows-actions">
+        <button class="btn" data-windows-setup="menu" title="Open the interactive Massgrave menu in PowerShell">${svg('terminal')} Open MAS menu</button>
+        <button class="btn ghost" data-windows-setup="edition">${svg('layers')} Change Windows Version</button>
+        <button class="btn ghost" data-windows-setup="activate">${svg('shield')} <span id="activationAction">Activate Windows</span></button>
+        <button class="btn ghost" id="setupInfo" aria-controls="windowsInfo" aria-expanded="false">Setup details ${svg('chevron')}</button>
+      </div>
+      <div id="windowsInfo" hidden>
+        <p>Open MAS menu starts Microsoft Activation Scripts 3.12 in PowerShell. You choose what runs. The direct activation tool opens separately and requires internet access.</p>
+        <p>Changing edition stays within your current Windows version. It can require a restart and a new licence.</p>
+        <small>massgravel/Microsoft-Activation-Scripts · GPL-3.0</small>
+      </div>
+      <div id="windowsSetupMessage" role="status"></div>
+    </section>
+    <div class="utility-heading"><h3>Repair tools</h3></div>
+    <section class="surface utility-list repair-list">${RES.map(([k,t,d,icon])=>`<div>
+       <span class="utility-icon">${svg(icon)}</span>
+       <div><b>${t}</b><p>${d}</p>
+         <div id="res_${k}" class="utility-note" role="status"></div>
+         <div id="prog_${k}" class="jobbar" style="display:none"><i></i></div>
+         <div id="verdict_${k}" role="status"></div>
+       </div>
+       <div class="row">
+         <button class="btn ghost" data-res="${k}" aria-label="Run ${t}">${svg('play')} Run</button>
+         <button class="btn ghost" data-cancel="${k}" style="display:none">Cancel</button>
+       </div></div>`).join('')}</section>`);
 
   wireWindowsSetup();
 
@@ -1154,6 +1123,7 @@ function pageRes() {
     const cxBtn = document.querySelector(`[data-cancel="${k}"]`);
 
     const paint = job => {
+      if (!runBtn.isConnected) return;
       const running = job && job.state === 'running';
       runBtn.style.display = running ? 'none' : '';
       cxBtn.style.display = running ? '' : 'none';
@@ -1192,20 +1162,15 @@ function pageRes() {
           : 'The scan ended without reporting a result. Check TL-api.log next to the app.');
         H('verdict_' + k).innerHTML =
           `<div style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;
-            border-radius:12px;background:${look[2]};color:${look[1]};font-size:12.5px;
+            border-radius:12px;background:${look[2]};color:${look[1]};font-size:var(--copy-size);
             line-height:1.55"><b style="font-size:14px">${look[0]}</b>
-            <span>${msg}</span></div>`;
+            <span>${textEscape(msg)}</span></div>`;
       }
     };
     JOB_RENDERERS[jobkey] = paint;
     if (JOBS[jobkey]) paint(JOBS[jobkey]);
 
-    runBtn.onclick = async () => {
-      H('verdict_' + k).innerHTML = '';
-      // Optimistically show the running state at once.
-      paint({state: 'running', line: 'Starting...'});
-      await api('resource_task', k);
-    };
+    runBtn.onclick = () => startTask(paint, 'resource_task', k);
     cxBtn.onclick = () => api('cancel_task', jobkey);
   });
   restoreJobs();
@@ -1238,8 +1203,8 @@ async function refreshVirt() {
         <span class="bt" style="font-size:15.5px">${title}</span>
         ${active ? '<span class="badge on" style="margin-left:auto">ACTIVE NOW</span>' : ''}
       </span>
-      <span class="bd" style="font-size:12.5px;color:var(--text)">${blurb}</span>
-      <span style="font-size:11.5px;color:var(--muted);line-height:1.7;margin-top:4px">
+      <span class="bd" style="font-size:var(--copy-size);color:var(--text)">${blurb}</span>
+      <span style="font-size:var(--copy-size);color:var(--muted);line-height:1.7;margin-top:4px">
         ${points.map(p => '• ' + p).join('<br>')}</span>
       <span class="modego">${active ? 'Currently using this' : btn}</span>
     </button>`;
@@ -1248,7 +1213,7 @@ async function refreshVirt() {
     ${!st.vt_firmware ? `<div class="card apps-winget-warning" style="margin-bottom:14px;
       border-color:rgba(255,93,108,.35);background:rgba(255,93,108,.1)">
       <b style="color:var(--bad);font-size:13.5px">Virtualisation is turned off in your BIOS</b>
-      <p style="color:var(--muted);font-size:12px;line-height:1.65;margin-top:7px">
+      <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.65;margin-top:7px">
         No software setting can work around this. Restart, go into your BIOS/UEFI
         at POST, and turn on <b>Intel VT-x</b> (Intel) or <b>SVM Mode</b> (AMD).
         Until then no virtual machine software will run at all.</p></div>` : ''}
@@ -1269,31 +1234,16 @@ async function refreshVirt() {
     </div>
     <div id="virtMsgWrap" class="bulkstatus" hidden><span id="virtMsg"></span></div>
 
-    <div class="section">DETAILS</div>
-    <div class="card">
-      <div class="row" style="gap:10px;margin:4px 0;font-size:12.5px">
-        <span style="color:var(--muted);flex:1">Windows hypervisor at boot</span>
-        <span>${st.launchtype === 'off' ? 'Off' : 'On'}</span></div>
-      <div class="row" style="gap:10px;margin:4px 0;font-size:12.5px">
-        <span style="color:var(--muted);flex:1">Memory Integrity</span>
-        <span>${st.hvci ? 'On' : 'Off'}</span></div>
-      <div class="row" style="gap:10px;margin:4px 0;font-size:12.5px">
-        <span style="color:var(--muted);flex:1">VirtualBox</span>
-        <span>${st.virtualbox ? (st.virtualbox_version || 'Installed') : 'Not installed'}</span></div>
-      <div class="row" style="gap:10px;margin:4px 0;font-size:12.5px">
-        <span style="color:var(--muted);flex:1">Secure Boot &amp; TPM (what anti-cheat checks)</span>
-        <span style="color:var(--good)">${
-          st.secureboot === true && st.tpm === true ? 'Both on — never changed here'
-          : 'Not changed by this page'}</span></div>
-      <p style="color:var(--muted);font-size:11.5px;line-height:1.65;margin-top:12px">
-        Neither button touches Secure Boot or TPM — those are the firmware
-        settings anti-cheat looks at. <b>Memory Integrity is left off by
-        both</b>, because turning it on taxes every driver load and makes
-        installers crawl. One exception worth knowing: <b>Valorant can ask for
-        Memory Integrity to be on</b> — if Vanguard complains, switch it on in
-        Windows Security &gt; Device security &gt; Core isolation, and this app
-        will leave it alone. <b>Either choice needs a restart.</b></p>
-    </div>`;
+    <div class="utility-heading"><h3>Current configuration</h3></div>
+    ${specList([
+      ['Windows hypervisor at boot',st.launchtype === 'off' ? 'Off' : 'On'],
+      ['Memory Integrity',st.hvci ? 'On' : 'Off'],
+      ['VirtualBox',st.virtualbox ? st.virtualbox_version || 'Installed' : 'Not installed'],
+      ['Secure Boot and TPM',st.secureboot === true && st.tpm === true ? 'Both on' : 'Unchanged']
+    ])}
+    <p class="utility-note">Both modes turn off Memory Integrity, which reduces protection against unsafe drivers.
+      Both require a restart and leave Secure Boot and TPM unchanged. To turn Memory Integrity back on,
+      open Windows Security › Device security › Core isolation.</p>`;
 
   document.querySelectorAll('[data-mode]').forEach(b => {
     b.onclick = () => confirmVirt(b.dataset.mode);
@@ -1305,7 +1255,7 @@ function confirmVirt(mode) {
   showModal(`<div class="modal-card">
       <h2 style="margin:0 0 10px;font-size:18px">
         ${vm ? 'Set this PC up for virtual machines?' : 'Set this PC up for gaming?'}</h2>
-      <p style="color:var(--muted);font-size:12.5px;line-height:1.7;margin:0 0 12px">
+      <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.7;margin:0 0 12px">
         ${vm ? 'VirtualBox and VMware will get full use of your CPU, so machines '
              + 'run at proper speed. The trade is that Windows Memory Integrity '
              + 'gets switched off, which is what blocks dodgy drivers from loading.'
@@ -1313,7 +1263,7 @@ function confirmVirt(mode) {
              + 'Memory Integrity is left OFF either way, so nothing here will '
              + 'slow your installers or games down. Virtual machines still run, '
              + 'just slower.'}</p>
-      <p style="color:var(--muted);font-size:12px;line-height:1.6;margin:0 0 14px">
+      <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.6;margin:0 0 14px">
         Secure Boot and TPM are not touched. <b>You need to restart for this to
         take effect</b> — and you can switch back whenever you like.</p>
       <div class="row" style="gap:10px">
@@ -1343,6 +1293,16 @@ function confirmVirt(mode) {
    (Microsoft keeps those URLs and switches current); otherwise the app falls
    back to a direct download from the vendor's own domain. */
 let APPCACHE = null;
+let catalogRequest;
+function getAppCatalog() {
+  if (!catalogRequest) {
+    catalogRequest = api('app_catalog').then(cat => {
+      if (Array.isArray(cat?.groups) && Array.isArray(cat.apps)) APPCACHE = cat;
+      return APPCACHE;
+    }).finally(() => { catalogRequest = null; });
+  }
+  return catalogRequest;
+}
 let APP_GROUP = 'File tools';
 function appIcon(id) {
   const labels = {shiftd: 'S', vcredist: 'C++', directx: 'DX', dotnet8: '.NET'};
@@ -1375,12 +1335,16 @@ function smoothAppIcons(){
 
 async function pageApps() {
   pageShell('Install Apps', {crumb: 'Tools › Install Apps',
-    text: 'File conversion, archive extraction, runtimes, browsers, game clients and Discord setup.'},
+    text:''},
     `<div id="appsBody"><div class="card">Loading the catalogue...</div></div>`);
   const host=H('appsBody');
-  const cat = APPCACHE || await api('app_catalog');
-  if (!cat?.groups || !host.isConnected) return;
-  APPCACHE = cat;
+  const cat = APPCACHE || await getAppCatalog();
+  if (!host.isConnected) return;
+  if (!cat) {
+    host.innerHTML = '<div class="card">Couldn’t load apps. <button class="btn ghost">Try again</button></div>';
+    host.querySelector('button').onclick = pageApps;
+    return;
+  }
 
   const groups = cat.groups.map(g => {
     const items = cat.apps.filter(a => a.group === g);
@@ -1394,11 +1358,6 @@ async function pageApps() {
               <b style="font-size:14.5px">${a.name}</b>
               <p class="app-description" title="${a.desc.replaceAll('"', '&quot;')}">${a.desc}</p>
             </div>
-            <span class="badge" title="${a.route === 'winget'
-              ? 'Installed through the Windows Package Manager'
-              : (a.route === 'direct' ? 'Downloaded straight from the vendor'
-                                      : 'No automatic route - opens the vendor page')}"
-              >${a.route === 'winget' ? 'WINGET' : (a.route === 'direct' ? 'DIRECT' : 'MANUAL')}</span>
           </div>
           <div id="appline_${a.id}" class="app-status"></div>
           <div class="jobbar" id="appbar_${a.id}" style="display:none"><i></i></div>
@@ -1407,18 +1366,23 @@ async function pageApps() {
             ${a.installable ? `<button class="btn" data-inst="${a.id}">Install</button>` : ''}
             <button class="btn ghost" data-cancelapp="${a.id}" style="display:none">Cancel</button>
             <button class="btn ghost" onclick="api('open_url','${a.page}')">Vendor page</button>
+            <span class="badge" title="${a.route === 'winget'
+              ? 'Installed through the Windows Package Manager'
+              : (a.route === 'direct' ? 'Downloaded straight from the vendor'
+                                      : 'No automatic route - opens the vendor page')}"
+              >${a.route === 'winget' ? 'WINGET' : (a.route === 'direct' ? 'DIRECT' : 'MANUAL')}</span>
           </div>
         </div>`).join('')}</div></section>`;
   }).join('');
 
   H('appsBody').innerHTML = `
-    ${cat.winget ? '' : `<p class="apps-winget-warning">Windows Package Manager is missing. DIRECT apps still install; use the vendor page for MANUAL entries.</p>`}
+    ${cat.winget ? '' : `<p class="apps-winget-warning">Windows Package Manager is unavailable. Use Install for direct downloads or open the vendor page.</p>`}
     <div class="apps-categories" role="group" aria-label="App categories">
       ${cat.groups.map(g => `<button class="btn ghost" data-app-category="${g}" aria-pressed="${g === APP_GROUP}">${g}</button>`).join('')}
     </div>
     ${storeCardHtml()}
     ${groups}
-    <details class="apps-note"><summary>Installer sources and Discord setup</summary><p style="color:var(--muted);font-size:11.5px;line-height:1.65">
+    <details class="apps-note"><summary>Installer sources and Discord setup</summary><p style="color:var(--muted);font-size:var(--copy-size);line-height:1.65">
       Installers come from their vendor or Windows Package Manager and use
       official silent switches. The Discord card also downloads the unmodified
       OpenAsar nightly from its official GitHub release and verifies GitHub's
@@ -1454,6 +1418,7 @@ function wireApps(cat) {
     if (!btn && !cx) return;
 
     const paint = job => {
+      if (!(btn || cx).isConnected) return;
       const running = job && job.state === 'running';
       if (btn) btn.style.display = running ? 'none' : '';
       if (cx) cx.style.display = running ? '' : 'none';
@@ -1475,37 +1440,31 @@ function wireApps(cat) {
         const r = job.result, good = r.ok;
         H('appres_' + a.id).innerHTML =
           `<div style="display:flex;gap:9px;padding:9px 11px;border-radius:10px;
-            font-size:12px;line-height:1.5;background:${good ? 'rgba(61,220,151,.13)' : 'rgba(255,93,108,.13)'};
+            font-size:var(--copy-size);line-height:1.5;background:${good ? 'rgba(61,220,151,.13)' : 'rgba(255,93,108,.13)'};
             color:${good ? 'var(--good)' : 'var(--bad)'}">
-            <b>${good ? '✓' : '!'}</b><span>${r.message || 'Finished.'}</span></div>`;
+            <b>${good ? '✓' : '!'}</b><span>${textEscape(r.message || 'Finished.')}</span></div>`;
       }
     };
     JOB_RENDERERS[jobkey] = paint;
     if (JOBS[jobkey]) paint(JOBS[jobkey]);
 
-    if (btn) btn.onclick = async () => {
-      H('appres_' + a.id).innerHTML = '';
-      paint({state: 'running', progress: 0, line: 'Starting...'});
-      await api('app_install', a.id);
-    };
+    if (btn) btn.onclick = () => startTask(paint, 'app_install', a.id);
     if (cx) cx.onclick = () => api('cancel_app', jobkey);
   });
 }
 
 /* ---- Microsoft Store & Xbox ---- */
 function storeCardHtml() {
-  return `<div class="card" id="storeCard" style="margin-bottom:6px">
-    <div class="row" style="align-items:flex-start;gap:14px">
-      <div style="flex:1">
-        <b style="font-size:15px">Microsoft Store &amp; Xbox apps</b>
-        <p id="storeState" style="color:var(--muted);font-size:12px;margin-top:5px">Checking...</p>
-      </div>
-    </div>
-    <div class="row" style="margin-top:13px;gap:9px;flex-wrap:wrap">
+  return `<div class="card" id="storeCard">
+    <div class="store-title">${svg('box')}<div>
+      <b>Microsoft Store &amp; Xbox apps</b>
+      <p id="storeState" class="utility-note">Checking…</p>
+    </div></div>
+    <div class="row">
       <button class="btn" id="storeOn">Install / restore</button>
       <button class="btn ghost" id="storeOff">Remove both</button>
       <button class="btn ghost" id="storeGet" style="display:none">Get from Microsoft</button>
-      <span id="storeMsg" style="color:var(--muted);font-size:11.5px"></span>
+      <span id="storeMsg" style="color:var(--muted);font-size:var(--copy-size)"></span>
     </div></div>`;
 }
 
@@ -1543,7 +1502,7 @@ async function wireStoreCard() {
   H('storeOff').onclick = () => {
     showModal(`<div class="modal-card">
       <h2 style="margin:0 0 8px;font-size:18px;color:var(--warn)">Remove Store and Xbox apps?</h2>
-      <p style="color:var(--muted);font-size:12.5px;line-height:1.6;margin:0 0 14px">
+      <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.6;margin:0 0 14px">
         Removes the Microsoft Store, Xbox Game Bar and the Xbox app for this
         user. On a normal Windows install they can be restored from here.
         <b>On a debloated image they may not come back</b>, because Windows
@@ -1566,264 +1525,68 @@ async function wireStoreCard() {
 
 /* ---------------- BIOS ---------------- */
 let BIOSCACHE = null;
-async function pageBios() {
-  pageShell('Firmware & BIOS', {crumb:'Tools › BIOS Info',
-    text:'What Windows can see about your firmware.'},
-    `<div id="biosBody"><div class="card">Reading...</div></div>`);
+function pageBios() {
+  pageShell('Firmware & BIOS', {crumb:'Tools › BIOS Info'},
+    `${hardwareHeading('Firmware details')}<div id="biosBody" aria-live="polite"></div>`);
+  readBios();
+}
+async function readBios() {
+  const body = H('biosBody');
   const revision = hardwareRevision;
+  readingHardware(true);
+  if (!body.hasChildNodes()) body.textContent = 'Reading firmware…';
   const d = BIOSCACHE || await api('bios_info');
-  if (!d || revision !== hardwareRevision || STATE.page !== 'BIOS Info' || !H('biosBody')) return;
+  if (!body.isConnected || revision !== hardwareRevision) return;
+  readingHardware(false);
+  if (!d?.rows?.length) {
+    body.textContent = 'Windows returned no firmware details. Try refreshing.';
+    return;
+  }
   BIOSCACHE = d;
-  H('biosBody').innerHTML = `
-    <div class="card" style="margin-bottom:14px;${d.supported
-      ? 'border-color:rgba(61,220,151,.3)' : ''}">
-      <b style="color:${d.supported ? 'var(--good)' : '#6ba4e0'};font-size:12.5px">
-      ${d.supported ? 'Vendor BIOS interface available: ' + d.label
-        : 'Read-only - this board has no supported Windows interface for changing BIOS settings'}</b></div>
-    <div class="grid g3">${d.rows.map(([k, v]) => `<div class="card">
-      <div class="label">${textEscape(k)}</div>
-      <div style="font-weight:600;font-size:13px;margin-top:4px">${textEscape(v)}</div></div>`).join('')}</div>
-    <div class="card" style="margin-top:14px"><p style="color:var(--muted);font-size:11.5px;line-height:1.65">
-      Why this is read-only: Dell, HP and Lenovo publish supported WMI interfaces for
-      changing BIOS settings from Windows, and this app uses them when it finds one.
-      Consumer boards publish nothing equivalent - the only way in is writing firmware
-      NVRAM through an undocumented driver, and a bad write bricks the board with no
-      way back.</p></div>`;
+  body.innerHTML = specList(d.rows) + `<p class="utility-note">${d.supported ?
+    'Windows detected the ' + textEscape(d.label) + ' BIOS interface.' :
+    'Read only. This board has no supported Windows interface for changing BIOS settings.'}</p>`;
 }
 
 /* ---------------- System Restore ---------------- */
+let restoreBusy = false, restoreResult;
 function pageRestore() {
-  pageShell('System Restore', {crumb:'Tools › System Restore',
-    text:'Make a safety net before you tweak.'},
-    `<div class="card"><p style="color:var(--muted);font-size:12.5px;line-height:1.65">
-      Create a Windows restore point before applying tweaks. If anything misbehaves
-      you can roll the whole system back from Windows Recovery.</p>
-      <div class="row" style="margin-top:15px">
-        <button class="btn" id="rpBtn">Create Restore Point</button>
-        <span id="rpMsg" style="color:var(--muted);font-size:12px"></span></div></div>`);
+  pageShell('System restore', {crumb:'Tools › System Restore'},
+    `<div class="alpine-band utility-hero">
+      <h2>Create a restore point</h2>
+      <p>Save your current system settings before you make changes.</p>
+      <button class="btn" id="rpBtn"></button>
+    </div>
+    <div id="rpMsg" role="status"></div>
+    <div class="utility-heading"><h3>What a restore point covers</h3></div>
+    <div class="surface utility-list">
+      <div>${svg('history')}<div><b>System settings</b><p>Windows can roll back system files, settings, drivers and installed apps.</p></div></div>
+      <div>${svg('hard-drive')}<div><b>Personal files</b><p>Back up your documents and photos separately. System Restore leaves them alone.</p></div></div>
+      <div>${svg('refresh-cw')}<div><b>Recover your PC</b><p>Open System Restore in Windows Recovery and choose the point you saved.</p></div></div>
+    </div>`);
+  paintRestore();
   H('rpBtn').onclick = async () => {
-    H('rpBtn').disabled = true; H('rpBtn').textContent = 'Creating...';
-    const r = await api('restore_point');
-    H('rpBtn').disabled = false; H('rpBtn').textContent = 'Create Restore Point';
-    H('rpMsg').textContent = (r && r.message) ||
-      (r && r.ok ? 'Restore point created.' : 'Could not create one.');
-    H('rpMsg').style.color = r && r.ok ? 'var(--good)' : 'var(--warn)';
+    if (restoreBusy) return;
+    restoreBusy = true;
+    restoreResult = null;
+    paintRestore();
+    try {
+      restoreResult = await api('restore_point') || {ok:false};
+    } finally {
+      restoreBusy = false;
+      paintRestore();
+    }
   };
 }
-
-/* ---------------- Networking: test + tweaks in one page ---------------- */
-const TIPS = {
-  bloat: ['Bufferbloat - the lag spike when your line gets busy',
-    'Your router holds packets in a queue when the connection is full. Ping looks fine idle, then jumps the moment someone streams. This grade is how much your ping rose while the line was saturated. Higher grade is better.',
-    'A or better and you will barely notice it. C or worse is worth fixing with Smart Queue / SQM on your router - no Windows tweak can fix bufferbloat.'],
-  speed: ['Download and upload speed',
-    'How much data your line moves per second, measured over parallel connections once TCP has settled. Higher is better.',
-    'Gaming needs surprisingly little - 25 Mbps down is plenty. Speed is not what causes lag; latency and jitter are.'],
-  lat: ['Ping - how long a round trip takes',
-    'Measured idle, then again while the line is saturated in each direction. Lower is better. The gap between idle and loaded is the bufferbloat.',
-    'Under 20 ms idle is great. You want loaded to stay within about 30 ms of idle.'],
-  jit: ['Jitter - how steady your ping is',
-    'Ping says how far the server feels. Jitter says how much that wobbles packet to packet. High jitter is what makes a game feel rubber-bandy even when ping looks fine. Lower is better.',
-    'Under 5 ms is excellent, over 20 ms you will feel it. Two numbers means idle / under load.'],
-  conn: ['What your connection can actually handle',
-    'Each row checks your measured speed and loaded ping against what that activity really needs. A tick means comfortably above; a cross means it would stutter; a ? means that direction could not be measured.',
-    'Low latency gaming is the strictest row - it wants loaded ping under about 75 ms.'],
-};
-const tipAttr = k => `data-t="${TIPS[k].join('|').replace(/"/g,'&quot;')}"`;
-
-function pageNetworking() {
-  const items = STATE.tweaks.filter(t => t.category === 'Networking');
-  pageShell('Networking', {crumb:'Tweaks › Networking',
-    text:'Test your connection, then tune it.'},
-    `<div class="row" style="margin-bottom:14px">
-      <button class="btn" id="netRun">Run Test</button>
-      <button class="btn ghost" onclick="netBulk(true)">Optimize Network</button>
-      <button class="btn ghost" onclick="netBulk(false)">Revert Network</button>
-      <div class="spacer"></div>
-      <span id="netStatus" role="status" style="color:var(--muted);font-size:11.5px">Saturates the line for about 30 seconds.</span></div>
-     <div class="bar" style="margin-bottom:16px"><i id="netBar"></i></div>
-     <div class="grid network-metrics" id="netMetrics">
-       <div class="card"><div class="label">Bufferbloat grade <span class="info" ${tipAttr('bloat')}>?</span></div>
-         <div style="display:flex;align-items:center;gap:16px;margin-top:14px">
-           <b id="grade" style="font-size:44px;color:var(--muted)">—</b>
-           <div style="flex:1"><div class="bar" id="gradeMeter" role="meter" aria-label="Bufferbloat grade" aria-valuemin="0" aria-valuemax="6" aria-valuetext="Run a test" style="height:22px;border-radius:11px">
-             <i id="gradeBar" style="width:0%;background:linear-gradient(90deg,var(--accent),var(--accent-2))"></i></div></div></div>
-         <div class="grade-legend" aria-label="Bufferbloat grades: added latency under load"><span class="grade-caption">Added latency (ms):</span><span><b>A+</b> &lt;5</span><span><b>A</b> 5–&lt;30</span><span><b>B</b> 30–&lt;60</span><span><b>C</b> 60–&lt;200</span><span><b>D</b> 200–&lt;400</span><span><b>F</b> ≥400</span></div>
-         <p id="verdict" style="color:var(--muted);font-size:12px;margin-top:12px">Run a test to measure your connection.</p></div>
-       <div class="card"><div class="label">Internet speed <span class="info" ${tipAttr('speed')}>?</span></div>
-         <div class="speed-reading" data-phase="download"><div class="row"><span>${svg('arrow')}Download</span>
-           <div class="spacer"></div><b id="dl" style="font-size:18px">—</b></div>
-           <div class="bar"><i id="dlBar"></i></div></div>
-         <div class="speed-reading" data-phase="upload"><div class="row"><span>${svg('arrow')}Upload</span>
-           <div class="spacer"></div><b id="ul" style="font-size:18px">—</b></div>
-           <div class="bar"><i id="ulBar" style="background:linear-gradient(90deg,var(--accent),var(--accent-2))"></i></div></div></div>
-       <div class="card"><div class="label">Latency <span class="info" ${tipAttr('lat')}>?</span></div>
-         <div class="row latency-readings">
-           ${['Idle','Download','Upload'].map((n, i) => `<div data-phase="${n.toLowerCase()}"><div style="font-size:10px;color:var(--faint)">${n}</div>
-             <b id="lat${i}" style="font-size:21px">—</b></div>`).join('')}</div>
-         <div class="row" style="margin-top:14px"><span style="color:var(--muted);font-size:11.5px">Jitter
-           <span class="info" ${tipAttr('jit')}>?</span></span>
-           <div class="spacer"></div><b id="jit" style="font-size:15px">—</b></div></div>
-     </div>
-     <div class="card network-activities"><div class="label">Your connection <span class="info" ${tipAttr('conn')}>?</span></div>
-       <div id="connRows" style="margin-top:12px"></div></div>
-     <div class="section">Network tweaks</div>
-     <div class="grid g3" id="netTweakGrid"></div>`);
-  renderTweaksInto(items, 'Networking');
-  H('netRun').onclick = runNetTest;
-  const acts = ['Web browsing','Audio calls','4K video streaming','Video conferencing','Low latency gaming'];
-  H('connRows').innerHTML = acts.map((a, i) =>
-    `<div class="row" style="padding:6px 0"><span style="font-size:12.5px">${a}</span>
-     <div class="spacer"></div><span id="cr${i}" class="badge">—</span></div>`).join('');
-  wireTips();
-  restoreNetView();
-}
-function renderTweaksInto(items, cat) {
-  const g = H('netTweakGrid'); if (!g) return;
-  g.innerHTML = items.map(t => `
-    <div class="card tweak ${t.applied ? 'on' : ''}" data-key="${t.key}">
-      <div class="top"><div class="ico">${svg(t.icon || 'net')}</div><h3>${t.name}</h3></div>
-      <div class="desc">${t.desc}</div>
-      ${t.warning ? `<div class="warnpill">▲ ${t.warning}</div>` : ''}
-      <div class="foot"><span class="badge ${t.applied ? 'on' : ''}">
-        ${t.applied == null ? 'UNKNOWN' : t.applied ? 'APPLIED' : 'NOT APPLIED'}</span>
-        <button type="button" class="sw ${t.applied ? 'on' : ''}" data-sw="${t.key}" role="switch" aria-checked="${t.applied === true}" aria-label="${t.name}"></button></div>
-      </div>`).join('');
-  document.querySelectorAll('[data-sw]').forEach(sw => {
-    sw.onclick = () => setToggle(sw.dataset.sw);
-  });
-}
-async function netBulk(on) {
-  return applyCategory('Networking', on);
-}
-const fmtSpeed = m => m >= 1000 ? (m/1000).toFixed(2)+' Gbps' : (m<10?m.toFixed(1):Math.round(m))+' Mbps';
-const NET_JOB = {running:false, result:null, progress:null, partial:null};
-function restoreNetView() {
-  if (!H('netRun')) return;
-  H('netRun').hidden = NET_JOB.running;
-  H('netStatus').classList.toggle('testing',NET_JOB.running);
-  if (NET_JOB.result) { paintNetResult(NET_JOB.result); return; }
-  if (NET_JOB.progress) paintNetProgress(NET_JOB.progress);
-  if (NET_JOB.partial) paintNet(NET_JOB.partial);
-}
-function paintNetProgress({label,frac}) {
-  const status=H('netStatus');
-  if (!status || STATE.page!=='Networking') return;
-  const text=label+'…';
-  if (status.textContent!==text) status.textContent=text;
-  // Each backend phase reports its own fraction. Keep the overall line moving forward.
-  const [start,span]=({
-    'Measuring idle latency':[0,14],
-    'Selecting download server':[14,0],
-    'Testing download':[14,43],
-    'Testing upload':[57,43]
-  })[label]||[0,100];
-  H('netBar').style.width=(start+span*Math.min(1,Math.max(0,frac)))+'%';
-}
-window.py_netprogress = d => {
-  if (!NET_JOB.running) return;
-  NET_JOB.progress=d;
-  paintNetProgress(d);
-};
-// Start each 200 ms interval at the number actually on screen. A newer
-// measurement, a final result or a page change stops the previous animation.
-function netValue(id,value,format,animate) {
-  const el=H(id);
-  cancelAnimationFrame(el.frame);
-  const from=el.reading;
-  function put(v) {
-    el.reading=v;
-    const text=Number.isFinite(v)?format(v):'—';
-    if (text!==el.textContent) el.textContent=text;
-  }
-  if (!animate || !motionAllowed() || !Number.isFinite(from) ||
-      !Number.isFinite(value) || format(from)===format(value)) { put(value);return; }
-  const start=performance.now();
-  function step(now) {
-    if (!el.isConnected || STATE.page!=='Networking' || !NET_JOB.running || !motionAllowed()) { put(value);return; }
-    const t=Math.min(1,Math.max(0,(now-start)/200));
-    put(from+(value-from)*t*(2-t));
-    if(t<1) el.frame=requestAnimationFrame(step);
-  }
-  el.frame=requestAnimationFrame(step);
-}
-function paintGrade(grade,increase) {
-  const rank = { 'A+':6, A:5, B:4, C:3, D:2, F:1 }[grade] || 0;
-  H('gradeBar').style.width = (rank / 6 * 100) + '%';
-  if(rank) H('gradeMeter').setAttribute('aria-valuenow',String(rank));
-  else H('gradeMeter').removeAttribute('aria-valuenow');
-  H('gradeMeter').setAttribute('aria-valuetext',rank ? `Grade ${grade}${Number.isFinite(increase) ? ': ' + increase.toFixed(1) + ' ms added latency' : ''}` : 'Grade unavailable');
-  H('grade').textContent = rank ? grade : '—';
-  H('grade').style.color = !rank?'var(--muted)':rank>=4?'var(--good)':rank>=2?'var(--warn)':'var(--bad)';
-}
-function paintNet({res:r,stage},animate=false) {
-  if (!H('netMetrics') || STATE.page!=='Networking') return;
-  H('netMetrics').dataset.phase=r.live_fields?stage:'';
-  const ms=v=>Math.round(v)+' ms';
-  netValue('lat0',r.idle_ms ?? r.idle?.med,ms,animate);
-  for(const [id,field,lat,latency,scale] of [['dl','download_mbps','lat1','down',2500],['ul','upload_mbps','lat2','up',1000]]) {
-    const value=r[field]>0?r[field]:null;
-    netValue(id,value,fmtSpeed,animate);
-    H(id+'Bar').style.width=Math.min(100,Math.sqrt((value||0)/scale)*100)+'%';
-    netValue(lat,value ? r[latency+'_ms'] ?? r[latency]?.med : null,ms,animate);
-  }
-  paintGrade(r.grade,r.increase_ms);
-  if (NET_JOB.running) H('verdict').textContent=r.grade?'Live estimate · testing your connection…':'Measuring how your connection handles traffic…';
-}
-window.py_netpartial = window.py_netlive = d => {
-  if (!NET_JOB.running) return;
-  NET_JOB.partial=d;
-  paintNet(d,!!d.res.live_fields);
-};
-async function runNetTest() {
-  if (NET_JOB.running) return;
-  Object.assign(NET_JOB, {running:true, result:null, progress:null, partial:null});
-  H('netRun').hidden = true;
-  H('netStatus').textContent = 'Starting connection test...';
-  H('netStatus').style.color = 'var(--muted)';
-  ['netBar','dlBar','ulBar'].forEach(id => { H(id).style.width = '0%'; });
-  ['lat0','lat1','lat2','dl','ul','jit'].forEach(i => { if (H(i)) H(i).textContent = '—'; });
-  paintNet({res:{}});
-  H('netStatus').classList.add('testing');
-  for(const el of H('connRows').querySelectorAll('.badge')){
-    el.textContent='—';el.className='badge';el.removeAttribute('style');el.removeAttribute('aria-label');
-  }
-  let r;
-  try { r = await api('nettest'); }
-  catch (error) { r = {error:String(error)}; }
-  NET_JOB.running = false;
-  NET_JOB.result = r && !r.__error__ ? r : {error:'Test failed'};
-  restoreNetView();
-}
-function paintNetResult(r) {
-  if (!H('netRun')) return;
-  H('netRun').hidden = false; H('netRun').textContent = 'Test again';
-  H('netStatus').classList.remove('testing');
-  H('netMetrics').dataset.phase='';
-  H('netBar').style.width=r?.error?'0%':'100%';
-  H('netStatus').style.color = 'var(--muted)';
-  if (!r || r.error) { H('netStatus').textContent = (r && r.error) || 'Test failed';
-    H('netStatus').style.color = 'var(--warn)';
-    paintNet({res:{}});
-    H('verdict').textContent = 'Test incomplete. Check your connection and try again.';
-    return;
-  }
-  paintNet({res:r});
-  const ms = v => Number.isFinite(v) ? Math.round(v) + ' ms' : '—';
-  const j = r.idle_jitter, lj = r.jitter_ms;
-  H('jit').textContent = (lj && j && lj > j * 1.5) ? `${Math.round(j)} / ${Math.round(lj)} ms` : ms(j);
-  H('jit').style.color = j == null ? 'var(--text)' : (j < 5 ? 'var(--good)' : j < 20 ? 'var(--warn)' : 'var(--bad)');
-  (r.activities || []).forEach(([n, ok], i) => {
-    const el = H('cr' + i); if (!el) return;
-    el.innerHTML = svg(ok === null ? 'help' : ok ? 'check' : 'close');
-    el.setAttribute('aria-label', n + ': ' + (ok === null ? 'Not measured' : ok ? 'Suitable' : 'Not suitable'));
-    el.className = 'badge ' + (ok ? 'on' : '');
-    if (ok === false) el.style.cssText = 'background:rgba(255,93,108,.14);color:var(--bad)';
-  });
-  H('verdict').textContent = (r.verdict || 'Test complete.') +
-    (Number.isFinite(r.idle_ms) ? ` (base ping ${Math.round(r.idle_ms)} ms)` : '');
-  H('netStatus').textContent = r.increase_ms != null
-    ? `Latency rose ${Math.round(r.increase_ms)} ms under load.` : 'Done.';
+function paintRestore() {
+  const button=H('rpBtn');
+  if (!button) return;
+  button.disabled=restoreBusy;
+  button.classList.toggle('drv-working',restoreBusy);
+  button.innerHTML=restoreBusy ? svg('refresh-cw')+' Creating restore point…' : svg('plus')+' Create restore point';
+  H('rpMsg').textContent=restoreResult ? restoreResult.message ||
+    (restoreResult.ok ? 'Restore point created.' : 'Couldn’t create a restore point.') : '';
+  H('rpMsg').style.color=restoreResult?.ok ? 'var(--good)' : 'var(--warn)';
 }
 
 /* ---------- window dragging ----------------------------------------
@@ -1887,13 +1650,17 @@ function showModal(html, cancel = closeModal) {
   o.innerHTML = html; o.classList.add('show'); o.classList.remove('closing'); o.inert = false;
   animatePanel(o, true, undefined, true);
   const card = o.querySelector('.modal-card');
+  Fit.modal(card);
   if (card) animatePanel(card, true);
   o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true');
   o.setAttribute('aria-label',o.querySelector('h2,h3')?.textContent || 'Confirm action');
   H('shell').inert = true;
   const controls = () => [...o.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(e => e.getClientRects().length);
   o.tabIndex = -1;
-  (controls().find(e => /^cancel$/i.test(e.textContent.trim())) || controls()[0] || o).focus();
+  // On a short screen, start at the title instead of jumping straight to the
+  // last page just to focus Cancel. Escape remains available throughout.
+  const initial=controls().find(e => /^cancel$/i.test(e.textContent.trim())) || controls()[0] || o;
+  (card && card.scrollHeight>card.clientHeight+1 ? o : initial).focus({preventScroll:true});
   o.onkeydown = e => {
     if (e.key === 'Escape') { e.preventDefault(); cancel(); return; }
     if (e.key !== 'Tab') return;
@@ -1907,6 +1674,7 @@ function showModal(html, cancel = closeModal) {
 function closeModal() {
   const o = document.getElementById('modal');
   if (o && !o.inert) {
+    Fit.modal(null);
     o.inert = true; o.classList.add('closing');
     const card = o.querySelector('.modal-card');
     if (card) animatePanel(card, false);
@@ -1920,18 +1688,19 @@ function closeModal() {
 /* ---------- Windows Defender page ---------- */
 async function pageDefender() {
   pageShell('Windows Defender', {crumb: 'System › Defender',
-    text: 'Turn Microsoft Defender fully on or off. Reads the live state from this PC.'},
+    text:''},
     `<div class="card" id="defCard">
-       <div class="row" style="align-items:flex-start">
+       <div class="row" style="align-items:center">
+         <span class="utility-icon">${svg('shield')}</span>
          <div style="flex:1">
            <b style="font-size:16px">Microsoft Defender</b>
-           <p id="defState" style="color:var(--muted);font-size:12.5px;margin-top:6px">Reading current state...</p>
+           <p id="defState" style="color:var(--muted);font-size:var(--copy-size);margin-top:6px">Reading current state...</p>
          </div>
          <button type="button" class="sw" id="defTgl" role="switch" aria-label="Microsoft Defender" aria-checked="false" disabled></button>
        </div>
        <div id="defTamper"></div>
        <div id="defList" style="margin-top:16px"></div>
-       <p style="color:var(--muted);font-size:11.5px;line-height:1.6;margin-top:16px">
+       <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.6;margin-top:16px">
          Turning Defender off leaves this PC with no antivirus until you turn it
          back on. Only do this if you run something else or accept the risk.
          Everything here is undone by the same toggle.</p>
@@ -1939,7 +1708,7 @@ async function pageDefender() {
 
      <div class="card" id="defRemoveCard" style="margin-top:14px;border-color:rgba(255,93,108,.28)">
        <b style="font-size:14px;color:var(--bad)">Permanently remove Defender</b>
-       <p style="color:var(--muted);font-size:11.5px;line-height:1.65;margin-top:7px">
+       <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.65;margin-top:7px">
          Use the integrated <b>Defender Remover</b> controls to remove Defender
          and Windows Security. Its removal also disables other Windows protections,
          including SmartScreen, UAC and security mitigations. Recovery may require
@@ -1971,7 +1740,7 @@ async function refreshDefender() {
   const list = H('defList');
   if (list) {
     let html = (st.items || []).map(it =>
-      `<div class="row" style="gap:9px;margin:5px 0;font-size:12.5px">
+      `<div class="row" style="gap:9px;margin:5px 0;font-size:var(--copy-size)">
          <span style="width:9px;height:9px;border-radius:50%;flex:0 0 auto;
            background:${it.on ? 'var(--good)' : 'var(--warn)'}"></span>
          <span style="color:var(--text)">${it.label}</span>
@@ -1983,7 +1752,7 @@ async function refreshDefender() {
     // off - Windows keeps it running and no tool can stop it.
     if (st.engine_resident && !st.active) {
       html += `<div style="margin-top:11px;padding:9px 11px;border-radius:9px;
-        background:rgba(255,255,255,.04);font-size:11.5px;line-height:1.55;color:var(--muted)">
+        background:rgba(255,255,255,.04);font-size:var(--copy-size);line-height:1.55;color:var(--muted)">
         The antimalware service is still resident in memory. That is normal —
         Windows keeps it loaded and nothing can unload it while Defender is the
         installed antivirus. With real-time protection off it is not scanning.</div>`;
@@ -1994,7 +1763,7 @@ async function refreshDefender() {
   if (tam) tam.innerHTML = (st.tamper && st.active)
     ? `<div style="margin-top:12px;padding:10px 12px;border-radius:10px;
          background:rgba(255,190,61,.12);border:1px solid rgba(255,190,61,.3);
-         color:var(--warn);font-size:12px;line-height:1.55">
+         color:var(--warn);font-size:var(--copy-size);line-height:1.55">
          <b>Tamper Protection is on.</b> Windows blocks every app — this one
          included — from switching Defender off while it is. Tapping the
          toggle opens the exact Windows Security page so you can flip that one
@@ -2013,12 +1782,12 @@ function confirmDefender(want) {
   showModal(`<div class="modal-card">
       <h2 style="margin:0 0 8px;font-size:18px;color:${want ? 'var(--good)' : 'var(--warn)'}">
         ${want ? 'Turn Windows Defender ON?' : 'Turn Windows Defender OFF?'}</h2>
-      <p style="color:var(--muted);font-size:12.5px;line-height:1.6;margin:0 0 14px">
+      <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.6;margin:0 0 14px">
         ${want ? 'This restores Microsoft Defender to full protection.'
                : 'This leaves the PC with no antivirus until you turn it back on. All of it is reversible.'}</p>
-      <div style="font-size:10.5px;color:var(--muted);letter-spacing:.07em;margin-bottom:7px">WILL BE ${verb}</div>
-      ${changed.map(l => `<div style="font-size:12.5px;margin:5px 0;color:var(--text)">• ${l}</div>`).join('')}
-      ${(!want && st.tamper) ? `<div style="margin-top:12px;font-size:12px;color:var(--warn);line-height:1.5">
+      <div style="font-size:var(--meta-size);color:var(--muted);letter-spacing:.07em;margin-bottom:7px">WILL BE ${verb}</div>
+      ${changed.map(l => `<div style="font-size:var(--copy-size);margin:5px 0;color:var(--text)">• ${l}</div>`).join('')}
+      ${(!want && st.tamper) ? `<div style="margin-top:12px;font-size:var(--copy-size);color:var(--warn);line-height:1.5">
         Tamper Protection is on, so Windows Security will open first for you to
         switch it off — then tap the toggle once more.</div>` : ''}
       <div class="row" style="margin-top:20px;gap:10px">
@@ -2049,26 +1818,25 @@ const NV_LOGO = '<svg viewBox="0 0 48 48" width="34" height="34" fill="#fff">' +
 
 async function pageNvProfile() {
   pageShell('NVIDIA Profile', {crumb: 'System › NVIDIA Profile',
-    text: 'One-tap NVIDIA driver profile — the same tuned global settings, applied for anyone.'},
+    text:''},
     `<div id="nvWrap" style="position:relative">
      <div class="card" id="nvCard">
        <div class="row" style="align-items:center;gap:16px">
          <div class="nvlogo">${NV_LOGO}</div>
          <div style="flex:1">
-           <b style="font-size:17px">NVIDIA Profile</b>
-           <p id="nvState" style="color:var(--muted);font-size:12.5px;margin-top:5px">Checking...</p>
+           <b style="font-size:17px">Global graphics settings</b>
+           <p id="nvState" style="color:var(--muted);font-size:var(--copy-size);margin-top:5px">Checking...</p>
          </div>
          <button type="button" class="sw" id="nvTgl" role="switch" aria-label="NVIDIA Profile" aria-checked="false" disabled></button>
        </div>
        <div id="nvSetup" style="margin-top:14px"></div>
-       <p style="color:var(--muted);font-size:11.5px;line-height:1.6;margin-top:16px">
-         Only changes NVIDIA driver settings — nothing else on the PC. The first
-         time you run this on a PC, it quietly saves that PC's current NVIDIA
-         settings once, so turning the profile off puts them back exactly as they were.</p>
+       <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.6;margin-top:16px">
+         The first time you apply this profile, Tech Lounge saves your current NVIDIA settings.
+         Turn the profile off to restore them.</p>
      </div>
      <div class="card nvsettings" id="nvSettings" style="margin-top:15px">
-       <h3>What this profile applies</h3>
-       <div id="nvSettingsList" style="color:var(--muted);font-size:12.5px">Loading...</div>
+       <h3>Profile changes</h3>
+       <div id="nvSettingsList" style="color:var(--muted);font-size:var(--copy-size)">Loading...</div>
      </div>
      <div id="nvBlock" hidden></div>
      </div>`);
@@ -2132,7 +1900,7 @@ async function refreshNvProfile() {
     if (!st.profile) miss.push('the profile file (<b>' + (st.profile_name || 'TechLoungeProfile.nip') + '</b>)');
     setup.innerHTML = (st.nvidia && miss.length) ?
       `<div style="padding:11px 13px;border-radius:10px;background:rgba(255,190,61,.1);
-         border:1px solid rgba(255,190,61,.28);font-size:12px;line-height:1.6;color:var(--text)">
+         border:1px solid rgba(255,190,61,.28);font-size:var(--copy-size);line-height:1.6;color:var(--text)">
          Drop ${miss.join(' and ')} into this app's folder, then reopen.
          <div style="margin-top:8px">
            <button class="btn ghost" onclick="api('open_url','${st.releases_url}')">Get Profile Inspector</button>
@@ -2144,7 +1912,7 @@ async function refreshNvProfile() {
 function confirmNvProfile(want) {
   showModal(`<div class="modal-card">
       <h2 style="margin:0 0 8px;font-size:18px">${want ? 'Apply NVIDIA Profile?' : 'Restore NVIDIA defaults?'}</h2>
-      <p style="color:var(--muted);font-size:12.5px;line-height:1.6;margin:0 0 14px">
+      <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.6;margin:0 0 14px">
         ${want ? 'Applies the tuned global 3D settings to your NVIDIA driver.'
                : ((window.__nv && window.__nv.backup)
                   ? 'Restores the NVIDIA settings this PC had before the profile was first applied.'

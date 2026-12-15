@@ -5,8 +5,7 @@ board's vendor offers a *supported* WMI interface for changing BIOS
 settings from Windows. It deliberately does not poke firmware directly.
 """
 
-from tweaks_engine import ps, run, reg_get, HKLM
-import winreg
+from tweaks_engine import ps, reg_get, HKLM
 import json
 
 
@@ -20,44 +19,60 @@ def _ps_val(cmd):
 
 def collect():
     """Return a list of (label, value) plus a vendor-support verdict."""
-    # Query all firmware fields in one Windows PowerShell process.
-    queries = {
-        'board_mfr': '(Get-CimInstance Win32_BaseBoard).Manufacturer',
-        'board': '(Get-CimInstance Win32_BaseBoard).Product',
-        'cpu': '(Get-CimInstance Win32_Processor | Select-Object -First 1).Name',
-        'bios_v': '(Get-CimInstance Win32_BIOS).SMBIOSBIOSVersion',
-        'bios_d': '(Get-CimInstance Win32_BIOS).ReleaseDate',
-        'sb': "try { if (Confirm-SecureBootUEFI) {'On'} else {'Off'} } catch { 'Not supported' }",
-        'tpm': "try { $t=Get-Tpm; if ($t.TpmPresent -and $t.TpmReady) {'Present and ready'} elseif ($t.TpmPresent) {'Present, not ready'} else {'Not detected'} } catch { 'Could not query' }",
-        'virt': '(Get-CimInstance Win32_ComputerSystem).HypervisorPresent',
-        'vt': '(Get-CimInstance Win32_Processor | Select-Object -First 1).VirtualizationFirmwareEnabled',
-        'vbs': "try { (Get-CimInstance -ClassName Win32_DeviceGuard -Namespace root\\Microsoft\\Windows\\DeviceGuard).VirtualizationBasedSecurityStatus } catch { '' }",
-        'ram': '[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB,1)',
-        'speed': '(Get-CimInstance Win32_PhysicalMemory | Select-Object -First 1).ConfiguredClockSpeed',
-        'xmp': "$a=(Get-CimInstance Win32_PhysicalMemory | Select-Object -First 1); if ($a.ConfiguredClockSpeed -gt $a.Speed) {'Likely on'} elseif ($a.ConfiguredClockSpeed -eq $a.Speed) {'At JEDEC / rated speed'} else {'Unknown'}",
-    }
-    script = ["$snapshot = @{}"]
-    for key, query in queries.items():
-        script.append(f"try {{ $snapshot['{key}'] = ((& {{ {query} }} | Out-String).Trim() -split [Environment]::NewLine)[0] }} catch {{}}")
-    script.append("$snapshot | ConvertTo-Json -Compress")
-    rc, output = ps("; ".join(script))
+    from sysinfo import win32, read_wmi
+
+    def first(table, columns):
+        return next(iter(win32(table, columns)), {})
+
+    board = first("Win32_BaseBoard", "Manufacturer,Product")
+    cpu = first("Win32_Processor", "Name,VirtualizationFirmwareEnabled")
+    bios = first("Win32_BIOS", "SMBIOSBIOSVersion,ReleaseDate")
+    system = first("Win32_ComputerSystem", "TotalPhysicalMemory,HypervisorPresent")
+    module = first("Win32_PhysicalMemory", "ConfiguredClockSpeed,Speed")
     try:
-        values = json.loads(output) if rc == 0 else None
+        guard = read_wmi("Win32_DeviceGuard", "VirtualizationBasedSecurityStatus",
+                         r"root\Microsoft\Windows\DeviceGuard")
+        vbs = guard[0]["VirtualizationBasedSecurityStatus"]
+    except Exception:
+        vbs = None
+    # Only these two checks require cmdlets. A failed query is not evidence
+    # that a security feature is absent or turned off.
+    rc, output = ps(r"""
+$sb = 'Unknown'
+$tpm = 'Unknown'
+try { $sb = if (Confirm-SecureBootUEFI -ErrorAction Stop) {'On'} else {'Off'} } catch {}
+try {
+    $t = Get-Tpm -ErrorAction Stop
+    if ($null -ne $t) {
+        $tpm = if (!$t.TpmPresent) {'Not detected'} elseif ($t.TpmReady) {'Present and ready'} else {'Present, not ready'}
+    }
+} catch {}
+@{sb=$sb; tpm=$tpm} | ConvertTo-Json -Compress
+""")
+    try:
+        security = json.loads(output) if rc == 0 else {}
     except (ValueError, TypeError):
-        values = None
-    if not isinstance(values, dict):
-        values = {key: _ps_val(query) for key, query in queries.items()}
+        security = {}
+    if not isinstance(security, dict):
+        security = {}
+
+    ram = system.get("TotalPhysicalMemory")
+    speed, rated = module.get("ConfiguredClockSpeed"), module.get("Speed")
+    xmp = None
+    if speed and rated:
+        if speed > rated:
+            xmp = "Likely on"
+        elif speed == rated:
+            xmp = "At JEDEC / rated speed"
     info = []
 
-    board_mfr = values.get("board_mfr")
-    board = values.get("board")
     info.append(("Motherboard",
-                 " ".join(x for x in (board_mfr, board) if x) or "Unknown"))
+                 " ".join(x for x in (board.get("Manufacturer"), board.get("Product")) if x) or "Unknown"))
 
-    info.append(("CPU", values.get("cpu") or "Unknown"))
+    info.append(("CPU", cpu.get("Name") or "Unknown"))
 
-    bios_v = values.get("bios_v")
-    bios_d = values.get("bios_d")
+    bios_v = bios.get("SMBIOSBIOSVersion")
+    bios_d = bios.get("ReleaseDate")
     if bios_d and len(bios_d) >= 8 and bios_d[:8].isdigit():
         bios_d = f"{bios_d[6:8]}/{bios_d[4:6]}/{bios_d[0:4]}"
     info.append(("BIOS version",
@@ -68,32 +83,23 @@ def collect():
     info.append(("Boot mode",
                  {1: "Legacy BIOS", 2: "UEFI"}.get(fw, "Unknown")))
 
-    sb = values.get("sb")
-    info.append(("Secure Boot", sb or "Unknown"))
+    info.append(("Secure Boot", security.get("sb") or "Unknown"))
+    info.append(("TPM", security.get("tpm") or "Unknown"))
 
-    tpm = values.get("tpm")
-    info.append(("TPM", tpm or "Unknown"))
-
-    virt = values.get("virt")
-    vt = values.get("vt")
-    if vt == "True":
+    vt = cpu.get("VirtualizationFirmwareEnabled")
+    if vt is True:
         vtxt = "Enabled in firmware"
-    elif vt == "False":
+    elif vt is False:
         vtxt = "Disabled in firmware"
     else:
-        vtxt = "Hypervisor running" if virt == "True" else "Unknown"
+        vtxt = "Hypervisor running" if system.get("HypervisorPresent") else "Unknown"
     info.append(("Virtualization (VT-x/SVM)", vtxt))
 
-    vbs = values.get("vbs")
-    info.append(("VBS", {"2": "Running", "1": "Enabled, reboot pending",
-                         "0": "Not running"}.get(vbs, "Unknown")))
+    info.append(("VBS", {2: "Running", 1: "Enabled, reboot pending", 0: "Not running"}.get(vbs, "Unknown")))
 
-    ram = values.get("ram")
-    speed = values.get("speed")
-    info.append(("Memory", f"{ram} GB"
+    info.append(("Memory", f"{ram / 2**30:.1f} GB"
                  + (f" @ {speed} MT/s" if speed else "") if ram else "Unknown"))
 
-    xmp = values.get("xmp")
     info.append(("XMP / EXPO", xmp or "Unknown"))
 
     return info

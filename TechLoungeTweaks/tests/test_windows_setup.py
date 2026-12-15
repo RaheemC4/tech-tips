@@ -1,5 +1,4 @@
 import hashlib
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -36,15 +35,33 @@ class WindowsSetupTests(unittest.TestCase):
         popen.assert_not_called()
 
     @patch('windows_setup.subprocess.Popen')
-    def test_both_actions_and_finished_process(self, popen):
+    def test_actions_and_finished_process(self, popen):
         popen.return_value.poll.return_value = 0
         for action, (filename, _) in TOOLS.items():
             self.assertTrue(self.tool.launch(action)['ok'])
             args, kwargs = popen.call_args
-            self.assertIn(filename, args[0])
-            self.assertIn('-qedit', args[0])
-            self.assertNotIn('/HWID', args[0])
+            command = args[0][-1] if action == 'menu' else args[0]
+            self.assertIn(filename, command)
+            self.assertIn('-qedit', command)
+            self.assertNotIn('/HWID', command)
             self.assertEqual(kwargs['creationflags'], subprocess.CREATE_NEW_CONSOLE)
+
+    @patch('windows_setup.subprocess.Popen')
+    def test_menu_only_opens_the_verified_interactive_script(self, popen):
+        popen.return_value.poll.return_value = None
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, 'MAS_AIO.cmd').write_bytes(b'changed')
+            self.assertFalse(WindowsSetup(folder).launch('menu')['ok'])
+        popen.assert_not_called()
+        self.assertTrue(self.tool.launch('menu')['ok'])
+        self.assertFalse(self.tool.launch('menu')['ok'])
+        self.assertFalse(self.tool.change_edition('Professional', True)['ok'])
+        self.status_mock.assert_not_called()
+        popen.assert_called_once()
+        args, kwargs = popen.call_args
+        self.assertEqual(Path(args[0][0]).name, 'powershell.exe')
+        self.assertEqual(args[0][1:], ['-NoLogo', '-NoProfile', '-Command', r"& '.\MAS_AIO.cmd' -qedit"])
+        self.assertEqual(Path(kwargs['cwd']), self.tool.folder)
 
     @patch('windows_setup.subprocess.Popen')
     def test_blocks_overlap_between_actions(self, popen):

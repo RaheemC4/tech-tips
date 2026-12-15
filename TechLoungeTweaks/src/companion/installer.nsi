@@ -112,6 +112,12 @@ Section "Install"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks" "NoRepair" 1
+  ; Upgrade an enabled shortcut only. A stale Review command must never delete files.
+  ReadRegStr $0 HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp\command" ""
+  ${If} $0 == '"$INSTDIR\TechLounge.exe" --review-temp'
+    WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp" "MUIVerb" "Clear temporary files"
+    WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp\command" "" '"$INSTDIR\TechLounge.exe" --clear-temp'
+  ${EndIf}
   CreateShortcut "$SMPROGRAMS\Tech Lounge Tweaks.lnk" "$INSTDIR\TechLounge.exe"
   File /oname=Alert.png "..\installer\mark.png"
   WriteRegStr HKCU "Software\Classes\AppUserModelId\TechLounge.Tweaks" "DisplayName" "Tech Lounge Tweaks"
@@ -168,6 +174,7 @@ Section "Uninstall"
   Sleep 500
   Delete "$SMPROGRAMS\Tech Lounge Tweaks.lnk"
   DeleteRegKey HKCU "Software\Classes\techloungetweaks"
+  DeleteRegKey HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp"
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\TechLounge.Tweaks"
   DeleteRegValue HKCU "Software\TechLoungeTweaks" "DriverNotice"
   DeleteRegValue HKCU "Software\TechLoungeTweaks" "DriverClick"

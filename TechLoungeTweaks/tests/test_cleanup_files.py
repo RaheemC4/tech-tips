@@ -11,6 +11,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import cleanup
 
 class CleanupFileTests(unittest.TestCase):
+    def test_shared_estimate_expires_and_cannot_change_the_scan(self):
+        with tempfile.TemporaryDirectory() as folder, patch('startup_summary.cache_path', return_value=Path(folder)/'estimate.json'), \
+                patch.object(cleanup, 'scan', return_value=[
+                    ('Temp', 'unused', '', True, '', 1048576, 1),
+                    ('Optional', 'unused', '', False, '', 524288, 1)]), patch.object(cleanup, 'drive_usage', return_value=(1, 1, 0)):
+            with patch('time.time', return_value=100):
+                self.assertEqual(cleanup.summary()['estimate'], '1.5 MB')
+                self.assertEqual(cleanup.last_estimate(), '1.5 MB')
+            with patch('time.time', return_value=401):
+                self.assertIsNone(cleanup.last_estimate())
+            (Path(folder)/'estimate.json').write_text('{"saved":100,"bytes":"bad"}')
+            self.assertIsNone(cleanup.last_estimate())
+            self.assertEqual([i['bytes'] for i in cleanup.summary()['items']], [1048576, 524288])
+            cleanup._save_estimate(None)
+            self.assertIsNone(cleanup.last_estimate())
+
     def test_scan_counts_only_eligible_files_and_skips_app_directory(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -25,6 +41,57 @@ class CleanupFileTests(unittest.TestCase):
                 self.assertEqual(cleanup._dir_size(folder, 'thumbcache'), (17, 1))
                 self.assertEqual(cleanup._dir_size(app), (0, 0))
             self.assertEqual((root / 'ordinary').read_bytes(), b'bbb')
+
+    def test_empty_folders_do_not_repeat_ancestor_checks_or_weaken_filters(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for i in range(50):
+                (root / str(i)).mkdir()
+            eligible = root / "7" / "ThumbCache_A"
+            eligible.write_bytes(b"abc")
+            ordinary = root / "7" / "other.tmp"
+            ordinary.write_bytes(b"stay")
+            protected = root / "12" / "ThumbCache_B"
+            protected.write_bytes(b"stay")
+            with patch.object(cleanup, "SELF_DIRS", {os.path.normcase(str(protected.parent))}), \
+                    patch.object(cleanup, "_unsafe_path", wraps=cleanup._unsafe_path) as verify:
+                self.assertEqual(cleanup._purge_files(root, "thumbcache"), (3, 1, 1))
+                self.assertLessEqual(verify.call_count, 3)
+            self.assertFalse(eligible.exists())
+            self.assertEqual(ordinary.read_bytes(), b"stay")
+            self.assertEqual(protected.read_bytes(), b"stay")
+
+    def test_changed_folder_and_linked_files_are_preserved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "Temp"
+            nested = root / "changed"
+            nested.mkdir(parents=True)
+            (nested / "new").write_bytes(b"stay")
+            outside = Path(folder) / "outside"
+            outside.write_bytes(b"protected")
+            (root / "linked").hardlink_to(outside)
+            with patch.object(cleanup, "_changed_folder", return_value=True):
+                self.assertEqual(cleanup._purge_files(root, reviewed_at=2**63-1), (0, 2, 0))
+            self.assertTrue((nested / "new").exists())
+            self.assertTrue((root / "linked").exists())
+            self.assertEqual(outside.read_bytes(), b"protected")
+
+    def test_tray_validates_selection_once_and_reports_each_category(self):
+        from companion_worker import execute
+        events = []
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "test.tmp"
+            file.write_bytes(b"test")
+            with patch.object(cleanup, "_paths", return_value=[("Temp", folder, "files", True, "")]) as paths:
+                with self.assertRaises(ValueError):
+                    execute("clean", [folder], events.append)
+                self.assertTrue(file.exists())
+                paths.reset_mock()
+                result = execute("clean", ["user_temp", "user_temp"], events.append)
+                paths.assert_called_once()
+            self.assertFalse(file.exists())
+            self.assertEqual(result, {"ok": True, "freed": "4 B", "skipped": 0})
+            self.assertEqual(events, [{"event": "cleanlog", "data": {"name": "Temp", "freed": "4 B", "skipped": 0}}])
 
     def test_unsupported_scan_retries_without_trusting_partial_sizes(self):
         with tempfile.TemporaryDirectory() as folder:

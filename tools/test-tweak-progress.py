@@ -22,11 +22,22 @@ exec(compile(ast.fix_missing_locations(ast.Module(body=[fixture_class], type_ign
 class ProgressTests(unittest.TestCase):
     def setUp(self):
         self.api = namespace['BulkFixture']()
+        self.forgotten = set()
+        self.api._history = types.SimpleNamespace(
+            forget_session=lambda tweaks, restored: self.forgotten.update(restored))
         self.values = {'first': False, 'second': False, 'other': False}
         self.trace = []
+        self.records = []
+        self.restarts = []
+        self.reasons = []
+        def record(label, states, restart=False, reasons=()):
+            self.records.append((label, states))
+            self.restarts.append(restart)
+            self.reasons.append(list(reasons))
+        self.api._record = record
         self.api._applied = set()
         self.api.RECOMMENDED_KEYS = {'first', 'second'}
-        self.tweaks = {key: types.SimpleNamespace(category='Privacy' if key != 'other' else 'Graphics',
+        self.tweaks = {key: types.SimpleNamespace(name=key.title(), category='Privacy' if key != 'other' else 'Graphics',
             check=lambda key=key: self.values[key]) for key in self.values}
         self.api._tweaks = lambda: self.tweaks
         self.api._emit = lambda event, data: self.trace.append((event, data))
@@ -35,7 +46,7 @@ class ProgressTests(unittest.TestCase):
             self.trace.append(('write', key))
             self.values[key] = want
             return {'ok': True, 'applied': want}
-        self.api.toggle = toggle
+        self.api._toggle = toggle
 
     def test_review_respects_skipped_choices(self):
         self.values['other'] = True
@@ -49,6 +60,7 @@ class ProgressTests(unittest.TestCase):
     def test_each_readback_arrives_before_next_write(self):
         result = self.api.bulk('Privacy', True, 42)
         self.assertTrue(result['ok'])
+        self.assertEqual(self.records, [('Tweaks · 2 of 2 verified', {'first': True, 'second': True})])
         self.assertEqual(self.trace[:4], [
             ('tweak_progress', {'operation': 42, 'key': 'first', 'phase': 'working', 'completed': 0, 'total': 2}),
             ('write', 'first'),
@@ -58,7 +70,7 @@ class ProgressTests(unittest.TestCase):
         self.assertFalse(self.values['other'])
 
     def test_failed_change_is_not_reported_applied(self):
-        self.api.toggle = lambda key, want: {'ok': False, 'applied': False, 'message': 'Policy blocked it'}
+        self.api._toggle = lambda key, want: {'ok': False, 'applied': False, 'message': 'Policy blocked it'}
         result = self.api.bulk('Privacy', True, 7)
         self.assertFalse(result['ok'])
         self.assertEqual(set(result['failed']), {'first', 'second'})
@@ -66,10 +78,32 @@ class ProgressTests(unittest.TestCase):
         self.assertIs(self.trace[1][1]['applied'], False)
 
     def test_final_readback_remains_authoritative(self):
-        self.api.toggle = lambda key, want: {'ok': True, 'applied': True}
+        self.api._toggle = lambda key, want: {'ok': True, 'applied': True}
         result = self.api.bulk('Privacy', True, 9)
         self.assertFalse(result['ok'])
         self.assertIs(result['applied']['first'], False)
+        self.assertEqual(self.records, [('Tweaks · 0 of 2 verified', {'first': False, 'second': False})])
+
+    def test_restart_notice_only_for_a_verified_change_that_needs_it(self):
+        self.tweaks['first'].needs_restart = True
+        self.api.bulk('Graphics', True, 1)
+        self.api.bulk('Privacy', True, 2)
+        self.api.bulk('Privacy', True, 3)
+        self.api._toggle = lambda key, want: {'ok': False, 'applied': True}
+        self.api.bulk('Privacy', False, 4)
+        self.assertEqual(self.restarts, [False, True, False, False])
+        self.assertEqual(self.reasons, [[], ['First'], [], []])
+
+    def test_undo_preserves_unrelated_restart_checks(self):
+        self.api._applied = {'first', 'other'}
+        self.values['other'] = True
+        records = {('external', 'first'): True}
+        undo = types.SimpleNamespace(records=records, restore=lambda: records.clear() or {})
+        for tweak in self.tweaks.values():
+            tweak.undo = undo
+        self.assertTrue(self.api.bulk_tweaks('revert')['ok'])
+        self.assertEqual(self.forgotten, {('external', 'first')})
+        self.assertEqual(self.records, [('Restored this session’s tweaks', {'first': False})])
 
     def test_invalid_identifiers_do_not_write(self):
         for identifier in (True, 0, -1, 2147483648, '42'):

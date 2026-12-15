@@ -32,6 +32,26 @@ class UndoTests(unittest.TestCase):
         return engine.Tweak('test', 'Test', 'Test', 'Test', *engine.simple_reg(
             winreg.HKEY_CURRENT_USER, path or self.path, name, on, off))
 
+    def test_ink_and_typing_survive_fresh_detection_and_undo_restores_partial_state(self):
+        root = self.path + r'\InputPersonalization'
+        settings = self.path + r'\Personalization\Settings'
+        before = [(root, 'RestrictImplicitInkCollection', 1), (root, 'RestrictImplicitTextCollection', 0),
+                  (root + r'\TrainedDataStore', 'HarvestContacts', 1), (settings, 'AcceptedPrivacyPolicy', 1)]
+        def new_tweak():
+            return engine.Tweak('ink_collection', 'Ink', '', 'Privacy', *engine.t_ink_collection(self.path))
+        for path, name, value in before:
+            engine.reg_set(engine.HKCU, path, name, value)
+        tweak = new_tweak()
+        self.assertFalse(tweak.check())
+        tweak.apply()
+        self.assertTrue(new_tweak().check())
+        self.assertEqual([engine.reg_get(engine.HKCU, p, n) for p, n, _ in before], [1, 1, 0, 0])
+        tweak.revert()
+        self.assertFalse(new_tweak().check())
+        self.assertEqual(tweak.undo.restore(), {})
+        for path, name, value in before:
+            self.assertEqual(engine.reg_get(engine.HKCU, path, name), value)
+
     def test_custom_value_type_and_absence_are_restored(self):
         for value, kind in [(7, winreg.REG_DWORD), ('custom', winreg.REG_SZ), (b'\x01\x02',winreg.REG_BINARY), (['one','two'],winreg.REG_MULTI_SZ)]:
             with self.subTest(kind=kind):
@@ -166,6 +186,38 @@ class BulkTests(unittest.TestCase):
 
 
 class CleanupTests(unittest.TestCase):
+    def test_bad_temp_folders_never_reach_cleanup(self):
+        home = Path.home()
+        for path in ('', '.', '..', 'C:\\', 'C:temp', str(home), str(home/'Documents'),
+                     str(home/'Downloads'), str(home.parent), cleanup.LOCAL, cleanup.WIN, r'\\host\share'):
+            with self.subTest(path=path), patch.object(cleanup, 'TEMP', path):
+                with self.assertRaises(ValueError):
+                    cleanup.resolve_categories(['user_temp'])
+
+    def test_tray_temp_action_is_limited_to_one_folder(self):
+        from companion_worker import execute
+        with tempfile.TemporaryDirectory() as root, patch.object(cleanup, 'TEMP', root), \
+                patch.object(cleanup, 'clean', return_value=(0, 0, [])) as clean:
+            self.assertTrue(execute('clean', ['user_temp'], Mock())['ok'])
+            self.assertEqual(clean.call_args.args[0], [('Your temp files', cleanup._temp_root(), 'files')])
+            for invalid in [[], ['user_temp', root], ['..']]:
+                with self.assertRaises(ValueError):
+                    execute('clean', invalid, Mock())
+            clean.assert_called_once()
+
+    def test_recycle_bin_failure_partial_and_unknown(self):
+        rows = cleanup.resolve_categories(['recycle'])
+        for sizes, failure, expected in [
+                ([(120, 3), (40, 1)], None, (80, 1)),
+                ([(120, 3)], OSError('locked'), (0, 1)),
+                ([(120, 3), OSError('unknown')], None, (0, 1)),
+                ([(0, 0)], None, (0, 0)),
+                ([OSError('unknown')], None, (0, 1))]:
+            with patch.object(cleanup,'_recycle_size',side_effect=sizes), \
+                    patch.object(cleanup,'_empty_recycle',side_effect=failure) as empty:
+                self.assertEqual(cleanup.clean(rows)[:2], expected)
+                self.assertEqual(empty.call_count, int(sizes[0] == (120, 3)))
+
     def test_bridge_rejects_arbitrary_paths_before_any_deletion(self):
         api=main.Api.__new__(main.Api);api._emit=Mock()
         with patch.object(cleanup,'clean') as clean:

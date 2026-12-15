@@ -39,14 +39,14 @@ const assert=require('assert');
  await page.locator('[data-nav="Home"]').focus();await page.keyboard.press('Enter');
  assert.strictEqual(await page.locator('#ptitle').innerText(),'Overview');
  await page.evaluate(async()=>{
-   await cleanupScan;
+   await regularClean.pending;
    window.calls=[];
    window.api=async(n,...a)=>{
      calls.push([n,...a]);
      if(n==='clean_scan')return {disk:{total:100,used:25},items:[{id:'user_temp',name:'Temp',bytes:1,human:'1 B',default:true,desc:'Temp'}]};
      return {ok:false,message:'Rejected'};
    };
-   show('Disk Cleanup'); await cleanupScan;
+   show('Disk Cleanup'); await regularClean.pending;
  });
  await page.evaluate(()=>runClean());
  assert.deepStrictEqual(await page.evaluate(()=>calls.find(c=>c[0]==='clean_run')),['clean_run',['user_temp']]);
@@ -66,6 +66,14 @@ const assert=require('assert');
  assert.strictEqual(await page.locator('#lat1').innerText(),'13 ms');
  assert.strictEqual(await page.locator('#grade').innerText(),'A');
  assert.strictEqual(await page.locator('#netMetrics').getAttribute('data-phase'),'download');
+ assert(await page.evaluate(()=>{
+   py_netprogress({label:'Testing download',frac:.6});
+   const arc=H('netBar'), percent=H('netPercent').textContent;
+   py_netprogress({label:'Measuring idle latency',frac:.9});
+   show('Networking');
+   return H('netBar')===arc && percent==='39%' && H('netPercent').textContent===percent &&
+     H('netMetrics').dataset.phase==='download';
+ }));
  await page.evaluate(()=>{show('Home');py_netprogress({label:'Uploading',frac:.75});openConnectionTest();});
  assert.strictEqual(await page.evaluate(()=>netCalls),1);
  assert.match(await page.locator('#netStatus').innerText(),/Uploading/);

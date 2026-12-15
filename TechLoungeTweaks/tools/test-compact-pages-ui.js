@@ -11,7 +11,32 @@ const assert=require('assert');
    window.cleanCalls=0;
    window.pywebview={api:{init:async()=>{if(document.readyState!=='complete')await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));return {tweaks:[],categories:['Performance','Graphics','GPU','Networking','Power','Advanced','System','Privacy','Explorer & UI'],admin:true,specs:{CPU:'Intel Core i9-14900K',Graphics:'NVIDIA GeForce RTX 5090',Memory:'32 GB @ 4000 MT/s',Motherboard:'Micro-Star International Co., Ltd. MPG Z690 EDGE WIFI DDR4 (MS-7D31)',Windows:'Microsoft Windows 11 Pro (build 26300)',Storage:'CT2000MX500SSD1'},scanning:true};},
     clean_scan:async()=>({disk:{used:100,total:200,usedH:'100 GB',totalH:'200 GB',freeH:'100 GB'},items:Array.from({length:9},(_,i)=>({id:'test'+i,name:'Cleanup category '+i,desc:'Files used by Windows and apps. Locked files are skipped.',files:45,bytes:100,human:'100 B',default:true}))}),
-    clean_run:()=>{cleanCalls++;return new Promise(resolve=>window.finishClean=resolve);},
+    temp_shortcut:async enabled=>({available:true, enabled:window.desktopOption=enabled??window.desktopOption??false}),
+    scan_caches:async()=>{window.cacheScans=(window.cacheScans||0)+1;return {items:[
+     {id:'edge',group:'Browsers',name:'Edge',bytes:120,files:6,blocked:'Close Edge, then rescan.'},
+     {id:'discord',group:'Apps',name:'Discord',bytes:40,files:2},
+     {id:'directx',group:'Graphics',name:'DirectX shader cache',bytes:260,files:10}
+    ]}},
+    folder_compression:async(action,value,option)=>{
+      (window.folderCalls??=[]).push([action,value,option]);
+      const item={id:'abc',path:'D:\\Games\\Winter & <night>',files:2,saved:'40 MB'};
+      if(action==='status')return {ok:true,system:window.testState||'On',ticket:'token',drive:'C:',history:[]};
+      if(action==='savings')return new Promise(resolve=>window.finishMeasurement=resolve);
+      if(action==='compact')return new Promise(resolve=>window.finishWindows=()=>resolve(
+        {ok:true,system:window.testState=option?'On':'Off',ticket:'next',drive:'C:'}));
+      const examples=[{name:'World\\Alpine & <img>.bin',size:'120 MB'},{name:'Settings\\video.ini',size:'5 MB'}];
+      if(action==='browse')return {ok:true,...item,examples,size:'125 MB',token:'review1',skipped:2,media:1,compressed:0,history:[]};
+      if(action==='files'){
+        const items=examples.filter(f=>f.name.toLowerCase().includes(option.search.toLowerCase()));
+        return {ok:true,items,total:items.length};
+      }
+      if(action==='review')return {ok:true,...item,files:0,compressed:2,owned:true,token:'review2',skipped:0,history:[item]};
+      if(action==='apply')return new Promise(resolve=>window.finishFolder=()=>resolve({ok:true,...item,
+        undo:option==='uncompress',status:option==='uncompress'?'complete':'stopped',history:option==='uncompress'?[]:[item]}));
+      if(action==='stop')return {ok:true};
+    },
+    clean_caches:ids=>{window.cleanedCaches=ids;return {ok:true,freed:'300 B',skipped:0};},
+    clean_run:ids=>{cleanCalls++;window.sentIds=ids;return new Promise(resolve=>window.finishClean=resolve);},
     defender_status:async()=>({present:true,active:true,items:[]}),
     nvprofile_status:async()=>({nvidia:true,tool:true,profile:true,applied:true}),nvprofile_ready:async()=>true,
     nvprofile_settings:async()=>Array.from({length:39},(_,i)=>({name:'NVIDIA setting '+i,current:'Driver default',target:'Highest available'}))}};
@@ -21,7 +46,26 @@ const assert=require('assert');
   await page.evaluate(()=>show('Disk Cleanup'));
   await page.waitForSelector('[data-cl]');
   assert(await page.locator('.clean-list').evaluate(e=>e.getBoundingClientRect().height<560));
+  const first=page.locator('[data-cl="test0"]');
+  await page.evaluate(()=>{
+    window.initialList=H('cleanList');
+    const input=initialList.querySelector('input');
+    input.click(); input.click();
+    show('Disk Cleanup');
+  });
+  assert(await page.evaluate(()=>initialList===H('cleanList')),'Reselecting the page must not replay the entrance');
+  assert(await first.isChecked());
+  await page.locator('.clean-copy').first().click();
+  assert(!await first.isChecked());
+  assert.strictEqual(await page.locator('#cleanRun').innerText(),'Clean up 800 B');
+  await first.press('Space');
+  assert(await first.isChecked());
+  await first.press('Space');
+  await page.evaluate(()=>{show('Home');show('Disk Cleanup');});
+  await page.click('#cleanRescan');
+  assert(!await first.isChecked(),'Keep exclusions by category across navigation and rescans');
   await page.locator('#cleanRun').click();
+  assert.deepStrictEqual(await page.evaluate(()=>sentIds),Array.from({length:8},(_,i)=>'test'+(i+1)));
   assert(await page.locator('#cleanRun').isDisabled());
   assert.strictEqual(await page.locator('#cleanRun').getAttribute('aria-busy'),'true');
   assert((await page.locator('#cleanStatus').innerText()).includes('Cleaning selected'));
@@ -35,10 +79,179 @@ const assert=require('assert');
   await page.evaluate(()=>{show('Home');finishClean({ok:true,freed:'100 B',skipped:2});});
   await page.waitForTimeout(1300);assert.strictEqual(await page.locator('#ptitle').innerText(),'Overview');
   await page.evaluate(()=>show('Disk Cleanup'));await page.waitForSelector('[data-cl]');
-  assert((await page.locator('#cleanStatus').innerText()).includes('Freed 100 B'));
+  assert.strictEqual(await page.locator('#cleanTotal').innerText(),'Freed 100 B');
+  assert((await page.locator('#cleanStatus').innerText()).includes('2 files'));
+  assert(!await first.isChecked());
   await page.locator('#cleanRun').click();await page.evaluate(()=>finishClean({ok:false,message:'Test error'}));
   await page.waitForFunction(()=>document.getElementById('cleanStatus')?.textContent==='Test error');
   assert(!(await page.locator('#cleanRun').isDisabled()));
+  await page.evaluate(async()=>{
+    window.pywebview.api.clean_scan=async()=>({disk:{used:100,total:200},items:[
+      {id:'recycle',name:'Recycle Bin',files:1,bytes:400,default:false},
+      {id:'test0',name:'Temporary files',files:2,bytes:100,default:true},
+      {id:'empty',name:'Empty folder',files:0,bytes:0,default:true}
+    ]});
+    await scanCleanup(true);
+  });
+  const recycle=page.locator('[data-cl="recycle"]');
+  assert.equal(await page.locator('[data-cl]').count(),2);
+  assert(!await first.isChecked()&&!await recycle.isChecked(),'Keep choices by identity across reordered scans');
+  assert(await page.locator('#cleanRun').isDisabled());
+  assert.equal(await page.locator('.clean-size span').first().innerText(),'1 file');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await recycle.press('Space');
+  await page.click('#cleanEmpty summary');
+  assert(await page.locator('.clean-empty').isVisible());
+  assert.equal(await page.evaluate(()=>H('cleanup').getAnimations({subtree:true}).length),0);
+  const beforeBin = await page.evaluate(()=>cleanCalls);
+  await page.click('#cleanRun');
+  await page.waitForSelector('#confirmActionNo');
+  assert(await page.evaluate(()=>document.activeElement.id==='confirmActionNo'));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>cleanCalls),beforeBin);
+  assert(await recycle.isChecked());
+  await page.click('#cleanRun');
+  await page.click('#confirmActionYes');
+  assert.deepStrictEqual(await page.evaluate(()=>sentIds),['recycle']);
+  await page.evaluate(()=>finishClean({ok:true,freed:'0 B',skipped:1}));
+  await page.waitForFunction(()=>H('cleanStatus').textContent.startsWith('Skipped 1 file '));
+  assert(!await recycle.isChecked(),'Never reuse destructive opt-ins after cleanup');
+  await first.check();
+  await page.click('#cleanRun');
+  await page.evaluate(()=>finishClean({ok:true,freed:'100 B',skipped:0}));
+  await page.waitForFunction(()=>H('cleanStatus').textContent.startsWith('All selected'));
+  assert.equal(await page.evaluate(()=>window.cacheScans),undefined);
+  assert.match(await page.locator('#menuHint').innerText(),/permanently.*without asking/);
+  await page.locator('#tempShortcut').press('Space');
+  assert.match(await page.locator('#menuHint').innerText(),/Clear temporary files.*immediately/);
+  assert(await page.evaluate(()=>desktopOption));
+  await page.click('#cleanAdvanced');
+  await page.waitForSelector('[data-cl=directx]');
+  assert.equal(await page.locator('#cleanTotal').innerText(),'300 B available');
+  assert(await page.locator('[data-cl=edge]').isDisabled());
+  assert.equal(await page.locator('[data-cl]:checked').count(),0);
+  assert(await page.locator('#cleanRun').isDisabled());
+  await page.check('[data-cl=discord]');
+  await page.check('[data-cl=directx]');
+  assert.equal(await page.locator('#cleanRun').innerText(),'Clean up 300 B');
+  await page.click('#cleanRun');
+  assert(await page.locator('#confirmActionNo:focus').count());
+  assert((await page.locator('#modal').innerText()).includes('stutter'));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(()=>window.cleanedCaches),undefined);
+  await page.click('#cleanRun');await page.click('#confirmActionYes');
+  await page.waitForFunction(()=>window.cacheScans===2 && !H('cleanRescan').disabled);
+  assert.deepStrictEqual(await page.evaluate(()=>cleanedCaches),['discord','directx']);
+  assert.equal(await page.locator('[data-cl]:checked').count(),0);
+  await page.click('#cleanStandard');
+  assert(await first.isChecked());
+  assert.equal(await page.locator('[data-cl=directx]').count(),0);
+  assert.equal(await page.evaluate(()=>window.folderCalls),undefined);
+  async function findTask(term){
+    await page.keyboard.press('Control+k');await page.fill('#query',term);await page.press('#query','Enter');
+  }
+  await findTask('compact os');
+  await page.waitForSelector('#compactDisable',{timeout:3000});
+  assert.equal(await page.locator('#folderTitle').innerText(),'Windows is compressed');
+  assert.equal(await page.locator('.folder-methods').count(),0);
+  assert(await page.locator('#compactRefresh').isDisabled());
+  assert(await page.locator('#folderBrowse').isEnabled());
+  await page.evaluate(()=>{py_folderprogress({savings:'token',files:1123});show('Home');show('Disk Cleanup');});
+  assert.match(await page.locator('#savingsProgress').innerText(),/1,?123 files checked/);
+  await page.focus('#compactDisable');
+  await page.evaluate(()=>finishMeasurement({ok:true,normal:8*1024**3,used:5*1024**3,files:5500,skipped:2}));
+  await page.waitForSelector('.savings-comparison');
+  assert.equal(await page.locator('#folderTitle').innerText(),'About 3.0 GB saved');
+  assert.match(await page.locator('#windowsSavings').innerText(),/5.0 GB[\s\S]*8.0 GB[\s\S]*couldn’t be checked/);
+  assert(await page.locator('#compactDisable:focus').count());
+  await page.click('#cleanStandard');await page.click('#cleanCompression');
+  assert.equal(await page.locator('#folderTitle').innerText(),'About 3.0 GB saved');
+  await page.click('#compactDisable');await page.waitForSelector('#confirmActionNo:focus');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await page.evaluate(()=>folderCalls.map(c=>c[0])),['status','savings']);
+  await page.click('#compactDisable');await page.click('#confirmActionYes');
+  await page.waitForSelector('#folderProgress');
+  assert(await page.locator('#folderBrowse').isDisabled());
+  assert.equal(await page.locator('#folderStop').count(),0);
+  await page.evaluate(()=>{show('Home');show('Disk Cleanup');});
+  assert(await page.locator('#cleanAdvanced').isDisabled());
+  await page.evaluate(()=>finishWindows());
+  await page.click('#compactEnable');
+  await page.waitForSelector('#folderProgress');
+  await page.evaluate(()=>finishWindows());
+  await page.waitForSelector('#compactDisable');
+  assert.deepEqual(await page.evaluate(()=>folderCalls.slice(2).map(c=>c[0])),['compact','compact','savings']);
+  assert.deepEqual(await page.evaluate(()=>folderCalls.slice(2,4)),[['compact','token',false],['compact','next',true]]);
+  await page.evaluate(()=>finishMeasurement({ok:false}));
+  await page.waitForSelector('#compactRefresh:enabled');
+  assert.match(await page.locator('#windowsSavings').innerText(),/unavailable/);
+  assert.doesNotMatch(await page.locator('#folderTitle').innerText(),/saved/);
+  await page.evaluate(()=>{window.testState='Unknown';});
+  await page.click('#compactRefresh');
+  assert.equal(await page.locator('#compactEnable,#compactDisable').count(),0);
+  await page.evaluate(()=>{window.folderCalls=[];window.testState='On';});
+  await page.click('#compactRefresh');
+  await page.waitForSelector('#compactDisable');
+  await page.click('#folderBrowse');
+  await page.waitForSelector('#folderCompress');
+  await page.evaluate(()=>finishMeasurement({ok:true,normal:8*1024**3,used:4*1024**3,files:100,skipped:0}));
+  assert.equal(await page.locator('#folderTitle').innerText(),'2 files to compress');
+  assert.match(await page.locator('#folderNote').innerText(),/125 MB.*subfolders/);
+  assert.match(await page.locator('.folder-exclusions').innerText(),/1 file skipped by your settings.*1 item skipped/);
+  assert.equal(await page.locator('.folder-scope img').count(),0);
+  await page.click('#folderFiles');
+  await page.waitForSelector('#folderItems li');
+  assert.equal(await page.locator('#folderItems bdi').first().innerText(),'World\\Alpine & <img>.bin');
+  await page.fill('#folderFilter','settings');
+  await page.waitForFunction(()=>H('folderItems').children.length===1);
+  assert.equal(await page.locator('#folderItems bdi').innerText(),'Settings\\video.ini');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#folderFiles:focus');
+  assert((await page.locator('#folderSummary .clean-kicker').innerText()).includes('<night>'));
+  assert(await page.locator('#folderSkip').isChecked());
+  const methods=page.getByRole('radiogroup',{name:'What matters most?'});
+  assert.equal(await methods.getByRole('radio').count(),4);
+  assert(await methods.getByRole('radio',{name:/Balanced.*Recommended/}).isChecked());
+  for (const name of ['Fastest','Maximum savings','Extra savings','Balanced']) {
+    await methods.getByText(name,{exact:true}).click();
+    assert(await methods.getByRole('radio',{name:new RegExp(name)}).isChecked());
+  }
+  await page.click('.folder-advice summary');
+  assert.match(await page.locator('.folder-advice').innerText(),/When should I skip this[\s\S]*Fast drive[\s\S]*Hard drive/);
+  await page.locator('.folder-tip:not(.folder-advice) summary').click();
+  const guide=await page.locator('#folderPanel').innerText();
+  assert.match(guide,/Undo compression/);
+  assert.doesNotMatch(guide,/NVMe|CPU|virtual machines|NTFS|XPRESS|LZX|Compact OS/i);
+  await page.click('#folderCompress');await page.waitForSelector('#confirmActionNo:focus');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await page.evaluate(()=>folderCalls.map(c=>c[0])),['status','savings','browse','files','files']);
+  await page.click('#folderCompress');await page.click('#confirmActionYes');
+  await page.waitForSelector('#folderStop');
+  await page.evaluate(()=>{show('Home');py_folderprogress({done:1,total:2,saved:'15 MB'});show('Disk Cleanup');});
+  assert((await page.locator('#folderNote').innerText()).includes('1 of 2 files'));
+  assert((await page.locator('#cleanAdvanced').isDisabled()));
+  await page.click('#folderStop');assert(await page.locator('#folderStop').isDisabled());
+  await page.evaluate(()=>finishFolder());
+  await page.click('[data-folder-review]');
+  assert.equal(await page.locator('#folderTitle').innerText(),'40 MB saved');
+  await page.click('#folderRestoreFiles');await page.waitForSelector('#folderItems li');
+  assert.equal(await page.evaluate(()=>folderCalls.at(-1)[2].undo),true);
+  await page.click('#folderDone');
+  await page.click('#folderUndo');await page.click('#confirmActionYes');
+  await page.evaluate(()=>finishFolder());
+  await page.waitForFunction(()=>H('folderTitle').textContent==='Restored 2 files');
+  assert.deepEqual(await page.evaluate(()=>folderCalls.filter(c=>c[0]==='apply')),
+    [['apply','review1','XPRESS8K'],['apply','review2','uncompress']]);
+  await page.click('#folderBack');await page.waitForSelector('#compactDisable');
+  assert.equal(await page.locator('#folderTitle').innerText(),'About 4.0 GB saved');
+  assert.equal(await page.evaluate(()=>folderCalls.filter(c=>c[0]==='savings').length),1);
+  await findTask('shader cache');await page.waitForSelector('[data-cl=directx]');
+  await page.evaluate(()=>show('Home'));
+  await page.click('[data-target="Disk Cleanup"]');
+  assert.equal(await page.locator('#cleanStandard').getAttribute('aria-pressed'),'true');
+  await findTask('right click temp');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'tempShortcut');
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.evaluate(()=>show('NVIDIA Profile'));await page.waitForSelector('.nvrow');
   assert(await page.locator('.nvrow').first().evaluate(e=>e.getBoundingClientRect().height<=40));
   await page.evaluate(()=>show('Networking'));
@@ -81,6 +294,16 @@ const assert=require('assert');
   await page.locator('#defTgl').focus();await page.keyboard.press('Enter');
   assert.strictEqual(await page.evaluate(()=>document.activeElement.id),'defNo');
   await page.keyboard.press('Escape');
+  async function checkHelpIcons(count) {
+   const icons=page.locator('.info[data-t]:visible');
+   assert.strictEqual(await icons.count(),count);
+   assert(await icons.evaluateAll(items=>items.every(item=>{
+    const box=item.getBoundingClientRect(), ring=item.querySelector('svg circle')?.getBoundingClientRect();
+    return ring && ring.width>box.width/2 && ring.width<=box.width && Math.abs(ring.width-ring.height)<0.1 &&
+      Math.abs(ring.left+ring.right-box.left-box.right)<0.5 &&
+      Math.abs(ring.top+ring.bottom-box.top-box.bottom)<0.5;
+   })), 'Each help icon must be round, centred and fit inside its button');
+  }
   await page.evaluate(()=>show('Networking'));
   await page.locator('#page-generic .info').first().focus();assert(await page.locator('#tip').evaluate(e=>e.classList.contains('show')));
   await page.keyboard.press('Escape');assert(!(await page.locator('#tip').evaluate(e=>e.classList.contains('show'))));
@@ -90,11 +313,14 @@ const assert=require('assert');
    assert.strictEqual(await page.locator('#gradeBar').evaluate(e=>e.style.width),width);
   }
   assert((await page.locator('.grade-legend').innerText()).includes('Added latency (ms)'));
+  await page.evaluate(()=>paintNetResult({grade:'A',activities:[['Web browsing',true]]}));
+  await checkHelpIcons(6);
   await page.setViewportSize({width:1320,height:832});
   await page.evaluate(()=>show('Home'));
   // Measure the settled layout, not the page entrance's temporary translateY.
   await page.evaluate(async()=>{await document.fonts.ready;await Promise.all(document.getElementById('page-home').getAnimations().map(animation=>animation.finished.catch(()=>{})));});
   assert(await page.locator('.statgrid').evaluate(e=>e.getBoundingClientRect().height<215));
+  await checkHelpIcons(1);
   for (const viewport of [{width:1280,height:800},{width:1320,height:832},{width:1370,height:856}]) {
     await page.setViewportSize(viewport);
     const fit = await page.locator('#scroll').evaluate(e=>({height:e.clientHeight,content:e.scrollHeight}));

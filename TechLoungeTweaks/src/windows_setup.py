@@ -11,6 +11,7 @@ import threading
 TOOLS = {
     "activate": ("HWID_Activation.cmd", "6828dcb2650fffde272b3af4a3c3ce1ca85130fd210232cb1f56c8299693ea2d"),
     "edition": ("Change_Windows_Edition.cmd", "2e3d1ab1ec9120b199578bfa144106e8fadaa6b9c7fba40d3bcc6c341532bfca"),
+    "menu": ("MAS_AIO.cmd", "850f979665fb93999acae93f4790c1ff8ed2041532060b7966a121c2d29a0bfa"),
 }
 
 
@@ -96,13 +97,14 @@ try {
             self._lock.release()
 
     def launch(self, action):
-        if action not in TOOLS:
+        if not isinstance(action, str) or action not in TOOLS:
             return {"ok": False, "message": "Unknown Windows setup action."}
         with self._lock:
             if self._process is not None and self._process.poll() is None:
                 return {"ok": False, "message": "A Windows setup tool is already open. Finish and close it first."}
-            status = self.status()
-            if not status.get('ok'):
+            # The interactive menu is also useful when Windows is already activated.
+            status = None if action == 'menu' else self.status()
+            if action != 'menu' and not status.get('ok'):
                 return status
             if action == 'activate':
                 if status.get('activated') is True:
@@ -120,7 +122,16 @@ try {
                 # those unusual install paths rather than interpret their text.
                 if any(c in str(script) for c in '%"\r\n'):
                     return {"ok": False, "message": "Move the app to a folder without percent signs or quotes, then try again."}
-                cmd = str(Path(os.environ["SystemRoot"]) / "System32" / "cmd.exe")
+                system32 = Path(os.environ["SystemRoot"]) / "System32"
+                if action == 'menu':
+                    # Keep shell input constant. Only the working directory comes
+                    # from the install path. No remote bootstrap or menu selection.
+                    powershell = system32 / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe'
+                    self._process = subprocess.Popen(
+                        [str(powershell), '-NoLogo', '-NoProfile', '-Command', r"& '.\MAS_AIO.cmd' -qedit"],
+                        cwd=str(self.folder), creationflags=subprocess.CREATE_NEW_CONSOLE)
+                    return {'ok': True, 'message': 'PowerShell opened. Choose an option in the MAS menu.'}
+                cmd = str(system32 / "cmd.exe")
                 # -qedit prevents MAS from detaching into a second console, so
                 # our process handle guards both tools against concurrent runs.
                 command = f'"{cmd}" /d /v:off /s /c ""{script}" -qedit"'

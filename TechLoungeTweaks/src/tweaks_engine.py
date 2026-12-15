@@ -135,6 +135,7 @@ class Tweak:
         self.desc = desc
         self.category = category
         self._apply = apply
+        self.history_fields = getattr(apply, 'history_fields', ())
         self._revert = revert
         self._check = check
         self.warning = warning
@@ -168,7 +169,7 @@ class Tweak:
         self.error = None
         try:
             return bool(self._check())
-        except Exception as e:
+        except Exception:
             import traceback
             self.error = traceback.format_exc(limit=3)
             return False
@@ -190,6 +191,10 @@ def simple_reg(hive, path, name, on_value, off_value,
         cur = reg_get(hive, path, name)
         return cur is not None and str(cur) == str(on_value)
 
+    if vtype == winreg.REG_DWORD:
+        _apply.history_fields = ((hive, path, name),)
+    elif vtype == winreg.REG_SZ and name == 'MenuShowDelay':
+        _apply.history_fields = ((hive, path, name, vtype),)
     return _apply, _revert, _check
 
 
@@ -280,6 +285,31 @@ def t_widgets():
     return _apply, _revert, _check
 
 
+def t_ink_collection(root=r'SOFTWARE\Microsoft'):
+    # Keep Windows' personal dictionary and both collection settings in sync.
+    path = root + r'\InputPersonalization'
+    values = (
+        simple_reg(HKCU, path, 'RestrictImplicitInkCollection', 1, 0),
+        simple_reg(HKCU, path, 'RestrictImplicitTextCollection', 1, 0),
+        simple_reg(HKCU, path + r'\TrainedDataStore', 'HarvestContacts', 0, None, delete_on_revert=True),
+        simple_reg(HKCU, root + r'\Personalization\Settings', 'AcceptedPrivacyPolicy', 0, None, delete_on_revert=True),
+    )
+
+    def apply():
+        for enable, _, _ in values:
+            enable()
+
+    def revert():
+        for _, disable, _ in values:
+            disable()
+
+    def check():
+        return all(read() for _, _, read in values)
+
+    apply.history_fields = tuple(enable.history_fields[0] for enable, _, _ in values)
+    return apply, revert, check
+
+
 def t_gamedvr():
     def _apply():
         reg_set(HKCU, GAMEDVR_STORE, "GameDVR_Enabled", 0)
@@ -323,9 +353,9 @@ def t_fullscreen_opt():
         reg_set(HKCU, p, "GameDVR_EFSEFeatureFlags", 0)
 
     def _check():
-        return (reg_get(HKCU, p, "GameDVR_FSEBehaviorMode") == 2 and
-                reg_get(HKCU, p, "GameDVR_HonorUserFSEBehaviorMode") == 1)
+        return all(reg_get(HKCU, p, name) == value for name, value in vals.items())
 
+    _apply.history_fields = tuple((HKCU, p, name) for name in vals)
     return _apply, _revert, _check
 
 
@@ -453,6 +483,9 @@ def t_games_priority():
         # Category is "High" by default too, so Priority is the real signal.
         return reg_get(HKLM, GAMES_TASK, "Priority") == 6
 
+    _apply.history_fields = ((HKLM, GAMES_TASK, "GPU Priority"), (HKLM, GAMES_TASK, "Priority"),
+                             (HKLM, GAMES_TASK, "Scheduling Category", winreg.REG_SZ),
+                             (HKLM, GAMES_TASK, "SFIO Priority", winreg.REG_SZ))
     return _apply, _revert, _check
 
 
@@ -489,6 +522,7 @@ def t_accessibility_keys():
                 and str(reg_get(HKCU, FK, "Flags")) == "122"
                 and str(reg_get(HKCU, TK, "Flags")) == "58")
 
+    _apply.history_fields = tuple((HKCU, key, "Flags", winreg.REG_SZ) for key in (SK, FK, TK))
     return _apply, _revert, _check
 
 
@@ -513,6 +547,7 @@ def t_fast_shutdown():
         except (TypeError, ValueError):
             return False
 
+    _apply.history_fields = ((HKLM, path, "WaitToKillServiceTimeout", winreg.REG_SZ),)
     return _apply, _revert, _check
 
 
@@ -531,6 +566,8 @@ def t_network_throttle():
         return (reg_get(HKLM, MM_PROFILE, "NetworkThrottlingIndex") == 0xFFFFFFFF
                 and (reg_get(HKLM, MM_PROFILE, "SystemResponsiveness") or 20) <= 10)
 
+    _apply.history_fields = tuple((HKLM, MM_PROFILE, name)
+                                  for name in ("NetworkThrottlingIndex", "SystemResponsiveness"))
     return _apply, _revert, _check
 
 
@@ -550,6 +587,8 @@ def t_mouse_accel():
     def _check():
         return str(reg_get(HKCU, p, "MouseSpeed")) == "0"
 
+    _apply.history_fields = tuple((HKCU, p, name, winreg.REG_SZ)
+                                  for name in ("MouseSpeed", "MouseThreshold1", "MouseThreshold2"))
     return _apply, _revert, _check
 
 
@@ -693,10 +732,14 @@ def bcd_flag(name, on_value="Yes"):
 
     def _check():
         rc, out = run(["bcdedit", "/enum", "{current}"])
+        if rc or not out.strip():
+            raise OSError("Windows did not report the boot settings.")
         for line in out.splitlines():
             parts = line.split()
-            if len(parts) >= 2 and parts[0].lower() == name.lower():
-                return parts[1].strip().lower() == on_value.lower()
+            if parts and parts[0].lower() == name.lower():
+                if len(parts) != 2 or parts[1].lower() not in ("yes", "no"):
+                    raise ValueError("Could not read the boot timer setting.")
+                return parts[1].lower() == on_value.lower()
         return False
 
     return _apply, _revert, _check
@@ -753,7 +796,11 @@ def mmagent(flag):
 
     def _check():
         rc, out = ps(f"(Get-MMAgent).{flag}")
-        return "False" in (out or "")
+        # PowerShell can return exit code zero with an access error on stderr.
+        value = out.strip().lower()
+        if rc or value not in ("true", "false"):
+            raise OSError("Windows did not report the memory setting.")
+        return value == "false"
 
     return _apply, _revert, _check
 
@@ -896,6 +943,11 @@ def t_pause_windows_updates():
         for name in ('PausedFeatureDate','PausedQualityDate'):reg_del_value(HKLM,WU_PAUSE_POLICY,name)
         if any(reg_get(HKLM,WU_PAUSE_SETTINGS,name) is not None for name in (*WU_PAUSE_STARTS,*WU_PAUSE_ENDS)):
             raise OSError('Windows did not clear all update pause dates.')
+    apply.history_fields = (
+        *((HKLM, WU_PAUSE_SETTINGS, name, winreg.REG_SZ) for name in (*WU_PAUSE_STARTS, *WU_PAUSE_ENDS)),
+        (HKLM, WU_PAUSE_SETTINGS, 'FlightSettingsMaxPauseDays'),
+        *((HKLM, WU_PAUSE_POLICY, name) for name in ('PausedFeatureStatus', 'PausedQualityStatus')),
+        *((HKLM, WU_PAUSE_POLICY, name, winreg.REG_SZ) for name in ('PausedFeatureDate', 'PausedQualityDate')))
     return apply,revert,check
 
 
@@ -917,8 +969,7 @@ def build_tweaks():
 
     # ---------------- Performance ----------------
     add("gamedvr", "Disable GameDVR",
-        "Turns off Xbox Game Bar background recording. One of the biggest "
-        "free FPS wins on Windows 11.",
+        "Stops Game Bar recording in the background. Leave this off if you save clips of recent gameplay.",
         "Performance", t_gamedvr(), icon="■")
 
     add("game_mode", "Enable Game Mode",
@@ -930,26 +981,22 @@ def build_tweaks():
         icon="◎")
 
     add("fse", "Disable Fullscreen Optimizations",
-        "Forces true exclusive fullscreen instead of the borderless "
-        "compositor path. Lowers input lag in most games.",
+        "Try this if a full-screen game feels slow to respond. Switching between windows may take longer.",
         "Performance", t_fullscreen_opt(), icon="▣")
 
     add("power_throttle", "Disable Power Throttling",
-        "Stops Windows quietly downclocking background threads, which can "
-        "cause stutter in CPU-heavy games.",
+        "Lets background apps use more processing power. This can shorten battery life.",
         "Performance",
         simple_reg(HKLM, r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling",
                    "PowerThrottlingOff", 1, 0),
         icon="⚡")
 
     add("ultimate_power", "Ultimate Performance Power Plan",
-        "Unlocks and activates the hidden Ultimate Performance plan. Keeps "
-        "cores from parking or dropping clocks.",
+        "Switches to the Ultimate Performance power plan. Your PC may use more power and run warmer.",
         "Performance", t_ultimate_power(), icon="⚡")
 
     add("prio_sep", "Foreground Priority Boost",
-        "Sets Win32PrioritySeparation so the focused app gets a longer, "
-        "more consistent CPU time slice.",
+        "Gives the app you’re using priority over background work.",
         "Performance",
         simple_reg(HKLM, r"SYSTEM\CurrentControlSet\Control\PriorityControl",
                    "Win32PrioritySeparation", 38, 2),
@@ -961,9 +1008,9 @@ def build_tweaks():
         "Performance", t_games_priority(), icon="⌘")
 
     add("mem_integrity", "Disable Memory Integrity",
-        "Turns off HVCI core isolation for 5-15% more CPU performance. Valorant/Vanguard and some anti-cheats will refuse to launch.",
+        "Turns off a Windows security feature that checks code running at the system level.",
         "Performance", t_memory_integrity(),
-        warning="Breaks Valorant, Vanguard and some anti-cheats",
+        warning="Reduces protection. Some games that require anti-cheat protection may stop working.",
         icon="⛨", restart=True)
 
     # ---------------- Graphics ----------------
@@ -982,8 +1029,7 @@ def build_tweaks():
         "Graphics", dx_toggle("VRROptimizeEnable"), icon="↻")
 
     add("swap_effect", "Optimizations for Windowed Games",
-        "Uses the modern flip presentation model for borderless and "
-        "windowed games. Big latency reduction.",
+        "Can reduce the delay between your input and what you see in compatible windowed games.",
         "Graphics", dx_toggle("SwapEffectUpgradeEnable"), icon="◰")
 
     add("mouse_accel", "Disable Mouse Acceleration",
@@ -993,18 +1039,15 @@ def build_tweaks():
 
     # ---------------- Networking ----------------
     add("nagle", "Disable Nagle's Algorithm",
-        "Stops Windows bundling small packets together, which cuts a few "
-        "ms off latency in online games.",
+        "Sends small messages without waiting to group them. Compare response times in your game before and after.",
         "Networking", t_nagle(), icon="⊕", restart=True)
 
     add("net_throttle", "Network Throttling Off",
-        "Removes the 10-packet-per-ms multimedia throttle and lowers the "
-        "multimedia CPU reservation to 10% (0 causes audio crackle).",
+        "Changes how Windows shares processing time between network traffic and media playback. Check for audio glitches.",
         "Networking", t_network_throttle(), icon="⌒")
 
     add("nic_offload", "Disable Network Offloads",
-        "Turns off Chimney, RSC and packet coalescing so packets are not "
-        "batched by the network card.",
+        "Moves some network processing back to the CPU. This can increase CPU use and reduce download speed.",
         "Networking",
         (lambda: ps("Set-NetOffloadGlobalSetting -Chimney Disabled; "
                     "Set-NetOffloadGlobalSetting -ReceiveSegmentCoalescing Disabled; "
@@ -1016,8 +1059,7 @@ def build_tweaks():
         icon="⇄")
 
     add("firewall_notify", "Disable Firewall Popups",
-        "Stops the 'Windows Defender Firewall has blocked some features' "
-        "prompt every time a new game launches.",
+        "Hides alerts when Windows Firewall blocks an app. The firewall stays on.",
         "Networking", t_firewall_notify(), icon="▤")
 
     # ---------------- System ----------------
@@ -1283,11 +1325,10 @@ def build_tweaks():
         icon="⌒")
 
     add("ink_collection", "Disable Ink & Typing Collection",
-        "Stops Windows collecting handwriting and typed text samples for "
-        "personalisation.",
+        "Stops Windows using handwriting, typed text and contacts to build "
+        "your personal dictionary.",
         "Privacy",
-        simple_reg(HKCU, r"SOFTWARE\Microsoft\InputPersonalization",
-                   "RestrictImplicitInkCollection", 1, 0),
+        t_ink_collection(),
         icon="➤")
 
     # ---------------- GPU ----------------

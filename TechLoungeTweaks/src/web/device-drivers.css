@@ -12,16 +12,47 @@
   background:linear-gradient(#367dff,#1151df);color:white;border:1px solid #559aff;
   box-shadow:inset 0 1px 0 #ffffff21,0 5px 17px #0a4af426
 }
-.drv-hero {
-  background:linear-gradient(90deg,#111a33 0%,#0d1731ee 27%,#0713383d 61%,transparent 83%),
-             url(alpine.webp) 70% 48%/cover;
-  border-radius:20px;box-shadow:inset 0 0 0 1px #b4d3ff15;padding:clamp(22px,3cqw,36px);
+#deviceDrivers [hidden]{display:none}
+.drv-hero{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:20px 2.4cqw;min-height:114px;
+ border-radius:17px;box-shadow:inset 0 0 0 1px #b4d3ff15}
+.alpine-band.drv-hero{background-position:50% 54%}
+.drv-hero>div:first-child{flex:1 1 340px}
+#deviceDrivers #driverHeadline{color:white;font-size:clamp(24px,3.1cqw,35px);letter-spacing:-.045em}
+#deviceDrivers #driverSummary{color:#e1ecff;line-height:1.45;margin-top:5px}
+#drvQueue{border:1px solid var(--stroke);background:var(--glass);border-radius:16px;overflow:hidden;margin-top:14px}
+.drv-track{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(2,minmax(0,1fr));align-items:center;gap:20px;padding:9px 18px}
+#drvQueue>div{color:var(--muted);background:var(--surface);font-size:14px;line-height:1.5;font-weight:580;padding-block:12px}
+#drvCount{color:var(--text);font-weight:650}
+#drvQueue article{border-top:1px solid var(--stroke);row-gap:6px}
+#drvQueue article:has([data-tone="active"]){background:color-mix(in srgb,var(--accent) 6%,transparent)}
+#drvQueue .drv-name{min-width:0}
+#drvQueue .drv-name small{font-variant-numeric:tabular-nums}
+.drv-stage{display:flex;align-items:center;gap:7px;color:var(--muted);font-weight:570;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums}
+#drvQueue .drv-stage svg{width:16px;height:16px}
+#drvQueue .drv-reason{grid-column:1/-1;color:var(--muted);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.drv-stage[data-tone="done"]{color:var(--ok,#52e8bb)}
+#drvQueue [data-tone="done"] svg{background:color-mix(in srgb,currentColor 14%,transparent);padding:2px;box-sizing:content-box;border-radius:50%;stroke-width:2.5}
+.drv-stage[data-tone="error"]{color:#ffa7ad}
+.drv-stage[data-tone="attention"]{color:#ffd188}
+.drv-stage[data-tone="active"]{display:grid;grid-template-columns:1fr;gap:6px;color:var(--accent-3)}
+.drv-meter{height:5px;border-radius:6px;overflow:hidden;background:color-mix(in srgb,var(--accent) 19%,transparent)}
+.drv-meter i{display:block;height:100%;width:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent),#60daff);transform-origin:left;transform:scaleX(var(--fraction,1))}
+.drv-meter:not([aria-valuenow]) i{width:36%;transform:translateX(90%)}
+@keyframes driver-activity{from{transform:translateX(-100%)}to{transform:translateX(280%)}}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.quiet) .show .drv-meter[aria-valuenow] i{transition:transform .16s linear}
+  body:not(.quiet) .show .drv-meter:not([aria-valuenow]) i{animation:driver-activity 1.3s ease-in-out infinite}
 }
-.drv-source{font-size:12px;font-weight:550;display:flex;align-items:center;gap:8px;color:#d0e6ff}
-.drv-source:before{content:'';width:7px;height:7px;border-radius:50%;background:#70ceff;box-shadow:0 0 12px #43baff}
-#deviceDrivers #driverHeadline{color:#fff;font-size:clamp(26px,3.9cqw,42px);letter-spacing:-.047em;margin:11px 0 7px;line-height:1.1}
-#deviceDrivers #driverSummary{color:#e1ecff;max-width:60%;font-size:14px;text-shadow:0 1px 5px #050f27}
-.drv-hero .row{margin-top:19px}
+@container(max-width:770px){
+  .drv-track{grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr));gap:12px;padding:9px 12px}
+  .drv-stage{font-size:13px}
+}
+@container(max-width:590px){
+  .drv-track{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+  .drv-track>:first-child{grid-column:1/-1}
+  #drvQueue>div{font-size:13px}
+}
+#driverBackup{padding:12px 4px 0;color:var(--muted);user-select:text}
 #deviceDrivers #driverTools{background:#192541db;border:1px solid #abceff32;color:white}
 #deviceDrivers #driverTools:hover{background:#27395c}
 #deviceDrivers .drv-working:disabled{opacity:1}
@@ -33,33 +64,111 @@
 #driverOffers:not(:empty),.drv-graphics,.drv-rows{
   border:1px solid var(--stroke);background:var(--glass);border-radius:16px;margin-top:12px;overflow:hidden
 }
-#driverOffers article,.gpu-offer,.drv-heading{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
-#driverOffers article,.gpu-offer{padding:16px 19px}
-#driverOffers article>div,.gpu-offer>div:first-child{flex:1 1 240px}
-#driverOffers article+article,.gpu-offer,.drv-rows details{border-top:1px solid var(--stroke)}
-#driverOffers p,.gpu-offer p,.drv-heading #driverTotal{margin-top:4px}
+.gpu-offer,.drv-heading,#drvIgnored article{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.gpu-offer{padding:16px 19px}
+.gpu-offer>div:first-child{flex:1 1 240px}
+#driverOffers article+article,#drvIgnored article+article,.gpu-offer,.drv-rows details{border-top:1px solid var(--stroke)}
+.drv-toolbar{display:flex;align-items:center;gap:8px;margin:14px 0;flex-wrap:wrap}
+.drv-search,#driverCategory{color:var(--muted);border-radius:11px;border:1px solid var(--stroke);background:var(--glass);height:39px;padding:0 12px}
+.drv-search{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 190px}
+.drv-search:focus-within{border-color:var(--accent-3)}
+#driverSearch{padding:0;border:none;outline:none;width:100%;min-width:0;background:none;box-shadow:none;color:var(--text);font:inherit}
+#driverSearch::placeholder{color:var(--muted)}
+#driverCategory{font:inherit;cursor:pointer;color:var(--text);color-scheme:dark}
+#driverCategory option{background:var(--surface);color:var(--text)}
+#deviceDrivers .drv-toolbar .btn{min-height:39px;padding:7px 12px;font-size:13px;font-weight:550}
+#deviceDrivers .drv-toolbar .btn:is([aria-expanded=true],.drv-new){color:var(--accent-3);border-color:var(--accent)}
+#showIgnored span:empty{display:none}
+.drv-hero .row{gap:9px}
+#deviceDrivers #driverScan{background:#101d39c9;border-color:#cadfff45;color:#fff}
+#deviceDrivers #driverScan:hover{background:#27395c}
+#deviceDrivers #drvTerms{display:block;margin-top:3px;color:#dce6fc}
+#deviceDrivers #drvTerms[hidden]{display:none}
+.drv-terms button{display:inline;padding:0;background:none;border:0;color:#afd7ff;font:inherit;font-weight:640;
+  text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.drv-terms button:hover{color:white}
+#drvIgnored{margin-bottom:14px}
+#drvSelection label{display:flex;gap:12px;align-items:center;cursor:pointer;font-weight:650;color:var(--text)}
+#drvSelection input,#driverOffers input{flex:none;cursor:pointer;width:18px;height:18px;margin:0;accent-color:var(--accent)}
+#drvSelected{font-weight:525;font-size:13px;color:var(--muted);margin-left:2px}
+#deviceDrivers .btn:disabled:not(.drv-working){opacity:.52;box-shadow:none;filter:none}
+.drv-section{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;padding:12px 16px;color:var(--muted);background:var(--surface);border-bottom:1px solid var(--stroke)}
+article+.drv-section{border-top:1px solid var(--stroke)}
+#deviceDrivers .drv-section h3{font-size:14px;color:var(--text)}
+#driverOffers article,#drvSelection{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,.78fr) 132px;align-items:center;padding:7px 15px;gap:12px}
+#drvSelection{padding-block:11px}
+.drv-select-all{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap}
+#drvSelection label{font-size:14px}
+#driverOffers .drv-name{min-width:0}
+.drv-pending{justify-self:end;color:var(--muted);font-size:14px}
+#driverOffers label.drv-name{cursor:pointer}
+#driverOffers article:has(input:checked){background:color-mix(in srgb,var(--accent) 5%,transparent)}
+#driverOffers article:hover{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+#deviceDrivers article small{display:block;color:var(--muted);margin-top:2px}
+#deviceDrivers article b,#drvIgnored b{font-weight:600;letter-spacing:-.015em}
+.drv-versions,.drv-column-labels{display:grid;grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr);gap:10px;align-items:center;font-variant-numeric:tabular-nums;min-width:0;color:var(--muted)}
+.drv-versions>span:first-child,.drv-column-labels>span:first-child{text-align:right}
+.drv-versions b{color:var(--text);font-weight:600}
+#driverOffers :is(.drv-versions,.drv-column-labels) svg{width:14px;opacity:.82}
+.drv-split{display:inline-flex;align-items:stretch;justify-self:end}
+#deviceDrivers .drv-split .btn:first-child{border-radius:11px 0 0 11px;border-right:0}
+#deviceDrivers .drv-split .btn:last-child{border-radius:0 11px 11px 0;padding-inline:9px;border-left:1px solid #ffffff26}
+#deviceDrivers .drv-split .btn:is(:hover,[aria-expanded=true]){filter:brightness(1.2);transition:filter .14s}
+#deviceDrivers .drv-split .btn:focus-visible{position:relative;z-index:1}
+#deviceDrivers #drvInstall .btn{min-height:42px;color:white}
+#deviceDrivers #drvInstall .btn:first-child{padding-inline:20px}
+#deviceDrivers #drvInstall .btn:last-child{padding-inline:10px}
+#deviceDrivers article .drv-split .btn{min-height:33px;padding:6px 9px;color:var(--accent-3);background:color-mix(in srgb,var(--accent) 11%,var(--surface));border-color:var(--stroke)}
+#deviceDrivers article .drv-split .btn:first-child{min-width:80px}
+#deviceDrivers article .drv-split .btn:last-child{padding-inline:7px}
+#drvMenu{position:fixed;inset:auto;margin:0;border:1px solid var(--sheet-edge);border-radius:15px;
+  box-shadow:0 12px 36px #0005,0 2px 5px #0002;background:var(--sheet);color:var(--text);
+  padding:5px;width:max-content;min-width:208px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow-y:auto}
+#drvMenu button{display:flex;align-items:center;gap:11px;cursor:pointer;padding:0 12px;width:100%;min-height:35px;
+  border:0;border-radius:9px;background:transparent;text-align:left;color:inherit;font:inherit;font-weight:555}
+#drvMenu button svg{color:var(--muted);width:16px;height:16px}
+#drvMenu button:is(:hover,:focus-visible){background:color-mix(in srgb,var(--accent) 17%,transparent)}
+#drvMenu button:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+#deviceDrivers #drvMenu button.danger,#drvMenu .danger svg{color:#ff9b9e}
+#drvMenu button.danger{margin-top:5px;position:relative}
+#drvMenu button.danger:before{content:'';position:absolute;left:12px;right:12px;top:-3px;border-top:1px solid var(--stroke)}
+@media(prefers-reduced-motion:no-preference){
+  #drvMenu:popover-open{animation:driver-menu-in .13s ease-out}
+  @keyframes driver-menu-in{from{opacity:0;transform:translateY(-3px)}}
+}
+#deviceDrivers .drv-empty{padding:22px 16px;text-align:center;color:var(--muted)}
+#drvIgnored .drv-empty b{color:var(--text)}
+#drvIgnored .drv-empty p{padding:6px 0 0}
+#drvIgnored article{padding:12px 0}
+#drvIgnored article span{flex:1}
+#drvIgnored .surface{padding-bottom:0}
+#deviceDrivers .danger,.drv-dialog .btn.danger,.drv-dialog .drv-warning{color:#ffafb5}
+.drv-dialog .btn.danger:not(.ghost){background:#b72132;border-color:#f16270;color:white}
+.drv-extra{align-items:center}
+@container(max-width:850px){
+  #driverOffers article{grid-template-columns:minmax(0,1fr) auto;gap:3px 10px}
+  .drv-column-labels,#drvSelection>span:last-child{display:none}
+  #drvSelection{display:flex}
+  .drv-versions{display:flex;flex-wrap:wrap;grid-column:1;padding-left:48px}
+  #driverOffers label+.drv-versions{padding-left:78px}
+  #driverOffers .drv-split{grid-column:2;grid-row:1/3}
+}
+@container(max-width:545px){
+  #driverOffers article{padding:10px}
+  #driverOffers .drv-split{grid-column:1/3;grid-row:auto;margin-top:4px}
+  .drv-versions,#driverOffers .drv-name{grid-column:1/3}
+  .drv-hero{padding:15px}
+}
 #deviceDrivers summary{cursor:pointer;list-style:none;transition:background .15s}
 #deviceDrivers summary:focus-visible{outline:2px solid var(--accent-3);outline-offset:-3px}
 #deviceDrivers summary:hover,.drv-rows details[open]{background:#abbcfc09}
 #deviceDrivers details[open]>summary>svg:last-child{transform:rotate(180deg)}
 #deviceDrivers summary>svg:last-child{color:var(--muted);height:15px;width:15px}
-.drv-graphics summary{display:flex;align-items:center;gap:10px;padding:15px 19px;font-weight:600}
-.drv-graphics summary>svg:first-child{color:#b5a1ff}
-#drvStatus{flex:1}
 .drv-graphics>.row{padding:12px 19px 15px;border-top:1px solid var(--stroke)}
 #deviceDrivers .drv-graphics small{flex:1 1 200px}
-.drv-heading{margin:26px 0 15px}
-.drv-heading label{display:flex;gap:10px;align-items:center;border-radius:12px;padding:0 12px;
-  width:min(320px,100%);background:var(--glass);border:1px solid var(--stroke);color:var(--muted)}
-.drv-heading label:focus-within{border-color:var(--accent-3)}
-#driverSearch{color:var(--text);font:inherit;background:none;border:none;width:100%;min-width:0;height:41px;padding:0;outline:none;box-shadow:none}
-#driverSearch::placeholder{color:var(--muted)}
-#driverFilters{display:flex;gap:7px;flex-wrap:wrap}
-#driverFilters button{display:flex;align-items:center;gap:8px;padding:8px 12px;font:inherit;font-weight:550;
-  color:var(--muted);background:var(--glass);border:1px solid var(--stroke);border-radius:10px;cursor:pointer;transition:background .16s}
-#driverFilters button:hover{background:#ffffff12;color:var(--text)}
-#driverFilters button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 25%,#10182b);color:white;border-color:var(--accent)}
-#driverFilters button small{font-size:11px;font-variant-numeric:tabular-nums;color:inherit;opacity:.87}
+.drv-heading{margin:15px 0 0;gap:10px}
+#driverTotal{margin-right:auto;color:var(--muted)}
+#deviceDrivers #reloadDevices{padding:0;width:32px;height:32px;min-height:32px;justify-content:center}
 #driverTable>.btn,.drv-empty{margin-top:15px}
 .drv-empty .btn{margin-left:8px}
 .drv-columns{display:grid;grid-template-columns: minmax(0,2.15fr) 1fr 1fr .82fr 15px;
@@ -78,7 +187,7 @@ div.drv-columns{color:var(--muted);font-size:12px;font-weight:550;background:#05
 .drv-extra b{color:var(--text);font-weight:550;margin-left:3px}
 .drv-compact-date{display:none}
 #driverTable strong{color:var(--warn);font-weight:550}
-.modal-card.drv-dialog{width:min(460px,92vw);display:grid;gap:16px;padding:25px 27px;background:#1b202b;border:1px solid #ffffff17;
+.modal-card.drv-dialog{width:min(460px,92vw);display:grid;gap:16px;padding:25px 27px;background:var(--sheet);border:1px solid var(--sheet-edge);
   border-radius:20px;color:var(--text);overflow-wrap:anywhere;font-size:14px}
 .drv-dialog h2{font-size:23px}
 .drv-dialog dl{display:flex;gap:18px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
@@ -90,21 +199,14 @@ div.drv-columns{color:var(--muted);font-size:12px;font-weight:550;background:#05
   .drv-columns>span:nth-child(4){display:none}
   .drv-extra{padding-left:60px}
   .drv-compact-date{display:inline}
-  #deviceDrivers #driverSummary{max-width:72%}
-  #driverFilters{gap:5px}
-  #driverFilters button{padding:7px 8px;gap:5px;font-size:12px}
-}
-@container(max-width:680px) {
-  #driverFilters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-  #driverFilters button{justify-content:center}
+
 }
 @container(max-width:610px) {
-  .drv-heading label{width:100%}
   .drv-columns{grid-template-columns:1fr 15px}
   div.drv-columns{display:none}
   .drv-columns>span:nth-child(n+2){display:inline;grid-column:1;padding-left:48px;color:var(--muted)}
   .drv-columns>svg{grid-column:2;grid-row:1}
   .drv-extra{padding-left:16px}
-  #deviceDrivers #driverSummary{max-width:100%}
+
   .drv-hero{background-image:linear-gradient(90deg,#111a33,#07133877),url(alpine.webp)}
 }

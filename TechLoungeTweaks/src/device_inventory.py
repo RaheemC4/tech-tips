@@ -1,6 +1,7 @@
 """Read the Windows device tree on demand without starting WMI or a helper."""
 import ctypes as c
 import datetime
+import time
 import uuid
 from collections import Counter
 from ctypes import byref, POINTER
@@ -24,7 +25,7 @@ def _key(guid, pid):
 _DEVICE = 'a45c254e-df1c-4efd-8020-67d146a850e0'
 _DRIVER = 'a8b865dd-2e3d-4094-ad97-e593a70c75d6'
 _KEYS = {
-    'description': _key(_DEVICE, 2), 'hardware': _key(_DEVICE, 3),
+    'description': _key(_DEVICE, 2), 'hardware': _key(_DEVICE, 3), 'compatible': _key(_DEVICE, 4),
     'kind': _key(_DEVICE, 9), 'name': _key(_DEVICE, 14),
     'problem': _key('4340a6c5-93fa-4706-972c-7b648008a5a7', 3),
     'date': _key(_DRIVER, 2), 'version': _key(_DRIVER, 3),
@@ -68,10 +69,11 @@ def _decode(kind, raw):
     return None
 
 
-def devices():
+def devices(*, include_disconnected=False):
     """Internal records only. Never export device instance or hardware IDs to the UI."""
     api = _api()
-    handle = api.SetupDiGetClassDevsW(None, None, None, 0x06)  # PRESENT | ALLCLASSES
+    # A disconnected device can still depend on a package being removed.
+    handle = api.SetupDiGetClassDevsW(None, None, None, 0x04 if include_disconnected else 0x06)
     if handle in (None, c.c_void_p(-1).value):
         raise c.WinError(c.get_last_error())
     try:
@@ -109,6 +111,41 @@ def devices():
         return results
     finally:
         api.SetupDiDestroyDeviceInfoList(handle)
+
+
+def rollback(instance):
+    """Use Windows' own rollback choice and confirmation, never an arbitrary INF."""
+    api = _api()
+    handle = api.SetupDiGetClassDevsW(None, None, None, 0x06)
+    if handle in (None, c.c_void_p(-1).value):
+        raise c.WinError(c.get_last_error())
+    try:
+        info = _Device(c.sizeof(_Device))
+        lookup = api.SetupDiOpenDeviceInfoW
+        lookup.argtypes = [c.c_void_p, c.c_wchar_p, c.c_void_p, c.c_uint32, POINTER(_Device)]
+        if not lookup(handle, instance, None, 0, byref(info)):
+            raise c.WinError(c.get_last_error())
+        revert = c.WinDLL('newdev', winmode=0x800, use_last_error=True).DiRollbackDriver
+        revert.argtypes = [c.c_void_p, POINTER(_Device), c.c_void_p, c.c_uint32, POINTER(c.c_int)]
+        reboot = c.c_int()
+        if not revert(handle, byref(info), None, 0, byref(reboot)):
+            error = c.get_last_error()
+            if error == 259:  # ERROR_NO_MORE_ITEMS, no previous driver
+                return None
+            raise c.WinError(error)
+        return bool(reboot.value)
+    finally:
+        api.SetupDiDestroyDeviceInfoList(handle)
+
+
+def devices_for_update():
+    """An adapter reset can briefly disrupt even an unrelated device read."""
+    for delay in (.25, .75):
+        try:
+            return devices()
+        except OSError:
+            time.sleep(delay)
+    return devices()
 
 
 def device_name(row):

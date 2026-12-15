@@ -959,7 +959,7 @@ class App(ctk.CTk):
     def _layout_cards(self, cat):
         if cat == "Networking":
             return
-        for key, card in self.cards.items():
+        for card in self.cards.values():
             if card.tweak.category != "Networking":
                 card.grid_forget()
         i = 0
@@ -2501,7 +2501,7 @@ class App(ctk.CTk):
                     time.sleep(0.012)
                 p.wait()
             except Exception as e:
-                self.after(0, lambda: self._log(f"\nERROR: {e}\n"))
+                self.after(0, lambda message=str(e): self._log(f"\nERROR: {message}\n"))
             self.after(0, lambda: self._boot_done(events, preview, rollback))
 
         threading.Thread(target=work, daemon=True).start()

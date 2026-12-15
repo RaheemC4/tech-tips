@@ -30,6 +30,7 @@ class Dialog:
     app_window: bool
     offset: tuple = None
     placed: tuple = None
+    side_wizard: bool = False
 
 
 class ToolDialogs:
@@ -94,7 +95,8 @@ class ToolDialogs:
                     return
             if ex & 0x00040000:
                 u.SetWindowLongPtrW(hwnd, -20, ex & ~0x00040000)
-            self.items[hwnd] = Dialog(identity, not owner, bool(ex & 0x00040000))
+            side_wizard = self.link.surface.key == 'treesize' and name.value == 'TWizardForm'
+            self.items[hwnd] = Dialog(identity, not owner, bool(ex & 0x00040000), side_wizard=side_wizard)
         if self.on_show(hwnd):
             self.place(hwnd)
 
@@ -122,13 +124,23 @@ class ToolDialogs:
         if moved and dialog.placed and dialog.placed[0] == frame:
             offset = rect[0]-frame[0], rect[1]-frame[1]
         resizable = bool(u.GetWindowLongPtrW(hwnd, -16) & 0x00040000)
-        x, y, width, height = fit_dialog(frame, rect, offset, resizable)
-        if (x, y, x+width, y+height) != rect:
+        # TreeSize's First steps wizard pins itself outside the right edge in
+        # WM_WINDOWPOSCHANGING. Suppress that adjustment for this form alone.
+        flags = 0x0214 | (0x0400 if dialog.side_wizard else 0)
+        dpi = u.GetDpiForWindow(hwnd)
+        for attempt in range(2):
+            x, y, width, height = fit_dialog(frame, rect, offset, resizable)
+            if (x, y, x+width, y+height) == rect:
+                break
             # No activation, z-order changes or recursion through a WinEvent hook.
-            u.SetWindowPos(hwnd, None, x, y, width, height, 0x0214)
+            u.SetWindowPos(hwnd, None, x, y, width, height, flags)
             rect = self.link.rect(hwnd)
             if not rect:
                 return
+            # Crossing monitors can resize the dialog during SetWindowPos.
+            # Refit once using its new dimensions without fighting minimum sizes.
+            if attempt or dpi == u.GetDpiForWindow(hwnd) or self.link.rect(self.tool) != bounds:
+                break
         dialog.offset = rect[0]-frame[0], rect[1]-frame[1]
         dialog.placed = frame, rect
 

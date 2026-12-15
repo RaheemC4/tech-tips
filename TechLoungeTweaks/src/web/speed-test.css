@@ -1,0 +1,88 @@
+/* A single instrument follows the test from the first ping to the final grade. */
+#speedTest [hidden]{display:none}
+#speedTest .surface{padding:0;overflow:hidden}
+#speedTest p{padding:0}
+#speedTest .net-activities h3{font-size:14px;letter-spacing:-.025em}
+#speedTest .badge svg{color:inherit}
+.net-hero{display:flex;align-items:center;gap:clamp(18px,2.4cqw,36px);min-height:175px;padding:16px 3cqw}
+.net-dial{position:relative;flex:none;width:clamp(125px,14cqw,170px);color:white}
+#speedTest .net-dial>svg{display:block;width:100%;height:auto}
+.net-ticks{stroke:#9dbcdf;stroke-width:5}
+.net-rail,#netBar{stroke-width:8;stroke-linecap:round}
+.net-rail{stroke:#364568}
+#netBar{stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .25s linear}
+[data-state=ready] #netBar{stroke-dashoffset:0;opacity:.82}
+#speedTest[data-state=running]:has(#netLive:not([data-phase]),#netLive[data-phase=""]) #netBar{transition:none}
+.net-center>*{display:none}
+.net-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:clamp(26px,3.2cqw,40px);letter-spacing:-.04em}
+#speedTest .net-center>svg{width:1.25em;height:1.25em;color:#c3e7ff}
+.net-center small{color:#c8d6f3;letter-spacing:0;font-size:var(--meta-size)}
+[data-state=ready] .net-center>svg,[data-state=error] .net-center>svg,[data-state=running] #netPercent,[data-state=done] .net-center :is(#grade,#gradeLabel){display:block}
+.net-copy{max-width:58%;min-width:0}
+#netStatus{min-height:20px;overflow-wrap:anywhere}
+#netRun,#netLive{margin-top:15px;min-height:38px}
+#netLive{display:flex;gap:5px;align-items:center}
+#netLive span{height:4px;width:48px;background:#96b3de40;border-radius:6px;transition:background-color .25s}
+#netLive[data-phase=idle] span:first-child,#netLive[data-phase=download] span:not(:last-child),#netLive[data-phase=upload] span{background:#83ccff}
+#netMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:17px 0;font-variant-numeric:tabular-nums}
+#netMetrics>div{padding:0 clamp(12px,2.3cqw,32px);min-width:0;--reading:#ffbd66}
+#netMetrics>div+div{border-left:1px solid var(--stroke)}
+#netMetrics [data-phase=download]{--reading:#73b2ff}
+#netMetrics [data-phase=upload]{--reading:#47e0cb}
+#netMetrics [data-phase=jitter]{--reading:#bda5ff}
+.metric-label,.grade-line,.net-activities,.net-activities h3,#connRows>div{display:flex;align-items:center;gap:8px}
+.metric-label{font-size:13px;font-weight:530;color:var(--muted)}
+#netMetrics .metric-label>svg{width:18px;height:18px;color:var(--reading)}
+[data-phase=download]>.metric-label>svg{transform:rotate(90deg)}
+[data-phase=upload]>.metric-label>svg{transform:rotate(-90deg)}
+#netMetrics b{display:block;font-size:clamp(20px,2.5cqw,32px);font-weight:625;line-height:1.22;margin:5px 0;letter-spacing:-.04em;transition:color .2s}
+#netMetrics>div>span{font-size:12px;color:var(--muted)}
+#netMetrics strong{font-weight:520;color:var(--text);white-space:nowrap}
+#netMetrics[data-phase=idle] [data-phase=idle] b,#netMetrics[data-phase=download] [data-phase=download] b,#netMetrics[data-phase=upload] [data-phase=upload] b{color:var(--reading)}
+#netReport{border-top:1px solid var(--stroke);display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;justify-content:space-between;font-size:12px;color:var(--muted);padding:10px 2.3cqw}
+.grade-line{flex-wrap:wrap}
+.grade-line b{color:var(--text);font-weight:570;font-size:13px}
+#gradeMeter{width:70px;height:5px;margin:0 4px}
+#gradeBar{transition:width .25s var(--move)}
+.grade-legend summary{list-style:none;cursor:pointer;padding:4px 8px;border-radius:8px;background:#ffffff09}
+.grade-legend summary svg{vertical-align:middle;width:13px;height:13px;transition:transform .2s var(--move)}
+.grade-legend[open] summary svg{transform:rotate(180deg)}
+.grade-legend[open]{width:100%}
+.grade-legend[open] summary{width:fit-content}
+.grade-legend span{display:inline-block;margin:9px 15px 0 0}
+#speedTest .net-activities{margin-top:12px;padding:13px 1.8cqw;gap:18px;flex-wrap:wrap}
+#connRows{flex:1 1 auto;display:flex;flex-wrap:wrap;justify-content:space-between;font-size:12.5px;gap:10px}
+#connRows .badge{height:21px;width:21px;display:grid;place-items:center;border-radius:50%;padding:0}
+#connRows .below{background:#ff686819;color:var(--bad)}
+#connRows svg{width:14px;height:14px}
+#netTweakGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#netTweakGrid .card{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:14px;padding:15px 19px;background:none;border:0;border-radius:0;box-shadow:none;transform:none}
+#netTweakGrid .card:nth-child(n+3){border-top:1px solid var(--stroke)}
+#netTweakGrid .card:nth-child(even){border-left:1px solid var(--stroke)}
+#netTweakGrid h3{font-size:14px;line-height:1.35;letter-spacing:-.02em}
+#netTweakGrid p{font-size:12.5px;color:var(--muted);line-height:1.45;margin-top:4px}
+@media(max-height:830px){
+  .net-hero{min-height:148px;padding-block:11px}
+  .net-dial{width:124px}
+  #netTweakGrid .card{padding-block:11px}
+  #netMetrics{padding-block:13px}
+  #netRun,#netLive{margin-top:10px}
+}
+@container(max-width:760px){
+  #netMetrics{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:17px}
+  #netMetrics>div:nth-child(3){border:none}
+  #netTweakGrid{grid-template-columns:1fr}
+  #netTweakGrid .card:nth-child(even){border-left:0;border-top:1px solid var(--stroke)}
+  #connRows{justify-content:flex-start}
+  .net-dial{width:104px}
+  .net-center small{font-size:12px}
+  .net-copy{max-width:none}
+}
+@container(max-width:440px){
+  .net-hero{gap:10px}
+  .net-dial{width:86px}
+  .net-center{font-size:21px}
+  .net-center small{font-size:11px}
+  .metric-label{font-size:12px;gap:5px}
+}
+@media(forced-colors:active){#netBar{stroke:Highlight}.net-rail,.net-ticks{stroke:GrayText}}

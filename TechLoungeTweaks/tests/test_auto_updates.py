@@ -278,7 +278,15 @@ class AutomaticUpdatesTests(unittest.TestCase):
         api._auto_restart_lock.acquire();api._restart_automatically()
         api.updates_restart.assert_not_called()
         api._active_calls = 0
-        api._auto_restart_lock.acquire();api._restart_automatically()
+        switch = Mock()
+        switch.undo.records = {'one': object()}
+        api._tweaks_cache = {'switch': switch}
+        api._auto_restart_lock.acquire()
+        api._restart_automatically()
+        api.updates_restart.assert_not_called()
+        switch.undo.records.clear()
+        api._auto_restart_lock.acquire()
+        api._restart_automatically()
         api.updates_restart.assert_called_once()
         @traced
         def mutate(owner):

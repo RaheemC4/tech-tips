@@ -38,22 +38,21 @@ async function waitForDebloat() {
   }
 }
 async function pageDebloat() {
-  pageShell('Debloat & Customization', {crumb:'Tools › Debloat & Customization', text:'A curated Win11Debloat preset for your Windows 11 setup.'},
-    `<div class="card"><b>Keep the essentials. Choose the rest.</b>
-      <p style="color:var(--muted);line-height:1.6;margin:10px 0">Recommended keeps Xbox, Game Bar, Microsoft Store, printing, Windows Update, Defender and gaming settings intact.
-      Bing search, ads and privacy settings already in other tabs are reused, not duplicated.</p>
-      <p style="color:var(--muted);line-height:1.6;margin:10px 0">Switches select the next run; they do not apply immediately. Current state is shown separately.
-      Removing apps affects all users. Pin clearing runs once per existing profile, so you can repin afterwards.</p>
-      <div class="row" style="flex-wrap:wrap;gap:8px">
+  pageShell('Debloat & Customization', {crumb:'Tools › Debloat & Customization'},
+    `<div class="card utility-intro">
+      <h3>Choose what to change</h3>
+      <p>Switches select changes for the next run. Removing apps affects everyone on this PC.
+        Start pins are cleared once per existing profile, so you can pin apps again afterwards.</p>
+      <div class="row">
         <button class="btn" data-bulk="recommended" id="debloatRecommended">Apply Recommended</button>
-        <button class="btn" data-debloat-action="selected">Apply Selected</button>
+        <button class="btn ghost" data-debloat-action="selected">Apply Selected</button>
         <button class="btn ghost" data-debloat-action="all">Apply All</button>
         <button class="btn ghost" id="debloatRefresh">Refresh status</button>
-      </div><p style="font-size:12px;color:var(--muted);margin-top:10px">Recommended is identical to the dashboard button, including the shared privacy options.</p>
+      </div><p>Recommended uses the same privacy choices as Overview and keeps Xbox, Game Bar, Store, printing, Windows Update, Defender and gaming settings intact.</p>
       <div id="debloatStatus" class="bulkstatus" role="status" aria-live="polite">Reading Windows settings...</div>
       <div id="debloatProgress" class="jobbar" style="display:none"><i></i></div>
     </div><div id="debloatItems"></div>
-    <p style="color:var(--muted);font-size:12px;margin-top:16px">Powered by Raphire/Win11Debloat · MIT licence. Unsupported Windows options are skipped.
+    <p style="color:var(--muted);font-size:var(--copy-size);margin-top:16px">Powered by Raphire/Win11Debloat · MIT licence. Unsupported Windows options are skipped.
       Registry values are checked; some UI policies depend on your Windows edition and rollout. Sign out or restart to see changes.</p>`);
   H('debloatRecommended').onclick = () => runBulk('recommended');
   H('debloatRefresh').onclick = pageDebloat;
@@ -75,23 +74,43 @@ async function pageDebloat() {
   if (STATE.page !== 'Debloat & Customization') return;
   if (!result?.ok) { H('debloatStatus').textContent = result?.message || 'Could not read current state.'; return; }
   if (!DEBLOAT_SELECTION) DEBLOAT_SELECTION = new Set(result.items.filter(i => i.recommended && i.supported).map(i => i.id));
-  let html = '';
-  for (const group of ['Customization','Debloat','Optional apps']) {
-    html += `<div class="section" style="margin-top:22px">${group}</div><div class="grid g2">`;
+  const available = ['Customization','Debloat','Optional apps'].filter(g=>result.items.some(i=>i.group===g));
+  let html = `<div class="segments" role="group" aria-label="Change categories">${available.map((g,i)=>
+    `<button data-debloat-tab="${i}" aria-pressed="${i===0}">${g}</button>`).join('')}</div>`;
+  for (const [i,group] of available.entries()) {
+    html += `<div class="surface" data-debloat-panel="${i}" ${i?'hidden':''}>`;
     for (const item of result.items.filter(i => i.group === group)) {
       const state = !item.supported ? 'Needs Windows build ' + item.min_build + '+' : item.applied === null ? 'Status unavailable' : item.applied ? (item.kind === 'app' ? 'Not installed' : item.kind === 'pins' ? 'Already cleared once' : 'Setting applied') : 'Not applied';
-      html += `<div class="card"><div class="row" style="justify-content:space-between;gap:12px"><b>${textEscape(item.title)}</b>
-        <input type="checkbox" role="switch" aria-label="${textEscape(item.title)}" data-debloat-choice="${textEscape(item.id)}" data-unsupported="${!item.supported}" ${DEBLOAT_SELECTION.has(item.id) ? 'checked' : ''} ${!item.supported ? 'disabled' : ''}></div>
-        <p style="font-size:12px;color:var(--muted);line-height:1.6;margin:10px 0">${textEscape(item.description)}</p>
-        <div style="font-size:12px;color:${item.applied ? 'var(--good)' : 'var(--muted)'}">${textEscape(state)}${item.recommended ? ' · Recommended' : ' · Optional'}</div>
-        ${item.kind === 'registry' && item.supported ? `<button class="btn ghost" style="margin-top:10px" data-debloat-undo="${textEscape(item.id)}">Undo setting</button>` : ''}</div>`;
+      html += `<div class="change-option"><div><b>${textEscape(item.title)}</b>
+        <p>${textEscape(item.description)}</p>
+        <small>${textEscape(state)}${item.recommended ? ' · Recommended' : ' · Optional'}</small></div>
+        ${item.kind === 'registry' && item.supported ? `<button class="btn ghost" data-debloat-undo="${textEscape(item.id)}">Undo setting</button>` : ''}
+        <input type="checkbox" role="switch" aria-label="${textEscape(item.title)}" data-debloat-choice="${textEscape(item.id)}" data-unsupported="${!item.supported}" ${DEBLOAT_SELECTION.has(item.id) ? 'checked' : ''} ${!item.supported ? 'disabled' : ''}></div>`;
     }
     html += '</div>';
   }
   H('debloatItems').innerHTML = html;
-  H('debloatStatus').textContent = 'Ready. Review the selected options below.';
+  const tabs=H('debloatItems').querySelectorAll('[data-debloat-tab]');
+  const panels=H('debloatItems').querySelectorAll('[data-debloat-panel]');
+  for (const [i,tab] of tabs.entries()) tab.onclick=()=>{
+    if (!panels[i].hidden) return;
+    const old=[...panels].findIndex(p=>!p.hidden);
+    panels.forEach((p,j)=>{
+      p.hidden=i!==j;
+      tabs[j].setAttribute('aria-pressed', i===j);
+    });
+    enterPage(panels[i],Math.sign(i-old));
+  };
+  const countChoices=()=>{
+    H('debloatStatus').textContent=DEBLOAT_SELECTION.size+' selected across all categories';
+  };
+  countChoices();
   document.querySelectorAll('[data-debloat-choice]').forEach(input => {
-    input.onchange = () => input.checked ? DEBLOAT_SELECTION.add(input.dataset.debloatChoice) : DEBLOAT_SELECTION.delete(input.dataset.debloatChoice);
+    input.onchange = () => {
+      if (input.checked) DEBLOAT_SELECTION.add(input.dataset.debloatChoice);
+      else DEBLOAT_SELECTION.delete(input.dataset.debloatChoice);
+      countChoices();
+    };
   });
   document.querySelectorAll('[data-debloat-undo]').forEach(button => {
     button.onclick = async () => {

@@ -14,11 +14,40 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--companion-worker"]:
     sys.exit(entry(sys.argv[2:]))
 
 import ctypes
+import threading
+
+
+def is_admin():
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def relaunch_as_admin():
+    import subprocess
+    args = sys.argv[1:] if getattr(sys, 'frozen', False) else sys.argv
+    ctypes.windll.shell32.ShellExecuteW(
+        None, 'runas', sys.executable, subprocess.list2cmdline(args), None, 1)
+
+
+# Direct launches used to load the whole desktop host twice. The tray
+# requests elevation at launch and short companion jobs have already exited.
+if __name__ == "__main__" and getattr(sys, "frozen", False) and not is_admin():
+    relaunch_as_admin()
+    sys.exit(0)
+
+# Start loading the CLR while Python imports the dashboard. All GUI work,
+# including the WinForms and WebView2 setup, remains on the UI thread.
+_runtime = None
+if __name__ == "__main__" and getattr(sys, "frozen", False):
+    _runtime = threading.Thread(target=__import__, args=("clr",))
+    _runtime.start()
+
 import functools
 import re
 import os
 import json
-import threading
 import time
 import traceback
 import tempfile
@@ -48,8 +77,8 @@ import companion_signals
 from tool_windows import FloatingTools
 from windows_setup import WindowsSetup
 from package_layout import log_path, hide_support_folders
-from ui_assets import create_ui_app
-from tweaks_engine import (build_tweaks, CATEGORY_ORDER, CATEGORY_ICONS, run, ps)
+from ui_assets import serve_ui
+from tweaks_engine import build_tweaks, CATEGORY_ORDER, run, ps
 
 ICON_FOR = {
     "Performance": "bolt", "Graphics": "gpu", "GPU": "gpu",
@@ -61,14 +90,6 @@ ICON_FOR = {
 def here(*parts):
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, *parts)
-
-
-def is_admin():
-    try:
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
-    except Exception:
-        return False
-
 
 
 # --------------------------------------------------------------------------
@@ -101,7 +122,9 @@ def traced(fn):
     @functools.wraps(fn)
     def wrapper(self, *args, **kwargs):
         t0 = time.time()
-        logged_args = () if fn.__name__ == 'install_device_driver' else args
+        private = ('install_device_driver', 'uninstall_device_driver', 'backup_device_driver',
+                   'rollback_device_driver', 'restore_saved_tweak', 'folder_compression')
+        logged_args = () if fn.__name__ in private else args
         log(f"-> {fn.__name__}{logged_args!r}")
         activity = getattr(self, '_activity_lock', None)
         tracked = activity is not None and fn.__name__ not in ('updates_status', 'active_jobs', 'updates_restart', 'close')
@@ -126,6 +149,9 @@ def traced(fn):
 
 
 class Api:
+    def save_dashboard_list(self, name, items):
+        return startup_summary.save_list(name, items)
+
     @traced
     def companion_theme(self, value=None):
         from companion_worker import theme
@@ -141,11 +167,15 @@ class Api:
 
     def __init__(self):
         self._updates = UpdateManager()
+        self._cache_review = None
+        self._cache_lock = threading.Lock()
+        self._compression = None
         self._auto_restart_lock = threading.Lock()
         self._activity_lock = threading.Lock()
         self._active_calls = 0
         self._auto_restart_committed = False
         self._startup_updates_ready = False
+        self._startup_started = False
         self._tool_launch_lock = threading.Lock()
         self._floating_tools = FloatingTools(self._tool_visibility, self._return_tool_focus)
         self._debloat_run_lock = threading.Lock()
@@ -179,6 +209,9 @@ class Api:
     # no bridge call ever reached Python. Keeping it underscored means dir()
     # skips it and nothing expensive runs during injection.
     def _warm_tweaks(self):
+        # Overlap the two display-only cache reads with WebView startup.
+        # Never wait for this worker or its hardware scan on the first frame.
+        self._first_view = (startup_summary.load_tweaks(), startup_summary.load())
         try:
             self._tweaks()
             log("tweaks: built")
@@ -276,6 +309,7 @@ class Api:
                     self._dl_cancel.add(job['key'])
             setup = getattr(self._windows_setup, '_process', None)
             if (not active and not self._busy and not defender_remover.is_running()
+                    and not getattr(getattr(self, '_compression', None), 'changing_system', False)
                     and not self._updates.status()['busy'] and (not setup or setup.poll() is not None)):
                 break
             time.sleep(.25)
@@ -289,6 +323,8 @@ class Api:
 
     @traced
     def close(self):
+        if getattr(getattr(self, '_compression', None), 'changing_system', False):
+            return {'ok': False, 'message': 'Windows is still working. You can minimise the app until it finishes.'}
         if defender_remover.is_running():
             return {'ok': False, 'message': 'Wait for the Defender removal to finish before closing the app.'}
         if not self._window:
@@ -297,13 +333,19 @@ class Api:
         with controller.lock if controller else threading.Lock():
             if getattr(self, '_close_in_progress', False):
                 return {'ok': True}
-            if controller and controller.action == 'install':
-                return {'ok': False, 'message': 'Wait for Windows to finish the driver installation.'}
+            if controller and controller.action in ('install', 'uninstall', 'backup', 'rollback'):
+                return {'ok': False, 'message': 'Wait for Windows to finish the driver operation.'}
             self._close_in_progress = True
             if controller:
                 controller.cancel.set()
+                controller.cancel_refresh()
         def destroy():
             try:
+                folders = getattr(self, '_compression', None)
+                if folders:
+                    folders.stop.set()
+                    with folders.lock:  # Let Windows finish the current file and commit its undo record.
+                        pass
                 tools=getattr(self,'_floating_tools',None)
                 with getattr(self,'_tool_launch_lock',threading.Lock()):
                     closed = not tools or tools.shutdown()
@@ -318,8 +360,6 @@ class Api:
                             time.sleep(delay / 1000)
                     except Exception:
                         pass
-                if getattr(self, "_scan_complete", False):
-                    startup_summary.save_tweaks([self._payload(t) for t in self._tweaks().values()])
                 self._shutdown_complete=True
                 if getattr(self, '_updates', None):
                     self._updates.stop_automatic()
@@ -361,6 +401,78 @@ class Api:
         with tweak_undo.LOCK:
             return self._scan_locked()
 
+    _maintenance = None  # Only the running dashboard records changes.
+    _history = None
+
+    def _record(self, label, changes=None, restart=False, shutdown=False, reasons=()):
+        if self._maintenance:
+            self._maintenance.record(label, changes, restart, shutdown, reasons)
+
+    def _can_undo(self):
+        return any(t.undo.records for t in (getattr(self, '_tweaks_cache', None) or {}).values())
+
+    def maintenance_summary(self):
+        if not self._maintenance:
+            return None
+        result = self._maintenance.summary()
+        result["undo"] = self._can_undo()
+        switches = getattr(self, '_tweaks_cache', None)
+        if switches:
+            result['savedSupport'] = sum(bool(t.history_fields) for t in switches.values())
+            result['totalSwitches'] = len(switches)
+        return result
+
+    def health_readings(self):
+        # A read-only sample must not block closing or write to the log every five seconds.
+        import health_readings
+        try:
+            return health_readings.snapshot()
+        except (OSError, ValueError):
+            return None
+
+    def health_devices(self):
+        # Read only the local status. Refreshing the driver's full inventory
+        # here would invalidate selections in an open update session.
+        import device_inventory
+        import maintenance
+        try:
+            rows = device_inventory.devices()
+        except OSError:
+            return None
+        problems = [device_inventory.device_name(d) for d in rows if maintenance.device_problem(d)]
+        missing = [device_inventory.device_name(d) for d in rows if d.get('problem') == 24]
+        if not any(type(d.get('problem')) is int for d in rows):
+            return None
+        if self._maintenance:
+            self._maintenance.device_errors = len(problems)
+        return {'problems': problems, 'missing': missing}
+
+    @traced
+    def saved_tweaks(self):
+        with tweak_undo.LOCK:
+            return self._history.available(self._tweaks().values()) if self._history else []
+
+    @traced
+    def restore_saved_tweak(self, key, token):
+        if not self._history or not is_admin():
+            return {'ok': False, 'message': 'Open Tech Lounge as administrator to undo this change.'}
+        with tweak_undo.LOCK:
+            t = self._tweaks().get(key) if isinstance(key, str) else None
+            try:
+                if not t or not self._history.restore(t, token):
+                    return {'ok': False, 'message': 'This setting changed. Review it again in Tweaks.'}
+            except OSError:
+                return {'ok': False, 'message': 'Windows could not restore this switch. Check it in Tweaks.'}
+            verified = self._read_tweak(t)
+            if verified is True:
+                self._applied.add(key)
+            else:
+                self._applied.discard(key)
+            self._save_tray_count()
+            self._record('Undid ' + t.name, {key: verified}, restart=t.needs_restart, reasons=[t.name])
+            return {'ok': True, 'applied': verified, 'message': 'Restored the previous setting.' +
+                    (' Restart Windows to finish.' if t.needs_restart else '')}
+
     def _scan_locked(self):
         """Run every detection check in parallel.
 
@@ -368,32 +480,25 @@ class Api:
         that blocked the UI thread hard enough for Windows to show the
         'not responding' dialog.
         """
-        applied = set()
-
-        def one(item):
-            key, t = item
-            try:
-                return key, t.check()
-            except Exception:
-                return key, False
-
+        tweaks = list(self._tweaks().values())
         with ThreadPoolExecutor(max_workers=12) as pool:
-            for key, ok in pool.map(one, list(self._tweaks().items())):
-                if ok:
-                    applied.add(key)
-
-        self._applied = applied
+            readings = list(pool.map(self._read_tweak, tweaks))
+        self._applied = {t.key for t, value in zip(tweaks, readings) if value is True}
         self._locked = set()
-        payload = [self._payload(t) for t in self._tweaks().values()]
+        payload = [dict(self._payload(t), applied=value) for t, value in zip(tweaks, readings)]
         self._scan_complete = True
-        startup_summary.save_tweaks(payload)
-        self._save_tray_count()
+        if self._maintenance:
+            self._maintenance.scan(payload)
+        self._save_tray_count(payload)
         return payload
 
-    def _save_tray_count(self):
+    def _save_tray_count(self, payload=None):
         # The tray reads a verified count on open. It never launches a scan of its own.
         if not getattr(self, '_scan_complete', False):
             return
+        # A stale dashboard closing later must not overwrite a newer scan.
+        startup_summary.save_tweaks(payload if payload is not None else
+                                    [self._payload(t) for t in self._tweaks().values()])
         try:
             import winreg
             with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\TechLoungeTweaks') as key:
@@ -408,26 +513,34 @@ class Api:
         if self._window:
             self._window.show()
             _close_splash()
+        # Hardware reads and tool discovery can block the first WinForms show.
+        # Start them once, only after Overview is visible.
+        with self._activity_lock:
+            if self._startup_started or getattr(self, '_close_in_progress', False):
+                return True
+            self._startup_started = True
+        threading.Thread(target=self._background_start, daemon=True).start()
+        self._updates.start_automatic()
         return True
 
     @traced
     def init(self):
-        _close_splash()
-        """Return instantly. The scan runs behind it and pushes results."""
+        """Read the last known Overview without starting any scans."""
         self._applied = getattr(self, "_applied", set())
-        payload = {
+        snapshot = vars(self).pop('_first_view', None)
+        tweaks, specs = snapshot or (startup_summary.load_tweaks(), startup_summary.load())
+        return {
             # Recent results are display-only until the live scan arrives.
             # Building tweaks can block the bridge. Mutations use the live engine.
             "categories": list(CATEGORY_ORDER),
-            "tweaks": startup_summary.load_tweaks(),
+            "tweaks": tweaks,
             "admin": is_admin(),
-            "specs": startup_summary.load(),
+            "specs": specs,
             "scanning": True,
             "open_updates": "--updates" in sys.argv,
+            "theme": self.companion_theme(),
+            "preferences": startup_summary.preferences(),
         }
-        threading.Thread(target=self._background_start, daemon=True).start()
-        self._updates.start_automatic()
-        return payload
 
     def _return_tool_focus(self):
         # Foreground activation must run on the host's WinForms UI thread.
@@ -500,7 +613,8 @@ class Api:
             if not self._startup_updates_ready:
                 return
             with self._activity_lock:
-                if self._active_calls:
+                # A silent restart must not discard a live session's Undo.
+                if self._active_calls or self._can_undo():
                     return
                 self._auto_restart_committed = True
             result = self.updates_restart()
@@ -607,8 +721,6 @@ class Api:
         except Exception:
             log("background scan FAILED\n" + traceback.format_exc())
         hardware.join()
-        self._prefetch()
-        self._emit("prefetched", {})
         # A silent restart must wait for startup reads and NVIDIA backup work.
         nvidia.join()
         self._startup_updates_ready = True
@@ -616,6 +728,9 @@ class Api:
     def _load_startup_specs(self):
         try:
             specs = self._cached("specs", self.specs)
+            with self._cachelock:
+                if self._cache.get("specs") is not specs:
+                    return
             startup_summary.save(specs)
             self._emit("specs", specs)
         except Exception:
@@ -644,12 +759,17 @@ class Api:
 
     @traced
     def toggle(self, key, want):
+        return self._toggle(key, want, single=True)
+
+    def _toggle(self, key, want, single=False):
         if type(want) is not bool:
             return {'ok': False, 'message': 'Choose on or off.'}
         t = self._tweaks().get(key)
         if not t:
             return {'ok': False, 'message': 'Unknown tweak.'}
         with tweak_undo.LOCK:
+            was_on = key in self._applied
+            before = self._history.snapshot(t) if self._history else None
             error = None
             try:
                 t.apply() if want else t.revert()
@@ -660,11 +780,17 @@ class Api:
                 self._applied.add(key)
             else:
                 self._applied.discard(key)
-            self._save_tray_count()
+            if single:
+                self._save_tray_count()
             if error or verified is None or verified != want:
                 return {'ok': False, 'applied': verified, 'message': error or
                         ('Could not verify the current setting.' if verified is None else
                          'The requested state did not read back. Windows may require a restart or enforce another policy.')}
+            if self._history:
+                self._history.remember(t, before)
+            if single:
+                self._record(t.name + (' · On' if verified else ' · Off'), {key: verified},
+                             restart=was_on != verified and getattr(t, 'needs_restart', False), reasons=[t.name])
             return {'ok': True, 'applied': verified}
 
     def _bulk_targets(self, targets, mode, operation_id=None):
@@ -673,11 +799,12 @@ class Api:
             return {'ok': False, 'message': 'Invalid tweak progress request.'}
         with tweak_undo.LOCK:
             failures = {}
+            previous = self._applied.copy()
             for completed, (key, want) in enumerate(targets.items(), 1):
                 self._emit('tweak_progress', {'operation': operation_id, 'key': key,
                            'phase': 'working', 'completed': completed - 1,
                            'total': len(targets)})
-                result = self.toggle(key, want)
+                result = self._toggle(key, want)
                 if not result.get('ok'):
                     failures[key] = result.get('message', 'Change failed.')
                 self._emit('tweak_progress', {'operation': operation_id, 'key': key,
@@ -692,6 +819,11 @@ class Api:
             for key, want in targets.items():
                 if applied.get(key) is None or applied[key] != want:
                     failures.setdefault(key, 'The final state could not be verified.')
+            if targets:
+                reasons = [self._tweaks()[key].name for key in targets if key not in failures
+                           and (key in previous) != applied[key] and getattr(self._tweaks()[key], 'needs_restart', False)]
+                self._record(f'Tweaks · {len(targets)-len(failures)} of {len(targets)} verified', applied,
+                             restart=bool(reasons), reasons=reasons)
             return {'ok': not failures, 'mode': mode, 'applied': applied,
                     'failed': list(failures), 'errors': failures}
 
@@ -709,12 +841,26 @@ class Api:
         if mode == 'revert':
             with tweak_undo.LOCK:
                 sessions = {id(t.undo): t.undo for t in tweaks.values()}
+                had_changes = any(s.records for s in sessions.values())
                 failures = {}
                 for session in sessions.values():
+                    restored = set(session.records)
                     failures.update(session.restore())
+                    if self._history:
+                        self._history.forget_session(tweaks.values(), restored - session.records.keys())
                 applied = {key: self._read_tweak(t) for key, t in tweaks.items()}
+                previous = self._applied
                 self._applied = {key for key, value in applied.items() if value is True}
                 self._save_tray_count()
+                if had_changes:
+                    # Reading all switches during undo must not dismiss unrelated
+                    # restart warnings for switches the user didn't touch.
+                    changed = {key: applied[key] for key in self._applied ^ previous if key in applied}
+                    reasons = [tweaks[key].name for key, value in changed.items()
+                               if value is not None and getattr(tweaks[key], 'needs_restart', False)]
+                    self._record('Some session changes could not be restored' if failures else
+                                 'Restored this session’s tweaks', changed,
+                                 restart=bool(reasons), reasons=reasons)
                 return {'ok': not failures, 'mode': mode, 'applied': applied,
                         'failed': list(failures), 'errors': failures}
         if mode not in ('all', 'recommended', 'defaults'):
@@ -808,29 +954,13 @@ class Api:
 
     @traced
     def refresh_all(self):
-        """Explicit re-read, for the Refresh button."""
+        """Refresh the overview. Detail tabs share live reads on demand."""
         with self._cachelock:
-            self._cache.clear()
-        threading.Thread(target=self._prefetch, daemon=True).start()
+            for key in list(self._cache):
+                if not key.startswith("nv:"):
+                    del self._cache[key]
+        threading.Thread(target=self._load_startup_specs, daemon=True).start()
         return True
-
-    def _prefetch(self):
-        """Warm the read-only pages in the background so they open instantly."""
-        try:
-            self._cached("specs", self.specs.__wrapped__.__get__(self, Api)
-                         if hasattr(self.specs, "__wrapped__") else self.specs)
-        except Exception:
-            pass
-        for name, _i, _f in sysinfo.SECTIONS:
-            try:
-                self.sysinfo_section(name)
-            except Exception:
-                pass
-        try:
-            self.bios_info()
-        except Exception:
-            pass
-        log("prefetch complete")
 
     def _warm_nvidia(self):
         """Silently re-read the machine's real NVIDIA state, in the background.
@@ -942,23 +1072,76 @@ class Api:
         return cleanup.summary()
 
     @traced
+    def temp_shortcut(self, enabled=None):
+        import temp_menu
+        return temp_menu.shortcut(enabled)
+
+    @traced
+    def folder_compression(self, operation, value=None, option=None):
+        with self._activity_lock:
+            if getattr(self, '_close_in_progress', False):
+                return {'ok': False, 'message': 'The app is closing.'}
+            if self._compression is None:
+                from folder_compression import FolderCompression
+                self._compression = FolderCompression()
+        result = self._compression.request(operation, value, option,
+            lambda: self._window.create_file_dialog(webview.FileDialog.FOLDER, allow_multiple=False),
+            lambda data: self._emit('folderprogress', data),
+            closing=lambda: getattr(self, '_close_in_progress', False))
+        if result.get("ok"):
+            if operation == "compact":
+                self._record("Windows compression · " + result["system"])
+            elif operation == "apply" and result.get("files"):
+                self._record(("Uncompressed" if result.get("undo") else "Compressed") +
+                             f' folder files · {result["files"]} changed')
+        return result
+
+    @traced
+    def scan_caches(self):
+        import cache_cleanup
+        try:
+            with self._cache_lock:
+                self._cache_review = None
+                report, self._cache_review = cache_cleanup.scan()
+                return report
+        except (ValueError, OSError) as exc:
+            return {"ok": False, "message": str(exc)}
+
+    def _cleanup_log(self, name, freed, skipped):
+        self._emit("cleanlog", {"name": name, "freed": cleanup.human(freed), "skipped": skipped})
+
+    @traced
+    def clean_caches(self, selected):
+        import cache_cleanup
+        try:
+            with self._cache_lock:
+                review, self._cache_review = self._cache_review, None
+                result = cache_cleanup.clean(selected, review, log=self._cleanup_log)
+            if result.get("ok"):
+                self._record("Advanced cleanup · Freed " + result["freed"])
+            return result
+        except (ValueError, OSError) as exc:
+            return {"ok": False, "message": str(exc)}
+
+    @traced
     def clean_run(self, selected):
         try:
-            sel = cleanup.resolve_categories(selected)
+            result = cleanup.clean_categories(selected, self._cleanup_log)
+            if result.get("ok"):
+                self._record("Disk cleanup · Freed " + result["freed"])
+            return result
         except ValueError as exc:
             return {"ok": False, "message": str(exc)}
-        freed, skipped, per = cleanup.clean(
-            sel, log=lambda n, f, s: self._emit(
-                "cleanlog", {"name": n, "freed": cleanup.human(f),
-                             "skipped": s}))
-        return {"ok": True, "freed": cleanup.human(freed), "skipped": skipped}
 
     # --------------------------------------------------------- drivers
     @traced
     def device_inventory(self):
         # Keep this out of startup, overview and the separate GPU tray worker.
-        from device_inventory import devices, grouped
-        rows = grouped(devices())
+        rows = self._device_updates.inventory()
+        if self._maintenance:
+            import maintenance
+            self._maintenance.device_errors = sum(row.get('count', 1) for row in rows
+                                                  if maintenance.device_problem(row))
         for row in rows:
             if row['group'] == 'Graphics' and 'nvidia' in (row['provider'] or '').casefold():
                 row['displayVersion'] = drivers.nvidia_marketing_version(row['version'])
@@ -983,8 +1166,32 @@ class Api:
         return self._device_updates.stop_scan()
 
     @traced
-    def scan_device_drivers(self):
-        return self._device_action('scan')
+    def scan_device_drivers(self, automatic=False):
+        return self._device_action('scan', automatic=automatic is True)
+
+    @traced
+    def refresh_driver_sources(self, token):
+        return self._device_updates.refresh_windows(token)
+
+    @traced
+    def finish_driver_refresh(self, token):
+        return self._device_updates.complete_refresh(token)
+
+    @traced
+    def export_driver_list(self):
+        folders = self._window.create_file_dialog(webview.FileDialog.FOLDER, allow_multiple=False)
+        if not folders:
+            return {'cancelled': True}
+        try:
+            return {'ok': True, 'path': driver_updates.export_inventory(folders[0])}
+        except OSError:
+            return {'ok': False, 'message': 'Couldn’t save the driver list. Try another folder.'}
+
+    @traced
+    def backup_device_driver(self, key):
+        if not is_admin():
+            return {'ok': False, 'message': 'Administrator access is required to back up a driver.'}
+        return self._device_action('backup', key)
 
     @traced
     def install_device_driver(self, key):
@@ -992,7 +1199,19 @@ class Api:
             return {'ok': False, 'message': 'Administrator access is required. Use Windows Update to install this driver.'}
         return self._device_action('install', key)
 
-    def _device_action(self, action, key=None):
+    @traced
+    def uninstall_device_driver(self, key):
+        if not is_admin():
+            return {'ok': False, 'message': 'Administrator access is required to uninstall a driver.'}
+        return self._device_action('uninstall', key)
+
+    @traced
+    def rollback_device_driver(self, key):
+        if not is_admin():
+            return {'ok': False, 'message': 'Administrator access is required to restore a driver.'}
+        return self._device_action('rollback', key)
+
+    def _device_action(self, action, key=None, *, automatic=False):
         # Bridge calls already run on workers. Keep a job visible across navigation
         # and prevent the unattended app updater from interrupting servicing.
         controller = self._device_updates
@@ -1000,16 +1219,30 @@ class Api:
             if controller.action or getattr(self, '_close_in_progress', False):
                 return {'ok': False, 'message': 'A driver operation is already in progress or the app is closing.'}
             controller.action = action
+            if action != 'backup':
+                controller.cancel_refresh()
             controller.cancel.clear()
         job = 'device-drivers'
         status = 'Checking Windows Update' if action == 'scan' else 'Checking the selected driver'
         try:
             self._job_new(job, 'device-drivers', status)
-            def progress(line):
-                self._job_update(job, line=line, cancellable=action == 'scan')
+            def progress(line, **fields):
+                self._job_update(job, line=line, cancellable=action == 'scan', **fields)
             progress(status)
             try:
-                result = controller.scan() if action == 'scan' else controller.install(key, progress)
+                if action == 'scan':
+                    result = controller.scan(progress, automatic=automatic, quick=automatic)
+                elif action == 'backup':
+                    result = controller.backup(key, progress)
+                elif action == 'uninstall':
+                    result = controller.uninstall(key, progress)
+                elif action == 'rollback':
+                    result = controller.rollback(key, progress)
+                else:
+                    result = controller.install(key, progress)
+                    for index, row in enumerate(result.get('driverProgress', []), 1):
+                        if row.get('install') != 'installed':
+                            log(f"Driver {index}: {row.get('install')} · {row.get('detail','')[:240]}")
             except driver_updates.DriverError as exc:
                 result = {'ok': False, 'message': str(exc),
                           'cancelled': isinstance(exc, driver_updates.Cancelled)}
@@ -1017,6 +1250,13 @@ class Api:
                 log('Windows driver operation failed\n' + traceback.format_exc())
                 result = {'ok': False, 'message': 'Could not finish the driver operation. Check Windows Update.'}
             state = 'done' if result['ok'] else 'cancelled' if result.get('cancelled') else 'error'
+            if action in ('install', 'uninstall', 'rollback') and (result['ok'] or result.get('installedCount')
+                                                      or result.get('reboot') or result.get('shutdown')):
+                self._record("Driver removed" if action == 'uninstall' else
+                             "Driver rollback · " + result['message'] if action == 'rollback' else
+                             "Driver updates · " + result['message'], restart=result.get('reboot'),
+                             shutdown=result.get('shutdown'), reasons=result.get('restartDevices') or
+                             [{'install': 'Driver updates', 'uninstall': 'Driver removal', 'rollback': 'Driver rollback'}[action]])
             # Keep the single-use choices and device details out of the job log.
             self._job_finish(job, state, line=result.get('message', 'Driver check complete'))
             return result
@@ -1060,16 +1300,8 @@ class Api:
         follows it through the job registry."""
         if getattr(self, '_driver_offers', {}).get(idx) != (url, vendor):
             return {"started": False, "message": "Check for driver updates again."}
-        jobkey = "driver:" + str(idx)
-        with self._jobslock:
-            existing = self._jobs.get(jobkey)
-            if existing and existing.get("state") == "running":
-                return {"started": False, "job": dict(existing)}
-        self._job_new(jobkey, "driver", "Driver download", indeterminate=False)
-        self._dl_cancel.discard(jobkey)
-        threading.Thread(target=self._run_download,
-                         args=(url, vendor, jobkey), daemon=True).start()
-        return {"started": True, "key": jobkey}
+        return self._start_worker("driver:" + str(idx), "driver", "Driver download",
+                                  self._run_download, url, vendor)
 
     def _run_download(self, url, vendor, jobkey):
         try:
@@ -1261,19 +1493,11 @@ reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender Security Center\No
     @traced
     def app_install(self, app_id):
         """Install one catalogue app as a background job."""
-        jobkey = "app:" + str(app_id)
-        with self._jobslock:
-            existing = self._jobs.get(jobkey)
-            if existing and existing.get("state") == "running":
-                return {"started": False, "job": dict(existing)}
         entry = apps.by_id(app_id)
         if not entry:
             return {"started": False, "error": "Unknown app."}
-        self._job_new(jobkey, "app", entry["name"], indeterminate=False)
-        self._dl_cancel.discard(jobkey)
-        threading.Thread(target=self._run_app_install,
-                         args=(app_id, jobkey), daemon=True).start()
-        return {"started": True, "key": jobkey}
+        return self._start_worker("app:" + app_id, "app", entry["name"],
+                                  self._run_app_install, app_id)
 
     # Stops RTSS, then runs RivaTuner Statistics Server's own uninstaller
     # silently. Reading the UninstallString from the registry means this keeps
@@ -1473,21 +1697,41 @@ if ($e -and $e.UninstallString) {
     # (running/done/error/cancelled), an optional 0..1 progress, a short
     # status line and, when finished, a result payload.
 
+    def _start_worker(self, key, kind, label, worker, *args):
+        existing = self._job_new(key, kind, label, indeterminate=False)
+        if existing:
+            return {"started": False, "job": existing}
+        try:
+            threading.Thread(target=worker, args=(*args, key), daemon=True).start()
+        except RuntimeError:
+            message = "Couldn’t start this task. Please try again."
+            self._job_finish(key, "error", {"ok": False, "message": message}, message)
+            return {"started": False, "message": message}
+        return {"started": True, "key": key}
+
     def _job_new(self, key, kind, label, indeterminate=True):
+        """Reserve this key atomically. Return a snapshot only if it was already running."""
         job = {"key": key, "kind": kind, "label": label, "state": "running",
                "progress": None if indeterminate else 0.0,
                "line": "", "result": None, "cancellable": True,
                "started": time.time(), "elapsed": 0}
         with self._jobslock:
+            existing = self._jobs.get(key)
+            if existing and existing["state"] == "running":
+                return {k: v for k, v in existing.items() if k != "_sent"}
+            if kind in ("app", "driver"):
+                self._dl_cancel.discard(key)
             self._jobs[key] = job
         self._emit("job", dict(job))
         # A throttled update can swallow the last line of a burst, and a tool
         # that then goes quiet for minutes (DISM) leaves the page looking
         # frozen. This re-sends the current state once a second so the elapsed
         # timer keeps moving and the newest line always lands.
-        threading.Thread(target=self._job_heartbeat, args=(key, job),
-                         daemon=True).start()
-        return job
+        try:
+            threading.Thread(target=self._job_heartbeat, args=(key, job), daemon=True).start()
+        except RuntimeError:
+            # Progress events still work if the optional elapsed-time ticker cannot start.
+            log("Could not start job timer for " + key)
 
     def _job_heartbeat(self, key, original):
         while True:
@@ -1612,7 +1856,8 @@ if ($e -and $e.UninstallString) {
                            "'TechLoungeTweaks' -RestorePointType "
                            "'MODIFY_SETTINGS'"])
             low = (out or "").lower()
-            if rc == 0:
+            if rc == 0 and "already been created" not in low and "1440" not in low:
+                self._record("Created a Windows restore point")
                 return {"ok": True, "message": "Restore point created."}
             if "already been created" in low or "1440" in low:
                 # Windows refuses more than one restore point per 24 hours
@@ -1758,16 +2003,10 @@ if ($e -and $e.UninstallString) {
     def resource_task(self, key):
         """Start a repair scan as a background job. Returns immediately; the
         UI follows it through the job registry / 'job' events."""
-        jobkey = "res:" + key
-        with self._jobslock:
-            existing = self._jobs.get(jobkey)
-            if existing and existing.get("state") == "running":
-                return {"started": False, "job": dict(existing)}
-        self._job_new(jobkey, "resource",
-                      self._RES_LABELS.get(key, key), indeterminate=False)
-        threading.Thread(target=self._run_resource, args=(key, jobkey),
-                         daemon=True).start()
-        return {"started": True, "key": jobkey}
+        if key not in self._RES_LABELS:
+            return {"started": False, "error": "Unknown repair tool."}
+        return self._start_worker("res:" + key, "resource", self._RES_LABELS[key],
+                                  self._run_resource, key)
 
     def _run_resource(self, key, jobkey):
         """Runs on a worker thread. EVERY exit path must finish the job with a
@@ -1978,15 +2217,6 @@ def _clean(d):
     return d
 
 
-def relaunch_as_admin():
-    try:
-        ctypes.windll.shell32.ShellExecuteW(
-            None, "runas", sys.executable,
-            " ".join(f'"{a}"' for a in sys.argv), None, 1)
-    except Exception:
-        pass
-
-
 WEBVIEW2_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 
@@ -2093,15 +2323,26 @@ def main():
     if not require_webview2():
         return
 
+    with serve_ui(here("web"), webview.settings['DEFAULT_HTTP_PORT']) as address:
+        api = _show_dashboard(address)
+    if getattr(api, '_shutdown_complete', False):
+        api._updates.finish_restart()
+
+
+def _show_dashboard(address):
     log("=" * 50)
     log(f"start: frozen={getattr(sys, 'frozen', False)} exe={sys.executable}")
+    from maintenance import Maintenance
+    from driver_recovery import DriverRecovery
+    import switch_history
     api = Api()
+    api._history = switch_history
+    api._device_updates.recovery = DriverRecovery()
+    api._maintenance = Maintenance()
     window = webview.create_window(
         "Tech Lounge Tweaks",
-        create_ui_app(here("web")),
+        address,
         js_api=api,
-        # Keep the existing origin so saved themes survive the asset URL change.
-        http_port=webview.settings['DEFAULT_HTTP_PORT'],
         width=1380, height=900, min_size=(640, 420),
         resizable=True,
         hidden=True,
@@ -2132,10 +2373,11 @@ def main():
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
         (prev + " " if prev else "") + "--no-sandbox --disable-gpu-sandbox").strip()
 
+    if _runtime:
+        _runtime.join()
     log("starting webview…")
     webview.start(gui="edgechromium", private_mode=False, debug=False)
-    if getattr(api, '_shutdown_complete', False):
-        api._updates.finish_restart()
+    return api
 
 
 if __name__ == "__main__":

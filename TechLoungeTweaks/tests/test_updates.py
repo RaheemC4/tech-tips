@@ -19,6 +19,39 @@ class Response(io.BytesIO):
 
 
 class UpdatesTests(unittest.TestCase):
+    def test_failed_refresh_never_applies_previous_offers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = updates.UpdateManager(temp)
+            manager.automatic = True
+            manager.offers = {'dlss': {'version': 'old'}}
+            with patch.object(manager, '_load', side_effect=OSError('inventory unavailable')), \
+                 patch.object(manager, 'apply_all') as apply:
+                manager._check(automatic=True)
+            apply.assert_not_called()
+            self.assertFalse(manager.offers)
+            self.assertFalse(manager.status()['checking'])
+            self.assertIn('inventory unavailable', manager.status()['message'])
+            self.assertFalse(manager.apply_all()['ok'])
+
+    def test_independent_publishers_can_answer_while_one_is_slow(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = updates.UpdateManager(temp)
+            barrier = threading.Barrier(2)
+            both = threading.Event()
+            daemon = []
+            pair = [tool['repo'] for tool in updates.TOOLS.values() if 'repo' in tool][:2]
+            def publisher(repo):
+                daemon.append(threading.current_thread().daemon)
+                if repo in pair:
+                    barrier.wait(timeout=1)
+                    both.set()
+                raise OSError('offline')
+            with patch.object(updates, 'release', side_effect=publisher):
+                manager._check(include_app=False)
+            self.assertTrue(both.is_set())
+            self.assertTrue(all(daemon))
+            self.assertEqual([row['id'] for row in manager.status()['items']], list(updates.TOOLS))
+
     def test_versions_do_not_downgrade_or_compare_as_strings(self):
         self.assertGreater(updates.version('v1.10'), updates.version('1.9'))
         self.assertEqual(updates.version('v6.3.0'), updates.version('6.3'))

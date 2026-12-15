@@ -247,14 +247,14 @@ def verify_release():
 
 
 def replace_archive(pending, destination):
-    """Keep the previous ZIP intact when Windows/cloud sync blocks replacement."""
+    """Keep the previous installer or ZIP intact if Windows blocks replacement."""
     for attempt in range(5):
         try:
             os.replace(pending, destination)
             return
         except PermissionError:
             if attempt < 4:
-                print('Windows is holding the ZIP; retrying shortly...', flush=True)
+                print(f'Windows is holding {destination.name}. Retrying shortly...', flush=True)
                 time.sleep(attempt + 1)
     # Some cloud placeholders allow renaming but reject replacing in place.
     # Never truncate the existing ZIP or remove it before the new one is ready.
@@ -270,15 +270,15 @@ def replace_archive(pending, destination):
             try:
                 os.replace(backup, destination)
             except OSError:
-                raise RuntimeError(f'ZIP replacement blocked. Previous ZIP is safe at {backup}; '
-                                   f'new ZIP is at {pending}. Close ZIP viewers or pause folder sync and retry.') from exc
-        raise RuntimeError(f'Windows blocked ZIP replacement. Previous ZIP retained; new ZIP is at {pending}. '
-                           'Close ZIP viewers or pause folder sync and run the BAT again.') from exc
+                raise RuntimeError(f'Replacement blocked. Previous file is safe at {backup}. '
+                                   f'The new file is at {pending}. Close any viewers and retry.') from exc
+        raise RuntimeError(f'Windows blocked replacement of {destination}. Previous file retained. '
+                           f'The new file is at {pending}. Close any viewers and run the BAT again.') from exc
     if moved:
         try:
             backup.unlink()
         except OSError:
-            print(f'Updated ZIP saved. Windows still holds the old backup: {backup}')
+            print(f'Updated {destination.name}. Windows still holds the old backup at {backup}')
 
 
 def prepare(background_only=False):
@@ -353,8 +353,12 @@ def prepare(background_only=False):
         print('DEFERRED: native screenshot refresh; retaining the previously captured companion image.', flush=True)
     else:
         run([built / 'TechLounge.exe', '--preview', APP / 'docs/companion.png'])
-    setup = build_installer(built, APP / 'TechLoungeTweaks-Setup.exe')
-    check_installer(setup, None if background_only else APP / 'docs/installer.png')
+    # Keep the last usable setup intact while the compiler writes the stub,
+    # appends the payload and checks the resulting executable.
+    setup = APP / 'TechLoungeTweaks-Setup.exe'
+    staged = build_installer(built, APP / 'src/build/installer' / (uuid.uuid4().hex + '.exe'))
+    check_installer(staged, None if background_only else APP / 'docs/installer.png')
+    replace_archive(staged, setup)
     for relative in re.findall(r'!\[[^\]]*\]\((docs/[^)]+)\)', readme.read_text(encoding='utf-8')):
         if not (APP / relative).is_file():
             raise RuntimeError(f'README screenshot missing: {relative}')

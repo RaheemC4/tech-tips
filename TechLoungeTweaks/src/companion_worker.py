@@ -100,10 +100,20 @@ def execute(action, payload, emit):
         return {'plans': plans()}
     if action == 'power':
         return select_plan(payload)
+    if action == 'clear-temp':
+        if payload is not None:
+            raise ValueError('Temporary cleanup does not accept a path or selection.')
+        import cleanup
+        return cleanup.clear_temp()
     if action == 'scan':
         import cleanup
         return cleanup.summary()
-    if action not in ('clean', 'restore', 'connection', 'drivers'):
+    if action == 'clean':
+        import cleanup
+        def log(name, freed, skipped):
+            emit({'event': 'cleanlog', 'data': {'name': name, 'freed': cleanup.human(freed), 'skipped': skipped}})
+        return cleanup.clean_categories(payload, log)
+    if action not in ('restore', 'connection', 'drivers'):
         raise ValueError('Unknown quick action')
     from main import Api
     api = Api.__new__(Api)
@@ -135,10 +145,6 @@ def execute(action, payload, emit):
         path = drivers.download(gpu['url'], gpu['vendor'], progress)
         drivers.open_installer(path, gpu['vendor'], status=label)
         return {'message': 'Driver installer opened.'}
-    if action == 'clean':
-        import cleanup
-        cleanup.resolve_categories(payload)  # Validate before any deletion.
-        return api.clean_run(payload)
     return {'restore': api.restore_point,
             'connection': api.nettest, 'drivers': api.check_drivers}[action]()
 
@@ -160,11 +166,27 @@ def entry(args):
     payload = request['value']
     path = '\\\\.\\pipe\\' + pipe_name
     ctypes.windll.kernel32.WaitNamedPipeW(path, 10000)
-    with open(path, 'wb', buffering=0) as stream:
+    with open(path, 'r+b' if action == 'readings' else 'wb', buffering=0) as stream:
         def emit(data):
             stream.write((json.dumps(data, allow_nan=False) + '\n').encode('utf-8'))
+        if action == 'readings':
+            # The visible Home tab owns the worker. A single byte requests a
+            # new sample and closing the pipe ends the wait immediately.
+            import health_readings
+            try:
+                while True:
+                    reading = health_readings.snapshot(usage=False)
+                    for item in reading.pop('temperatures'):
+                        key = 'cpu' if item['name'] == 'Processor' else 'gpu'
+                        reading.setdefault(key, item['degrees'])
+                    emit({'data': reading})
+                    if stream.read(1) != b'\x01':
+                        break
+            except OSError:
+                pass  # The popup closed during a read or write.
+            return 0
         try:
-            if action == 'clean':
+            if action in ('clean', 'clear-temp'):
                 identity = subprocess.run(['whoami.exe', '/user', '/fo', 'csv', '/nh'], capture_output=True,
                                           text=True, creationflags=0x08000000, timeout=10, check=True)
                 sid = next(csv.reader(identity.stdout.splitlines()))[1]

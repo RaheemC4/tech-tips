@@ -1,12 +1,17 @@
-"""Keep separate app/tray updater processes from replacing the same inventory."""
+"""Serialise writes to shared files across dashboard and tray processes."""
 from contextlib import contextmanager
 import os
+import time
+
+
+def update_lease(root):
+    return file_lease(root / 'update.lock')
 
 
 @contextmanager
-def update_lease(root):
-    root.mkdir(parents=True, exist_ok=True)
-    with (root / 'update.lock').open('a+b') as stream:
+def file_lease(path, timeout=0):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('a+b') as stream:
         stream.seek(0, 2)
         if not stream.tell():
             stream.write(b'\0')
@@ -20,10 +25,15 @@ def update_lease(root):
             import fcntl
             lock = lambda: fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             unlock = lambda: fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
-        try:
-            lock()
-        except OSError as exc:
-            raise RuntimeError('Another updater is running. Updates will retry automatically.') from exc
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                lock()
+                break
+            except OSError as exc:
+                if time.monotonic() >= deadline:
+                    raise RuntimeError('Another updater is running. Updates will retry automatically.') from exc
+                time.sleep(0.01)
         try:
             yield
         finally:

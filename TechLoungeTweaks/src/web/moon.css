@@ -116,6 +116,48 @@ body{background:#0c0e14;font-family:Inter,"Segoe UI",sans-serif;--glass:#161920;
 #ring{transition:none;filter:drop-shadow(0 0 4px #4294ff88)}
 #page-home .moon-copy h3{display:flex;gap:9px;align-items:center;font-size:clamp(21px,2.6cqw,32px);letter-spacing:-.04em}
 #page-home #scoreNote{color:#d0def5;font-size:14px;margin:5px 0 16px!important;text-align:left}
+.maintenance-bar{display:flex;align-items:center;gap:8px;margin:14px 0 10px;flex-wrap:wrap}
+#page-home .maintenance-bar h3{margin:0 auto 0 0}
+.maintenance-bar button.btn,.maintenance button.btn{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:6px 12px;font-size:13px;white-space:nowrap}
+.maintenance-bar svg{width:17px;height:17px;color:var(--accent)}
+.maintenance-bar .attention svg{color:var(--warn)}
+.modal-card.maintenance{display:flex;flex-direction:column;width:min(600px,94vw);height:min(640px,92vh);overflow:hidden;padding:18px 22px}
+.maintenance :is(h2,h3,p){margin:0}
+.maintenance h2{font-size:23px;letter-spacing:-.03em}
+.maintenance h3{font-size:16px;margin:18px 0 7px}
+.maintenance p{font-size:14px;color:var(--muted);line-height:1.45}
+.care-head,.care-line{display:flex;align-items:center;gap:16px;justify-content:space-between}
+.care-head{padding-bottom:10px;gap:8px;flex-wrap:wrap}
+.care-head h2{margin-right:auto}
+.care-line{padding:12px 0;border-top:1px solid var(--stroke);overflow-wrap:anywhere}
+.care-line strong{display:block;margin-bottom:5px;font-size:15px}
+.care-pages{--tab-gap:4px;display:flex;gap:var(--tab-gap);background:#0d101980;padding:4px;border-radius:13px;margin:4px 0 10px}
+.care-pages button.btn{flex:1;justify-content:center;color:var(--muted);background:transparent;border:1px solid transparent}
+.care-pages button.btn:hover{color:var(--text);background:var(--stroke)}
+.care-pages button.btn[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--text);border-color:var(--accent)}
+#careBody{min-height:0;overflow:auto;padding:4px;scrollbar-gutter:stable}
+#careBody>:first-child{margin-top:0;border-top:0}
+#careBody>p+.care-line,.maintenance .care-foot,.maintenance .care-empty{margin-top:14px}
+.care-notice{display:flex;gap:12px;padding:13px 15px;background:color-mix(in srgb,var(--warn) 9%,transparent);border-radius:12px;margin-bottom:12px;overflow-wrap:anywhere}
+.care-notice svg{height:20px;width:20px;flex:none;color:var(--warn)}
+.care-notice p{margin-top:4px}
+.care-notice p:first-of-type{color:var(--text);font-weight:550}
+.pc-readings{display:grid;grid-template-columns:repeat(3,1fr);align-items:center;gap:3px;margin:5px 0 9px;padding:10px 0;border-radius:12px;background:var(--stroke);font-size:13px;font-variant-numeric:tabular-nums}
+.pc-readings>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:4px 6px;padding:0 5px}
+.pc-readings>div+div{border-left:1px solid var(--stroke)}
+.pc-readings span{color:var(--muted);font-weight:550}
+.pc-readings strong{font-size:15px}
+.pc-readings small{color:var(--accent);font-size:13px;font-weight:600;white-space:nowrap}
+@media(max-width:700px){
+  .modal-card.maintenance{padding:12px}
+  .care-pages button.btn,.maintenance-bar button.btn{padding:6px}
+  .care-line{gap:8px;flex-wrap:wrap}
+  .care-line>div{flex:1 1 180px}
+}
+@media(max-height:700px) {
+  .maintenance .care-line{padding:9px 0}
+  .maintenance h3{margin-top:12px}
+}
 .overview-title,.home-grid h3{font-size:16px;letter-spacing:-.025em;margin:19px 0 11px}
 #page-home #quickRow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
 .shortcut{display:flex;align-items:center;gap:10px;min-height:clamp(62px,9vh,96px);background:#15181f;border:1px solid var(--stroke);border-radius:14px;font:550 13px Inter;color:var(--text);padding:10px 13px;cursor:pointer;transition:background .18s,transform .18s;text-align:left}
@@ -136,8 +178,11 @@ body{background:#0c0e14;font-family:Inter,"Segoe UI",sans-serif;--glass:#161920;
 #bulkStatus>span:last-child{display:inline-block;animation:arrive .18s var(--ease)}
 #bulkStatus{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:30;max-width:min(500px,80vw);border:1px solid #799fff46;background:#17243cf7;padding:13px 18px;border-radius:14px;color:#e0eaff;box-shadow:0 8px 28px #0004;font-size:13px;pointer-events:none;animation:arrive .2s ease-out}
 @keyframes arrive{from{opacity:.25;translate:0 4px}}
-#recommendDialog,#presetReview{border:1px solid var(--stroke);border-radius:18px;color:var(--text);background:#15181f;overflow:clip;margin:auto}
-#recommendDialog{width:min(486px,94vw);padding:0;max-height:95vh;overflow:auto}
+#recommendDialog,#presetReview{border:1px solid var(--stroke);border-radius:18px;color:var(--text);background:var(--surface);overflow:clip;margin:auto}
+#recommendDialog{
+  width:min(510px,calc(100vw - 24px));padding:0;
+  max-width:none;max-height:none;background:var(--sheet);border-color:var(--sheet-edge)
+}
 #recommendDialog[open]{animation:arrive .23s var(--ease)}
 #recommendDialog::backdrop{background:#050710b8;backdrop-filter:blur(6px)}
 #recommendDialog .review-top{padding-bottom:18px}
@@ -153,6 +198,30 @@ body{background:#0c0e14;font-family:Inter,"Segoe UI",sans-serif;--glass:#161920;
 .review-footer .btn{font:550 13px Inter;padding:12px 15px}
 .review-link,.disclosure,.pick{font:inherit;cursor:pointer;border:0;background:none}
 .review-link{margin-right:auto;color:#89b8ff;font-size:13px}
+#recommendDialog .review-footer{position:static;flex-wrap:wrap;gap:10px}
+#recommendDialog .review-link{min-height:36px}
+#recommendDialog .review-footer button{white-space:nowrap}
+/* Keep all five consequences and every action together, even when Windows
+   scaling leaves only 360 logical pixels of height. */
+@media(max-height:530px),(max-width:540px){
+  #recommendDialog .review-top{display:flex;align-items:center;gap:14px;padding:14px 19px}
+  #recommendDialog .review-top img{width:32px;margin:0}
+  #recommendDialog .review-top h2{font-size:21px}
+  #recommendDialog .remaining,#recommendDialog .remaining:last-of-type{margin:9px 18px}
+  #recommendDialog ul{padding:10px 18px;gap:clamp(5px,1.9vh,10px)}
+  #recommendDialog .review-footer{padding:10px 15px}
+  #recommendDialog .review-footer button{padding:9px 12px}
+  #recommendDialog .review-footer .review-link{padding-inline:2px}
+}
+@media(max-height:390px){
+  #recommendDialog .review-top{padding-block:10px}
+  #recommendDialog ul{gap:5px;padding-block:6px}
+  #recommendDialog .review-footer{padding-block:7px}
+}
+@media(max-width:450px){
+  #recommendDialog .review-link{flex-basis:100%;justify-content:center}
+  #recommendDialog .review-footer{justify-content:center;gap:4px}
+}
 #scroll:has(#page-presets.show #presetReview:not(:empty)){padding-bottom:0}
 #presetReview{max-width:856px}
 .review-choices{padding:0 26px}

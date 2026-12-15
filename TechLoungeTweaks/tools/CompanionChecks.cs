@@ -11,7 +11,7 @@ namespace TechLounge {
 static class CompanionChecks {
     [STAThread] static int Main(string[] args){
         PopupDpi.Enable();
-        try {CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
+        try {CheckTempNotice();CheckDashboardLaunch();CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
         Application.EnableVisualStyles();int code=1;var watch=Stopwatch.StartNew();
         using(var tray=new Tray(false,connectToShell:false))using(var timer=new Timer{Interval=100}){
             foreach(string field in new[]{"icon","quit","apply","reopen","exitWindows","updateTimer","driverWatch"})
@@ -40,6 +40,32 @@ static class CompanionChecks {
             timer.Start();Application.Run(tray);
         }return code;
     }
+    static void CheckTempNotice(){
+        var data=new Dictionary<string,object>{{"files",1L},{"skipped",95}};
+        if(TempNotice.Message(data)!="1 temporary file cleared")throw new Exception("Wrong file count");
+        data["files"]=0L;
+        if(TempNotice.Message(data)!="0 temporary files cleared")throw new Exception("Wrong empty cleanup message");
+        data["files"]=27L;
+        using(var notice=new TempNotice(TempNotice.Message(data))){
+            if(notice.Text!="27 temporary files cleared" || notice.ShowInTaskbar ||
+                notice.FormBorderStyle!=FormBorderStyle.None || notice.Controls.Count!=0)
+                throw new Exception("Expected a compact result without a prompt");
+            using(var bitmap=new Bitmap(notice.Width,notice.Height))notice.DrawToBitmap(bitmap,notice.ClientRectangle);
+        }
+        if(TempNotice.Message(new Dictionary<string,object>{{"error","denied"}}).Contains("cleared"))
+            throw new Exception("A failure cannot claim a successful cleanup");
+    }
+
+    static void CheckDashboardLaunch(){
+        var file=Path.Combine(Program.Here,"TechLoungeTweaks.exe");
+        var launch=Dashboard.Launch(file,false);
+        if(launch.FileName!=file || launch.Arguments!="" || launch.WorkingDirectory!=Program.Here ||
+           !launch.UseShellExecute || launch.Verb!="runas" || Dashboard.Launch(file,true).Arguments!="--updates")
+            throw new Exception("Dashboard launch must request Windows permission directly");
+        if(Dashboard.Find(Path.Combine(Program.Here,"other","TechLoungeTweaks.exe"))!=IntPtr.Zero)
+            throw new Exception("Matched a dashboard from a different installation");
+    }
+
     static void CheckDriverLinks(){
         foreach(string bad in new[]{"http://www.nvidia.com/a", "https://nvidia.com.evil.test/a", "https://user@nvidia.com/a", "https://nvidia.com:444/a", "file:///C:/driver.exe"})
             if(DriverLinks.IsOfficial(bad,"NVIDIA"))throw new Exception("Unsafe GPU link accepted: "+bad);
@@ -51,6 +77,14 @@ static class CompanionChecks {
         var flags=BindingFlags.Instance|BindingFlags.NonPublic;
         using(var tray=new Tray(true))using(var popup=new Popup(tray)){
             popup.CreateControl();
+            var open=(GlassButton)typeof(Popup).GetField("openFooter",flags).GetValue(popup);
+            popup.ShowOpening(true);
+            popup.Render();
+            if(!open.Busy || open.Text!="Opening…" || open.LeadingIcon!="refresh")
+                throw new Exception("Dashboard launch feedback was lost on refresh");
+            popup.ShowOpening(false);
+            if(open.Busy || open.Text!="Open app" || open.LeadingIcon!="")
+                throw new Exception("Dashboard launch feedback did not reset");
             foreach(int dpi in new[]{96,120,144,192,240}){
                 var message=Message.Create(popup.Handle,0x02E0,new IntPtr(dpi|(dpi<<16)),IntPtr.Zero);
                 typeof(Popup).GetMethod("WndProc",flags).Invoke(popup,new object[]{message});

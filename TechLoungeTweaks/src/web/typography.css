@@ -1,0 +1,49 @@
+/* Manrope for reading, Inter for headings and controls. Both are packaged locally. */
+@font-face{font-family:Manrope;src:url(manrope-latin.woff2) format('woff2');font-weight:400 800;font-display:swap}
+:root{
+  --reading:Manrope,Inter,"Segoe UI",sans-serif;
+  --copy-size:14px;
+  --meta-size:13px;
+}
+body,dialog{font-family:var(--reading);font-weight:520;font-size:var(--copy-size);font-synthesis:none}
+h1,h2,h3,h4,.btn,.nav,.logo,.score,.shortcut,.page-label,.pin-row,.setting-row,
+#grade,#netPercent,#netMetrics>div>b,.drv-versions,.drv-rows summary,.clean-size,.windows-label{
+  font-family:Inter,"Segoe UI",sans-serif
+}
+#main .windows-overview h2,#windowsVersion,#windowsActivationStatus{font-family:var(--reading)}
+/* Keep continuous copy comfortably spaced, including inside compact panels. */
+#pagehead #psub,#specs .specrow,.shortcut small,#tweakGrid :is(.desc,.risk),#presetsList .bulkbtn .bd,
+#recommendDialog .remaining,#deviceDrivers p,#deviceDrivers article small,.utility-list p,.utility-intro p,
+.app-description,.app-status,.apps-note,.apps-note p,.utility-note,.change-option p,.change-option small,
+.extra-tool p,.tool-versions,.bundled-note,#netTweakGrid p,.modal-card p,.modal-card li,
+#matches small,.setting-row small,.clean-copy>span,.tool-directory button small,
+#updateProgress,#updateSummary,#updateChecked,.update-label,#restartNote,.bulkstatus {
+  font-family:var(--reading);font-weight:525;letter-spacing:normal;line-height:1.45
+}
+#pagehead #psub,#tweakGrid :is(.desc,.risk),#presetsList .bulkbtn .bd,#recommendDialog .remaining,
+.utility-list p,.utility-intro p,.change-option p,.app-description,.apps-note p,
+#deviceDrivers p,.modal-card p,.modal-card li,.clean-copy>span,.utility-note,#windowsInfo p{font-size:var(--copy-size)}
+#deviceDrivers article small,#deviceDrivers small,.drv-dialog small,.drv-versions,.drv-extra,.drv-columns,
+#cleanCount,.clean-size>span,#cleanEmpty>div,#diskUsage,.clean-kicker,.change-option small,
+#netMetrics>div>span,#netReport,#connRows,#page-home .shortcut small,.tool-directory button small,
+#matches small,.setting-row small,.extra-tool p,.tool-versions,.bundled-note,#restartNote,#updateChecked,
+#updateProgress,#updateOperation,.update-label,#updateSummary,.apps-note summary,.app-status,.bulkstatus,
+#nvSettings .nvrow :is(.nvcur,.nvval),.modecard .modego,#windowsInfo small{font-size:var(--meta-size)}
+#netTweakGrid p{font-size:13.5px}
+#nvSettings .nvname{font-size:14px}
+#nvSettings .nvhead :is(.nvcur,.nvval){font-size:12px}
+#appsBody .badge,.modecard .badge.on{font-size:12px;letter-spacing:.03em}
+#navlist .kicker{font-size:12px;letter-spacing:.09em}
+#find kbd{font-size:12px}
+div.drv-columns{font-size:var(--meta-size)}
+#matches button{font-family:var(--reading);font-size:15px;font-weight:620}
+#matches small{color:var(--muted)}
+#deviceDrivers :is(article,.drv-extra) .btn,.app-actions .btn,
+#page-generic .change-option .btn{font-size:13px}
+#page-generic .btn,.modal-card .btn{font-weight:555}
+#page-generic .alpine-band p{font-size:14.5px;font-weight:550}
+.modal-card :is(p,li),#tweakGrid .desc,#netTweakGrid p,.app-description{overflow-wrap:anywhere}
+@media(max-width:1100px),(max-height:720px){
+ :root{--copy-size:13.5px}
+ #netTweakGrid p{font-size:13px}
+}

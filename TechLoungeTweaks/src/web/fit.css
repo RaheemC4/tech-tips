@@ -1,0 +1,152 @@
+/* Use the available logical size. Windows already scales the WebView for DPI. */
+@media(max-height:740px),(max-width:1080px) {
+  body{--space:clamp(14px,2vw,25px);--gap:12px}
+  #page-home .moon-banner{height:clamp(134px,22vh,170px)}
+  #page-home .ringwrap{width:clamp(102px,17vh,123px)}
+  #page-home .ringwrap .val b{font-size:clamp(30px,5vh,41px)}
+  #page-home #scoreNote{margin-block:3px 9px!important}
+  #page-home #quickRow{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  #page-home .shortcut{padding:9px;min-height:59px;gap:6px;flex-direction:row;text-align:left}
+  #page-home .home-grid{margin-top:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #page-home .maintenance-bar{margin:8px 0}
+  .surface .panel-title{min-height:43px}
+  #page-home .pin-row,.setting-row{min-height:42px}
+  #page-home #specs .specrow{min-height:31px;gap:7px}
+  .pc-readings{padding-block:6px}
+  #main #pagehead:has(+ #scroll .page){min-height:56px;padding-block:5px}
+  #main #scroll{padding-bottom:9px}
+  #presetsList .bulkbtn{padding-block:10px;min-height:65px}
+  #presetReview .review-top{padding:14px 19px}
+  #presetReview .choice{min-height:42px}
+  #presetReview .review-footer{padding-block:10px}
+  #tweakGrid .tweak{padding-block:11px}
+}
+@media(max-height:615px){
+  #sidebar{padding-block:0 6px}
+  #sidebar .logo{padding-block:6px 9px}
+  #sidebar .logo img{width:32px;height:32px}
+  #navlist .kicker{margin-block:5px 2px}
+  #settingsLink{padding-top:4px}
+  #sidebar .nav{height:clamp(28px,calc((100vh - 155px)/11),36px)}
+  #page-home .moon-banner{height:128px}
+  #page-home .home-grid{margin-top:8px}
+  #page-home .pin-row,.settings-list .setting-row{min-height:37px}
+  #page-home .surface{padding-inline:12px}
+  #page-home #specs .specrow{min-height:27px;padding-block:3px}
+  #page-home .panel-title h3{font-size:15px}
+  .modal-card.maintenance{padding:10px 15px;height:calc(100vh - 20px)}
+  .maintenance .care-head{padding-bottom:2px}
+  .maintenance .care-line{padding:7px 0}
+  .maintenance .care-pages{margin-bottom:4px}
+  #presetReview .review-top{padding-block:9px}
+  #presetReview .review-top h2{font-size:19px}
+  #presetReview .choice{min-height:35px}
+  #presetReview .review-footer{padding-block:6px}
+}
+@media(max-height:525px){
+  #sidebar{width:58px;flex:0 0 58px;padding-inline:7px}
+  #sidebar .logo,#navlist .kicker{display:none}
+  #sidebar .nav{height:calc((100vh - 69px)/11);padding:0;justify-content:center}
+  #sidebar .nav span{display:none}
+  #sidebar .nav svg{height:17px;width:17px}
+  #sidebar .nav.active::before{height:15px;top:calc(50% - 7.5px)}
+  #main #pagehead:has(+ #scroll .page){min-height:47px;padding-block:3px}
+  #pagehead #ptitle{font-size:20px}
+  #pagehead #find{height:33px}
+  #updatesPanel{--top:9px}
+  #updatesPanel header,#updatesPanel footer{padding-block:9px}
+  #modal{padding:8px}
+  #modal .modal-card{padding:14px 18px}
+}
+@container(max-width:815px){
+  #page-home .shortcut .tile{display:none}
+  #page-home .shortcut{justify-content:center;text-align:center;font-size:13px}
+  #page-home .surface{padding-inline:10px}
+  #page-home .panel-title h3{font-size:14px}
+  #page-home .panel-title{gap:6px}
+  #page-home .go{padding-inline:7px;font-size:12px}
+  #page-home .pin-row{gap:7px;font-size:13px}
+  #page-home .pc-readings>div{gap:2px 4px}
+  #page-home .pc-readings strong{font-size:13px}
+  #page-home .specrow svg{display:none}
+}
+@container(max-width:630px){
+  #page-home .maintenance-bar{gap:4px}
+  #page-home .maintenance-bar .btn{padding-inline:7px}
+  #page-home .maintenance-bar h3{font-size:14px}
+  #page-home .pin-row>svg,.maintenance-bar svg{display:none}
+  #page-home .shortcut{padding-inline:4px}
+  #page-home .shortcut small{font-size:12px}
+  #page-home .home-grid{gap:8px}
+  #filters{gap:var(--tab-gap);--tab-gap:4px;margin-bottom:9px}
+  #filters button{height:32px;padding-inline:7px}
+}
+@media(max-height:890px) {
+  .clean-hero{padding:15px 20px}
+  #cleanup #cleanTotal{font-size:clamp(25px,3.2cqw,34px);margin:4px 0}
+  .clean-actions{margin-top:10px}
+  #diskUsage{padding:8px 20px}
+  .cleanup-options{margin-top:10px}
+  .clean-heading{margin:11px 2px 7px}
+  .clean-row{min-height:49px;padding-block:5px}
+}
+@container(min-width:820px){
+  @media(max-height:890px){
+    .clean-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:16px}
+    .clean-actions{grid-area:1/2/3;align-self:center;margin-top:0}
+    #cleanStatus{max-width:100%}
+  }
+}
+#searchDialog{max-height:calc(100vh - 18px);margin-top:clamp(9px,calc((100vh - 625px)/2),14vh)}
+#matches{max-height:min(520px,calc(100vh - 138px))}
+@media(max-height:680px){
+  #searchDialog .search-top{padding-block:9px}
+  #searchDialog .search-guide{padding-block:7px}
+  #matches button{min-height:36px;padding-block:7px}
+}
+#recommendDialog{overflow:clip}
+#recommendDialog .review-top h2{line-height:1.2}
+
+/* A short view fits naturally. Longer views turn one full set of rows at
+   a time. The last spacer lets even the final row start on a clean boundary. */
+:is(#main #scroll,#matches,#careBody,#updatesPanel .update-body,#modal .modal-card){
+  position:relative;scrollbar-gutter:auto;overflow:hidden
+}
+.paged{clip-path:inset(0 0 var(--page-trim,0px) 0)}
+.paged::after{content:"";height:var(--page-space,0px);display:block;flex:none;grid-column:1/-1}
+#scroll.paged #presetReview .review-footer{position:static}
+#scroll.paged #cleanSummary:not(:has([aria-busy=true])){position:relative}
+.view-pager:not([hidden]){
+  display:inline-flex;align-items:center;flex:none;gap:3px;padding:2px;
+  background:var(--surface);border-radius:11px;border:1px solid var(--stroke)
+}
+body .view-pager button,#searchDialog .view-pager button{
+  display:grid;place-items:center;width:29px;height:28px;min-height:0;padding:0;
+  background:#ffffff0d;cursor:pointer;border:0;border-radius:8px;color:var(--text)
+}
+.view-pager button::before{
+  content:"";width:7px;height:7px;transform:translateX(1px) rotate(-135deg);
+  border:solid currentColor;border-width:1.6px 1.6px 0 0
+}
+.view-pager button:last-child::before{transform:translateX(-1px) rotate(45deg)}
+body .view-pager button:enabled:hover,#searchDialog .view-pager button:enabled:hover{background:var(--stroke);color:var(--accent-3)}
+.view-pager button:focus-visible{outline:2px solid var(--accent-3);outline-offset:-2px}
+.view-pager button:disabled{opacity:.32;cursor:default}
+.view-pager span[role=status]{display:block;min-width:43px;font:550 12.5px Inter;text-align:center;color:var(--text);font-variant-numeric:tabular-nums}
+#searchDialog .search-guide:has(.view-pager:not([hidden])){padding-block:6px;gap:10px}
+#searchDialog .search-guide .view-pager{margin-left:auto}
+#modal:has(>.view-pager:not([hidden])){flex-direction:column;gap:7px;padding:8px}
+#modal:has(>.view-pager:not([hidden]))>.modal-card{flex:none;max-height:calc(100vh - 60px)}
+#modal .edition-options{max-height:none;overflow:visible;scrollbar-gutter:auto}
+@media(max-width:1130px){
+  #pagehead:has(.view-pager:not([hidden])) #find{min-width:36px;padding:0;justify-content:center}
+  #pagehead:has(.view-pager:not([hidden])) #find :is(kbd,span){display:none}
+}
+@media(max-width:740px){
+  #pagehead:has(.view-pager:not([hidden])) #ptitle{font-size:18px}
+  #main #pagehead:has(+ #scroll .page){gap:7px}
+}
+@media(max-width:625px){
+  #searchDialog .search-guide>span:not(#matchCount){display:none}
+}
+#searchDialog .view-pager span[role=status]{display:block}

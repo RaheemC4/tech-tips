@@ -28,34 +28,13 @@
 }
 #matches button:hover svg, #matches button:focus-visible svg { color:var(--accent-3) }
 #matches button svg:last-child { width:15px; opacity:.7 }
-#matches button:active { transform:scale(.985) }
+#matches button:active { background:color-mix(in srgb,var(--accent) 25%,transparent) }
 #matches p { text-align:center }
+#searchDialog .search-guide{display:flex;align-items:center;gap:16px;padding:12px 20px;border-top:1px solid var(--stroke);color:var(--muted);font-size:var(--meta-size)}
+#matchCount{margin-right:auto;color:var(--text);font-weight:600}
+.search-guide kbd{font:500 12px Inter;color:var(--text);border-radius:5px;background:#ffffff0a;border:1px solid var(--stroke);padding:2px 5px}
+@media (max-height:565px),(max-width:465px){.search-guide span:not(#matchCount){display:none}}
 #recommendDialog:focus { outline:none }
-
-/* Only the current measurement moves. */
-.speed-reading { margin-top:13px; --metric:#56ddc5 }
-.speed-reading[data-phase=upload] { --metric:#b89bff }
-.speed-reading .row>span { display:inline-flex; gap:6px; align-items:center; font-size:12px; color:var(--muted) }
-.speed-reading svg { width:16px; height:16px; color:var(--metric); transform:rotate(90deg) }
-.speed-reading[data-phase=upload] svg { transform:rotate(-90deg) }
-#netMetrics .speed-reading .bar i { background:var(--metric)!important }
-#netMetrics .bar i, #netBar { transition:width .22s var(--move) }
-#netMetrics b { font-variant-numeric:tabular-nums; white-space:nowrap }
-#netMetrics .label,.network-activities .label { text-transform:none; letter-spacing:-.015em; font:600 14px Inter; color:var(--text) }
-.latency-readings { justify-content:space-between; gap:6px }
-#netMetrics .latency-readings b { font-size:clamp(14px,1.4vw,20px)!important }
-#netMetrics[data-phase=idle] [data-phase=idle] b,
-#netMetrics[data-phase=download] [data-phase=download] b,
-#netMetrics[data-phase=upload] [data-phase=upload] b { color:var(--metric,var(--accent-3)) }
-#netStatus.testing { display:inline-flex; gap:8px; align-items:center }
-#netStatus.testing::before { content:''; width:7px; height:7px; border-radius:50%; background:var(--accent-2) }
-@media(prefers-reduced-motion:no-preference) {
-  body:not(.quiet) #netStatus.testing::before { animation:live-dot 1s ease-in-out infinite alternate }
-}
-@keyframes live-dot { to { opacity:.52; transform:scale(.78) } }
-@media(prefers-reduced-motion:reduce) { #netMetrics .bar i, #netBar { transition:none } }
-body.quiet #netMetrics .bar i,body.quiet #netBar { transition:none }
-
 
 span.app-brand-icon.smooth { mask-size:100% 100%; mask-repeat:no-repeat; background:currentColor }
 .app-brand-icon.smooth svg { opacity:0 }
@@ -68,7 +47,7 @@ span.app-brand-icon.smooth { mask-size:100% 100%; mask-repeat:no-repeat; backgro
   position:fixed; top:var(--top); right:var(--space); z-index:1200;
   width:min(522px,calc(100vw - var(--space)*2)); max-height:calc(100vh - var(--top) - 14px);
   display:flex; flex-direction:column; overflow:hidden; padding:0;
-  background:var(--surface); color:var(--text); border:1px solid #ffffff18;
+  background:var(--sheet); color:var(--text); border:1px solid var(--sheet-edge);
   border-radius:20px; box-shadow:0 20px 62px #0008,0 3px 9px #0003; transform-origin:top right;
 }
 #updatesPanel[hidden], #updatesPanel [hidden] { display:none }
@@ -106,7 +85,7 @@ span.app-brand-icon.smooth { mask-size:100% 100%; mask-repeat:no-repeat; backgro
 .tool-versions, .tool-versions>span { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 6px }
 .tool-versions { font-size:11.5px; color:var(--muted); line-height:1.35 }
 .tool-versions b { font-weight:500; font-variant-numeric:tabular-nums }
-.tool-versions em { margin-left:4px; font-style:normal; font-size:10px }
+.tool-versions em { margin-left:4px; font-style:normal; font-size:var(--meta-size) }
 .tool-versions>span+span::before { content:'›'; color:#7886a3; margin:0 4px }
 .version-latest { color:#78eac3 }
 .update-row small { display:none }
@@ -132,7 +111,7 @@ span.app-brand-icon.smooth { mask-size:100% 100%; mask-repeat:no-repeat; backgro
 #updatesPanel #updateCancel { padding:6px 10px }
 #updatesPanel #updateRestart { flex-shrink:0 }
 #updateCheck:active, .update-close:active { transform:scale(.97) }
-@media(max-height:820px) {
+@media(max-height:900px) {
   #updatesPanel header { padding-block:14px }
   #updatesPanel footer, #updateAppRow .update-row { padding-block:11px }
   .update-row { padding-block:8px }

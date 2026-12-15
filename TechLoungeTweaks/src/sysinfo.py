@@ -137,13 +137,38 @@ def disk_inventory():
     return win32("Win32_DiskDrive", "Model,Size,InterfaceType,MediaType,Partitions")
 
 
+_STORAGE = r"root\Microsoft\Windows\Storage"
+
+
+def _physical_disks():
+    columns = "FriendlyName,MediaType,BusType,HealthStatus"
+    try:
+        rows = read_wmi("MSFT_PhysicalDisk", columns, _STORAGE)
+        for row in rows:
+            row["MediaType"] = {0: "Unspecified", 3: "HDD", 4: "SSD", 5: "SCM"}[row["MediaType"]]
+            row["BusType"] = {0: "Unknown", 1: "SCSI", 3: "ATA", 7: "USB", 8: "RAID", 10: "SAS",
+                              11: "SATA", 12: "SD", 13: "MMC", 17: "NVMe"}[row["BusType"]]
+            row["HealthStatus"] = {0: "Healthy", 1: "Warning", 2: "Unhealthy", 5: "Unknown"}[row["HealthStatus"]]
+        return rows
+    except Exception:
+        # Let the Windows cmdlet format new or vendor-specific enum values.
+        return _q("Get-PhysicalDisk | Select-Object " + columns)
+
+
+def _volumes():
+    columns = "DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining"
+    try:
+        return [v for v in read_wmi("MSFT_Volume", columns, _STORAGE)
+                if v.get("DriveLetter") and v["DriveLetter"] != "\0"]
+    except Exception:
+        return _q("Get-Volume | Where-Object DriveLetter | Select-Object " + columns)
+
+
 def storage(disks=None):
     if disks is None:
         disks = disk_inventory()
-    phys = _q("Get-PhysicalDisk | Select-Object FriendlyName,MediaType,"
-              "BusType,HealthStatus")
     kind = {}
-    for p in phys:
+    for p in _physical_disks():
         kind[_s(p.get("FriendlyName"))] = (
             _s(p.get("MediaType")), _s(p.get("BusType")),
             _s(p.get("HealthStatus")))
@@ -159,12 +184,10 @@ def storage(disks=None):
             ("Health", health),
             ("Partitions", _s(d.get("Partitions"))),
         ])
-    vols = _q("Get-Volume | Where-Object DriveLetter | Select-Object "
-              "DriveLetter,FileSystemLabel,FileSystem,Size,SizeRemaining")
-    for v in vols:
+    for v in _volumes():
         out.append([
             ("Volume", f"{_s(v.get('DriveLetter'))}:  "
-                       f"{_s(v.get('FileSystemLabel')) or ''}".strip()),
+                       f"{v.get('FileSystemLabel') or ''}".strip()),
             ("File system", _s(v.get("FileSystem"))),
             ("Capacity", _gb(v.get("Size"))),
             ("Free", _gb(v.get("SizeRemaining"))),
@@ -172,12 +195,34 @@ def storage(disks=None):
     return out
 
 
+def _adapters():
+    try:
+        rows = read_wmi("MSFT_NetAdapter", "Name,InterfaceDescription,NetworkAddresses,TransmitLinkSpeed,"
+                        "DriverVersionString,InterfaceOperationalStatus,Hidden", r"root\StandardCimv2")
+        active = []
+        for row in rows:
+            if row["Hidden"] or row["InterfaceOperationalStatus"] != 1:
+                continue
+            addresses = row.get("NetworkAddresses")
+            if addresses:
+                row["MacAddress"] = bytes.fromhex(addresses[0]).hex("-").upper()
+            speed = row.get("TransmitLinkSpeed")
+            if speed and 0 < speed < 2**64 - 1:
+                for scale, unit in ((10**12, "Tbps"), (10**9, "Gbps"), (10**6, "Mbps"), (1000, "Kbps"), (1, "bps")):
+                    if speed >= scale:
+                        row["LinkSpeed"] = f"{speed / scale:.3g} {unit}"
+                        break
+            row["DriverVersion"] = row["DriverVersionString"]
+            active.append(row)
+        return active
+    except Exception:
+        return _q("Get-NetAdapter | Where-Object Status -eq 'Up' "
+                  "| Select-Object Name,InterfaceDescription,MacAddress,LinkSpeed,DriverVersion")
+
+
 def network():
-    rows = _q("Get-NetAdapter | Where-Object Status -eq 'Up' "
-              "| Select-Object Name,InterfaceDescription,MacAddress,"
-              "LinkSpeed,MediaType,DriverVersion")
     out = []
-    for r in rows:
+    for r in _adapters():
         out.append([
             ("Name", _s(r.get("Name"))),
             ("Adapter", _s(r.get("InterfaceDescription"))),

@@ -27,6 +27,8 @@ const assert = require('assert');
   await page.locator('[data-extra-tool="nvpi"]').click();
   assert.match(await page.locator('[data-extra-tool="nvpi"]').innerText(), /^Opening(?:…|\.{3})$/);
   assert(await page.locator('[data-extra-tool="nvpi"]').isDisabled());
+  await page.evaluate(()=>toolVisibility('nvpi',false));
+  assert(await page.locator('#toolBackdrop').isHidden());
   await page.evaluate(()=>{toolVisibility('nvpi',true);toolVisibility('nvpi',false);});
   assert(await page.locator('[data-extra-tool="nvpi"]').isEnabled());
   const mouse=page.locator('[data-extra-tool="openmouse"]');
@@ -112,8 +114,19 @@ const assert = require('assert');
   await page.evaluate(()=>document.dispatchEvent(new MouseEvent('mouseup',{button:4,cancelable:true})));
   await page.waitForFunction(()=>STATE.page==='Extra Tools');
   await page.evaluate(()=>toolVisibility('dlss',true));
+  await page.evaluate(()=>{toolVisibility('dlss',true);toolVisibility('nvpi',false);});
+  assert.equal(await page.locator('#toolName').innerText(),'DLSS Swapper');
+  await page.waitForFunction(()=>!H('toolBar').getAnimations().length);
+  assert(await page.evaluate(()=>{
+    const backdrop=getComputedStyle(H('toolBackdrop'));
+    return backdrop.boxShadow==='none' && backdrop.backdropFilter==='none' &&
+      !getComputedStyle(H('toolFrame')).boxShadow.includes('),') &&
+      H('toolBar').getBoundingClientRect().bottom<=90;
+  }));
   await page.locator('#toolBackdrop').click({position:{x:2,y:2}});
   assert.deepStrictEqual(await page.evaluate(()=>calls.find(c=>c[0]==='tools_hide')),['tools_hide','dlss']);
+  await page.locator('#toolHide').click();
+  assert.equal(await page.evaluate(()=>calls.filter(c=>c[0]==='tools_hide').length),2);
   await page.locator('#toolClose').click();
   assert.deepStrictEqual(await page.evaluate(()=>calls.find(c=>c[0]==='tools_close')),['tools_close','dlss']);
   await page.locator('#toolGrip').dispatchEvent('mousedown',{button:0});
