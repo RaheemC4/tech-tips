@@ -1,13 +1,44 @@
+import json
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import companion_worker as worker
 
 
 class CompanionWorkerTests(unittest.TestCase):
+    def test_tray_and_dashboard_share_only_the_latest_complete_speed_test(self):
+        import main
+        result = dict(download_mbps=812.3456, upload_mbps=94.2, idle_ms=8, grade='A+',
+                      download_server='Example', activities=['extra details'])
+        registry = MagicMock()
+        with patch('nettest.run_test', return_value=result) as run, \
+                patch.dict(sys.modules, {'winreg': registry}):
+            def test():
+                return worker.execute('connection', None, lambda _: None)
+
+            self.assertEqual(test()['download_mbps'], 812.35)
+            registry.CreateKey.assert_called_once_with(registry.HKEY_CURRENT_USER, r'Software\TechLoungeTweaks')
+            _, name, _, kind, encoded = registry.SetValueEx.call_args.args
+            self.assertEqual((name, kind), ('LastSpeedTest', registry.REG_SZ))
+            saved = json.loads(encoded)
+            self.assertGreater(saved.pop('tested_at_ms'), 0)
+            self.assertEqual(saved, dict(download_mbps=812.35, upload_mbps=94.2, idle_ms=8, grade='A+'))
+            for change in ({'upload_mbps': None}, {'download_mbps': 0}, {'idle_ms': -1},
+                           {'grade': '-'}, {'idle_ms': float('nan')}, {'live_fields': ['grade']},
+                           {'upload_error': 'Interrupted'}, {'error': 'Offline'}):
+                run.return_value = dict(result, **change)
+                test()
+            self.assertEqual(registry.SetValueEx.call_count, 1)
+            run.return_value = dict(result, download_mbps=450)
+            main.Api.__new__(main.Api).nettest()
+            self.assertEqual(registry.SetValueEx.call_count, 2)
+            self.assertEqual(json.loads(registry.SetValueEx.call_args.args[-1])['download_mbps'], 450)
+            registry.SetValueEx.side_effect = PermissionError()
+            self.assertEqual(test()['download_mbps'], 450)
+
     def test_only_a_new_restore_point_advances_tray_history(self):
         for rc, output, created, ok in [
             (0, 'TLT_CREATED\n', True, True),

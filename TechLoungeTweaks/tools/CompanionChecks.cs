@@ -11,7 +11,7 @@ namespace TechLounge {
 static class CompanionChecks {
     [STAThread] static int Main(string[] args){
         PopupDpi.Enable();
-        try {CheckRestoreHistory();CheckTempNotice();CheckDashboardLaunch();CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
+        try {CheckSpeedHistory();CheckRestoreHistory();CheckTempNotice();CheckDashboardLaunch();CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
         Application.EnableVisualStyles();int code=1;var watch=Stopwatch.StartNew();
         using(var tray=new Tray(false,connectToShell:false))using(var timer=new Timer{Interval=100}){
             foreach(string field in new[]{"icon","quit","apply","reopen","exitWindows","updateTimer","driverWatch"})
@@ -40,6 +40,50 @@ static class CompanionChecks {
             timer.Start();Application.Run(tray);
         }return code;
     }
+    static TrayReading HomeTile(Popup popup,string route){
+        foreach(Control panel in popup.Controls)foreach(Control child in panel.Controls)
+            if(child is TrayReadings)foreach(TrayReading item in child.Controls)if(item.Route==route)return item;
+        throw new Exception("Missing Home reading for "+route);
+    }
+    static void CheckSpeedHistory(){
+        using(var tray=new Tray(true)){
+            var snapshot=new Dictionary<string,object>{{"download_mbps",813.45},{"upload_mbps",90.2},{"idle_ms",8},{"grade","A+"}};
+            foreach(var raw in new[]{"","{","[]","null",Program.Json.Serialize(snapshot)})tray.RestoreSpeedTest(raw);
+            snapshot["tested_at_ms"]=DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds();
+            tray.RestoreSpeedTest(Program.Json.Serialize(snapshot));
+            if(tray.Jobs.ContainsKey("connection"))throw new Exception("Invalid or future result accepted");
+            var when=DateTimeOffset.UtcNow.AddDays(-1);
+            snapshot["tested_at_ms"]=when.ToUnixTimeMilliseconds();
+            string saved=Program.Json.Serialize(snapshot);
+            tray.RestoreSpeedTest(saved);
+            var last=tray.LastSpeedTest;
+            if(last==null||last.Completed!=DateTimeOffset.FromUnixTimeMilliseconds((long)snapshot["tested_at_ms"]).LocalDateTime)
+                throw new Exception("Saved speed test date lost");
+            using(var popup=new Popup(tray)){
+                tray.Window=popup;
+                var tile=HomeTile(popup,"connection");
+                string expected=TrayMetricCard.Number(813.45,true)+" Mbps";
+                if(tile.Text!="Last test"||tile.Value!=expected)throw new Exception("Missing speed after reopening");
+                foreach(var reply in new[]{
+                    new Dictionary<string,object>{{"error","Interrupted"}},
+                    new Dictionary<string,object>{{"download_mbps",42},{"upload_error","Offline"}}
+                }){
+                    var attempt=tray.Jobs["connection"]=new Job{Running=true,Result=snapshot};
+                    tray.RestoreSpeedTest(saved);
+                    tray.RefreshJob("connection");
+                    if(!tile.Busy||tray.Jobs["connection"]!=attempt)throw new Exception("Reopening interrupted a live test");
+                    tray.FinishJob("connection",attempt,reply);
+                    if(tile.Busy||tile.Value!=expected||tray.LastSpeedTest!=last)throw new Exception("Incomplete test replaced a good result");
+                    tray.RestoreSpeedTest(saved);
+                    if(tray.Jobs["connection"]!=last)throw new Exception("Previous result lost after a failed test");
+                }
+                snapshot["download_mbps"]=1200;
+                tray.FinishJob("connection",tray.Jobs["connection"]=new Job(),snapshot);
+                tray.RestoreSpeedTest(saved);
+                if(tile.Value!="1200 Mbps"||tray.Jobs["connection"]==last)throw new Exception("Newer reading lost");
+            }
+        }
+    }
     static void CheckRestoreHistory(){
         using(var tray=new Tray(true)){
             var history=tray.RestorePoints;
@@ -50,10 +94,8 @@ static class CompanionChecks {
             history.Unavailable=true;
             using(var popup=new Popup(tray)){
                 tray.Window=popup;
-                TrayReading tile=null;
-                foreach(Control panel in popup.Controls)foreach(Control child in panel.Controls)
-                    if(child is TrayReadings)foreach(TrayReading item in child.Controls)if(item.Route=="restore")tile=item;
-                if(tile==null||tile.Value!="12 Dec 2020"||history.Caption!="Last saved 12 Dec 2020 at 12:22 AM")
+                var tile=HomeTile(popup,"restore");
+                if(tile.Value!="12 Dec 2020"||history.Caption!="Last saved 12 Dec 2020 at 12:22 AM")
                     throw new Exception("Saved point missing on a fresh Home page");
                 foreach(var reply in new[]{
                     new Dictionary<string,object>{{"ok",true},{"created",false}},

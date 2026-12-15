@@ -110,6 +110,7 @@ sealed partial class Popup:Form {
             else Close();
         };
         tweakCount=tray.Preview?"37 of 52 tweaks applied":Program.Setting("TweakCount","");
+        if(!tray.Preview)tray.RestoreSpeedTest(Program.Setting("LastSpeedTest",""));
         var work=Screen.FromPoint(Cursor.Position).WorkingArea;
         ClientSize=new Size(Math.Min(Pixels(TrayWidth),work.Width-Pixels(28)),Math.Min(Pixels(PopupHeight),work.Height-Pixels(28)));
         Location=new Point(work.Right-Width-Pixels(14),work.Bottom-Height-Pixels(14));
@@ -398,13 +399,16 @@ sealed partial class Popup:Form {
         Job job;tray.Jobs.TryGetValue(key,out job);
         bool busy=(job!=null&&job.Running)||(key=="scan"&&job==null&&estimate==null&&monitor!=null);
         string label=key=="connection"?"Speed test":key=="drivers"?"GPU drivers":key=="restore"?"Restore point":"Space to free";
-        string value=key=="connection"?"No test yet":key=="drivers"?"Unavailable":"Not scanned";
+        string value=key=="connection"?"No result yet":key=="drivers"?"Unavailable":"Not scanned";
         if(busy){
             value=key=="connection"?"Testing…":key=="restore"?"Saving…":key=="clean"?"Cleaning…":key=="scan"?"Scanning…":"Checking…";
             if(key=="drivers"&&job.Message!=null&&job.Message.StartsWith("Downloading",StringComparison.Ordinal)){
                 var percent=Regex.Match(job.Message,@"\d+%");
                 value=percent.Success?"Saving "+percent.Value:"Downloading";
             }
+        }else if(key=="connection"&&tray.LastSpeedTest!=null){
+            label="Last test";
+            value=TrayMetricCard.Number(tray.LastSpeedTest.Result["download_mbps"],true)+" Mbps";
         }else if(key=="restore"){
             value=tray.RestorePoints.Summary;
         }else if(key=="drivers"&&tray.AutomaticDrivers.HasValue){

@@ -130,7 +130,9 @@ reported inline so it does not silently appear successful.
 
 On **Home**, choose a power plan at the top. The row below it shows CPU and GPU temperatures and how much memory is in use. **N/A** means a reading is unavailable. The readings and animations pause when you switch tabs or close the tray.
 
-**Space to free** uses the latest standard scan from Overview or the tray for up to five minutes. It includes unchecked categories. Open **Cleanup** to review the files and see how much you’ve selected. Speed results last until the tray exits.
+**Space to free** uses the latest standard scan from Overview or the tray for up to five minutes. It includes unchecked categories. Open **Cleanup** to review the files and see how much you’ve selected.
+
+**Last test** shows the download speed from your most recent complete test in the tray or dashboard. Select **Speed** to see both speeds, latency, grade and the local date and time. Tech Lounge keeps one result in your Windows profile across restarts and app updates. An interrupted or incomplete test leaves the previous result in place. **No result yet** means you haven’t completed a test since installing this feature.
 
 **Restore point** shows the last time Tech Lounge created a point on this PC. Open **Restore** for the full date and time. The tray remembers it across restarts and app updates and can recover older saves from Windows history. If Windows skips a save or it fails, the date stays the same. **No record** means the tray found no Tech Lounge save. Windows may have other points or may have removed older ones. Check System Restore in Windows to see which points you can still use.
 
@@ -253,7 +255,7 @@ moonlit popup using the saved accent colour, with real power-plan selection
 (including creating and selecting Ultimate Performance when absent), disk cleanup,
 a connection test, a restore point and GPU driver checks. Actions run inside the
 popup. Minimize the dashboard for the fastest return with **Open app**. **X** closes the dashboard completely and leaves the tray running. **Opening…** appears when the tray starts a fresh dashboard. Windows may ask for administrator permission when starting it. Work continues when the
-popup is dismissed, and results remain available until the companion exits.
+popup is dismissed. The tray saves your last complete speed test and restore point date even after you exit.
 Use the tabs to switch tools during a scan, speed test or driver download. Select **Drivers** to follow the same download. The screenshot below uses demonstration data.
 
 When you open Quick actions from the hidden icons panel, that panel closes first. Right-click the icon and select **Exit companion** to close the desktop app, its floating tools and the tray. If a tool asks you to save work, respond to its prompt to finish closing.
@@ -1141,7 +1143,7 @@ The release workflow compiles the tray with Windows .NET Framework and requires
 NSIS 3.x. Set `MAKENSIS` to its compiler, put it on PATH, or keep it under
 `%LOCALAPPDATA%\TechLoungeBuildTools\nsis`. The personal build cache is not published.
 
-Speed test shows download and upload side by side. The graphs use up to 48 recent readings for each direction. Latency and the bufferbloat grade appear below. Missing or zero throughput shows as **Unavailable** when the test finishes.
+The tray’s **Speed** tab shows download, upload, latency and the bufferbloat grade. The live graphs use up to 48 recent readings for each direction. Only the final readings and time are saved. Missing or zero speeds show as **Unavailable** when the test finishes.
 
 ![Tray connection results with synthetic preview data](tray-connection.png)
 

@@ -76,6 +76,10 @@ static class Program {
                 using(var tray=new Tray(true))using(var popup=new Popup(tray)){
                     tray.RestorePoints.Remember(DateTime.Today.AddDays(-1).ToUniversalTime());
                     popup.JobChanged("restore");
+                    tray.FinishJob("connection",tray.Jobs["connection"]=new Job(),new Dictionary<string,object>{
+                        {"download_mbps",842.6},{"upload_mbps",96.4},{"idle_ms",8},{"grade","A"}
+                    });
+                    popup.JobChanged("connection");
                     popup.Show();Application.DoEvents();
                     popup.ShowReadings(new Dictionary<string,object>{{"cpu",41},{"gpu",36},{"ram",55},{"cleanupEstimate","1.7 GB"}});
                     using(var bitmap=new Bitmap(popup.Width,popup.Height)){
@@ -135,6 +139,32 @@ sealed class Job {
     public string Message;
     public DateTime Completed;
     public Dictionary<string,object> Result;
+    internal bool CompleteSpeedTest {get{
+        if(Running||Failed||Result==null||Result.ContainsKey("error")||Result.ContainsKey("__error__")
+            ||Result.ContainsKey("live_fields")||Result.ContainsKey("download_error")||Result.ContainsKey("upload_error"))return false;
+        object value;
+        if(!Result.TryGetValue("grade",out value)||!TrayMetricCard.ValidGrade(value as string))return false;
+        foreach(string key in new[]{"download_mbps","upload_mbps","idle_ms"}){
+            double number;
+            if(!Result.TryGetValue(key,out value)||!(value is int||value is long||value is decimal||value is double)
+                ||!TrayMetricCard.TryNumber(value,key!="idle_ms",out number))return false;
+        }
+        return true;
+    }}
+    internal static Job ReadSpeedTest(string raw){
+        if(String.IsNullOrEmpty(raw)||raw.Length>512)return null;
+        try{
+            var result=Program.Json.Deserialize<Dictionary<string,object>>(raw);
+            object stamp;
+            if(result==null||!result.TryGetValue("tested_at_ms",out stamp)||!(stamp is long)||(long)stamp<=0)return null;
+            var when=DateTimeOffset.FromUnixTimeMilliseconds((long)stamp);
+            var saved=new Job{Result=result,Completed=when.LocalDateTime};
+            return when<=DateTimeOffset.UtcNow&&saved.CompleteSpeedTest?saved:null;
+        }catch(ArgumentException){return null;}
+        catch(InvalidOperationException){return null;}
+        catch(FormatException){return null;}
+        catch(OverflowException){return null;}
+    }
     internal bool CreatedPoint {get{
         object ok,created;
         return !Failed && Result!=null && Result.TryGetValue("ok",out ok) && true.Equals(ok)
@@ -174,6 +204,7 @@ sealed class Job {
 sealed class Tray : ApplicationContext {
     public readonly Dictionary<string,Job> Jobs=new Dictionary<string,Job>();
     internal readonly RestoreHistory RestorePoints;
+    internal Job LastSpeedTest {get;private set;}
     public bool Preview; public Popup Window; public Color Accent;
     readonly NotifyIcon icon; readonly ContextMenuStrip menu; readonly Control dispatch=new Control();
     readonly EventWaitHandle quit,exitWindows,apply,reopen,applyFailed,available;
@@ -444,11 +475,21 @@ sealed class Tray : ApplicationContext {
             }
         }
     }
+    // The dashboard can finish a newer test while the tray is already running.
+    internal void RestoreSpeedTest(string raw){
+        Job current;
+        if(Jobs.TryGetValue("connection",out current)&&current.Running)return;
+        var saved=Job.ReadSpeedTest(raw);
+        if(saved!=null&&(LastSpeedTest==null||saved.Completed.ToUniversalTime()>LastSpeedTest.Completed.ToUniversalTime()))
+            LastSpeedTest=saved;
+        if(LastSpeedTest!=null)Jobs["connection"]=LastSpeedTest;
+    }
     internal void FinishJob(string action,Job job,Dictionary<string,object> data){
         job.Failed=data.ContainsKey("error")||data.ContainsKey("__error__");
         if(!job.Failed||job.Result==null)job.Result=data;
         job.Running=false;job.Completed=DateTime.Now;
         job.Message=Describe(action,data);
+        if(action=="connection"&&job.CompleteSpeedTest)LastSpeedTest=job;
         if(action=="restore"&&job.CreatedPoint)RestorePoints.Remember(job.Completed.ToUniversalTime());
         if(action=="power"&&data.ContainsKey("plans"))Jobs["plans"]=job;
         RefreshJob(action);

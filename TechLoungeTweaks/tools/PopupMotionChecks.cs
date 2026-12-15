@@ -557,9 +557,9 @@ static class PopupMotionChecks {
                 }
             }
             Require(running.Down.Count==48&&running.Up.Count==48,"Speed traces were not bounded");
-            running.Running=false;
-            running.Result=new Dictionary<string,object>{{"download_mbps",850.4},{"upload_mbps",119.48},{"idle_ms",7.43},{"grade","A+"},{"download_server","Clouvider London"}};
-            popup.JobChanged("connection");Pump(1350);
+            tray.FinishJob("connection",running,new Dictionary<string,object>{{"download_mbps",850.4},{"upload_mbps",119.48},{"idle_ms",7.43},{"grade","A+"},{"download_server","Clouvider London"}});
+            Pump(1350);
+            Require(tray.LastSpeedTest==running,"Completed speed test was not remembered");
             Require(before[0].Server=="London"&&before[0].Samples==running.Down&&before[1].Samples==running.Up,"Charts lost server or rate history");
             Require(before[2].Value==7.43.ToString("0.##")&&before[2].Caption=="ms · Idle","Final latency failed to restore the idle baseline");
             Require(before[3].Value=="A+"&&FindButton(popup,"Test again").Enabled,"Completed results lost grade/retry");

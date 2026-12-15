@@ -143,6 +143,10 @@ sealed partial class Popup {
         if(job.Running&&status.IndexOf("download",StringComparison.OrdinalIgnoreCase)>=0)title="Testing download";
         var down=connectionCards["download_mbps"];
         if(!String.IsNullOrEmpty(down.Server))note="Server · "+down.Server;
+        if(job==tray.LastSpeedTest){
+            title="Last test";
+            note=job.Completed.ToString("d MMM yyyy 'at' hh:mm tt",System.Globalization.CultureInfo.InvariantCulture);
+        }
         header.Describe("Speed test",title,"",note,"network");
         Primary(job.Running?"Testing…":"Test again",()=>tray.Run("connection",null,false),job.Running?"":"refresh",!job.Running);
     }

@@ -4,6 +4,7 @@ Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeT
 
 ## What’s new
 
+- **Last test** on tray Home remembers your download speed after Windows restarts and app updates. Open **Speed** to see both speeds, latency, grade and when you ran the test. Start a test in the tray or dashboard. Only a complete test replaces your saved result.
 - **Restore points** stay on the tray’s Home screen after restarting Windows or updating the app. Open **Restore** for the date and time. A skipped or failed attempt keeps the previous save date.
 - **Setup** lets you choose a drive or type an exact installation folder. It shows the installed size and checks free space before copying. Green means ample room, yellow means a close fit and red means more space is needed. Updates follow your chosen location.
 - **Uninstall** shows which folder will be removed and which settings you keep.

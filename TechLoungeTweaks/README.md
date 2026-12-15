@@ -80,6 +80,8 @@ Open **Overview → Undo changes** to see saved settings you can restore individ
 
 ## Tray and updates
 
+**Last test** shows your last completed download speed on the tray’s Home screen. Open **Speed** for the date, time, upload speed, latency and grade. Tests from the dashboard and tray both count. Restarting Windows or updating Tech Lounge keeps the result.
+
 The tray remembers the last restore point Tech Lounge created, even after an update or restart. Open **Restore** to see the full date and time.
 
 Minimise the dashboard for the quickest return through **Open app**. **X** closes it fully and leaves the tray companion running. Right-click the tray icon and choose **Exit companion** to quit.

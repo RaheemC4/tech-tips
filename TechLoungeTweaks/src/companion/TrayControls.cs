@@ -144,8 +144,14 @@ sealed class TrayMetricCard:Control {
     readonly string title,icon;readonly Color accent;
     readonly Timer numbers=new Timer{Interval=16};readonly System.Diagnostics.Stopwatch transition=new System.Diagnostics.Stopwatch();double shown,target,velocity;bool hasNumber;
     internal string Value,Caption,Server;internal Color StatusColor;internal bool Ready;
+    internal static bool ValidGrade(string grade){return Array.IndexOf(new[]{"A+","A","B","C","D","F"},grade)>=0;}
+    internal static bool TryNumber(object raw,bool speed,out double value){
+        var culture=System.Globalization.CultureInfo.InvariantCulture;
+        return double.TryParse(Convert.ToString(raw,culture),System.Globalization.NumberStyles.Float,culture,out value)
+            &&!double.IsInfinity(value)&&(speed?value>0:value>=0);
+    }
     internal static string Number(object raw,bool speed){
-        double value;if(raw==null||!double.TryParse(Convert.ToString(raw,System.Globalization.CultureInfo.InvariantCulture),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out value)||double.IsNaN(value)||double.IsInfinity(value)||value<0||(speed&&value==0))return "Unavailable";
+        double value;if(!TryNumber(raw,speed,out value))return "Unavailable";
         return value.ToString(value>=1000?"0":value>=10?"0.0":"0.##",System.Globalization.CultureInfo.CurrentCulture);
     }
     internal TrayMetricCard(string title,object raw,string unit,string icon,Color accent){
@@ -166,7 +172,7 @@ sealed class TrayMetricCard:Control {
         if(live&&(icon=="download"||icon=="upload")&&double.TryParse(Convert.ToString(raw,System.Globalization.CultureInfo.InvariantCulture),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out speed)&&speed<=0){pending=true;testing=true;}
         if(pending){Value="…";Caption=testing?"Testing…":"Waiting";StatusColor=accent;}
         else if(icon=="grade"){
-            string grade=Convert.ToString(raw);Value=Array.IndexOf(new[]{"A+","A","B","C","D","F"},grade)>=0?grade:"Unavailable";
+            string grade=Convert.ToString(raw);Value=ValidGrade(grade)?grade:"Unavailable";
             StatusColor=grade=="A+"||grade=="A"?good:grade=="B"||grade=="C"||grade=="D"?warn:grade=="F"?Color.FromArgb(255,93,108):muted;
             Caption=grade=="A+"?"Excellent":grade=="A"?"Great":grade=="B"?"Good":grade=="C"?"Fair":grade=="D"?"Poor":grade=="F"?"Heavy lag":"Not measured";
         }else{Value=Number(raw,!live&&(icon=="download"||icon=="upload"));StatusColor=Value=="Unavailable"?muted:Color.FromArgb(242,244,248);Caption=Value=="Unavailable"?"Not measured":unit;}

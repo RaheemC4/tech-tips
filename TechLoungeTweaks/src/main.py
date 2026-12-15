@@ -48,6 +48,7 @@ import functools
 import re
 import os
 import json
+import math
 import time
 import traceback
 import tempfile
@@ -1042,7 +1043,9 @@ class Api:
                     "netpartial", {"stage": stage, "res": _clean(r)}),
                 on_live=lambda stage, r: self._emit(
                     "netlive", {"stage": stage, "res": _clean(r)}))
-            return _clean(res)
+            result = _clean(res)
+            _remember_speed_test(result)
+            return result
         except Exception as e:
             return {"error": str(e)}
 
@@ -2206,6 +2209,29 @@ if ($e -and $e.UninstallString) {
             except Exception as e:
                 return {"rows": [["Error", str(e)]], "supported": False}
         return self._cached("bios", build)
+
+
+def _remember_speed_test(result):
+    """Share only the last complete reading between the dashboard and tray."""
+    if any(k in result for k in ("error", "__error__", "download_error", "upload_error", "live_fields")):
+        return
+    if result.get("grade") not in ("A+", "A", "B", "C", "D", "F"):
+        return
+    summary = {"grade": result["grade"], "tested_at_ms": time.time_ns() // 1_000_000}
+    for key in ("download_mbps", "upload_mbps", "idle_ms"):
+        value = result.get(key)
+        if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+            return
+        if key != "idle_ms" and not value:
+            return
+        summary[key] = value
+    try:
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\TechLoungeTweaks") as key:
+            winreg.SetValueEx(key, "LastSpeedTest", 0, winreg.REG_SZ, json.dumps(summary))
+    except (ImportError, OSError):
+        # A read-only profile should still get its live test results.
+        pass
 
 
 def _clean(d):
