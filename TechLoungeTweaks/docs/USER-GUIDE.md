@@ -130,7 +130,9 @@ reported inline so it does not silently appear successful.
 
 On **Home**, choose a power plan at the top. The row below it shows CPU and GPU temperatures and how much memory is in use. **N/A** means a reading is unavailable. The readings and animations pause when you switch tabs or close the tray.
 
-**Space to free** uses the latest standard scan from Overview or the tray for up to five minutes. It includes unchecked categories. Open **Cleanup** to review the files and see how much you’ve selected. Speed and restore readings come from this tray session. A blank history does not mean Windows has no restore points.
+**Space to free** uses the latest standard scan from Overview or the tray for up to five minutes. It includes unchecked categories. Open **Cleanup** to review the files and see how much you’ve selected. Speed results last until the tray exits.
+
+**Restore point** shows the last time Tech Lounge created a point on this PC. Open **Restore** for the full date and time. The tray remembers it across restarts and app updates and can recover older saves from Windows history. If Windows skips a save or it fails, the date stays the same. **No record** means the tray found no Tech Lounge save. Windows may have other points or may have removed older ones. Check System Restore in Windows to see which points you can still use.
 
 Use the bottom tabs to move between **Home**, **Cleanup**, **Speed**, **Restore** and **Drivers**. Press **Esc** to return home. **Start test** begins the connection test and **Create point** asks Windows to save a restore point. Opening either tab lets you review it first.
 
@@ -304,9 +306,8 @@ also required, as described below.
 
 ## Before you start
 
-**Make a restore point.** There is a button for it under *Tools → System
-Restore*. It takes about ten seconds and means any change here is reversible
-even if something goes wrong.
+**Make a restore point.** Choose **System restore** in the app or **Restore** in
+the tray. Check that Windows created the point. Back up personal files separately.
 
 Two tweaks will break games with kernel-level anti-cheat. They are marked
 with a yellow warning in the app, but to be explicit:

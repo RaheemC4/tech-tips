@@ -11,7 +11,7 @@ namespace TechLounge {
 static class CompanionChecks {
     [STAThread] static int Main(string[] args){
         PopupDpi.Enable();
-        try {CheckTempNotice();CheckDashboardLaunch();CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
+        try {CheckRestoreHistory();CheckTempNotice();CheckDashboardLaunch();CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
         Application.EnableVisualStyles();int code=1;var watch=Stopwatch.StartNew();
         using(var tray=new Tray(false,connectToShell:false))using(var timer=new Timer{Interval=100}){
             foreach(string field in new[]{"icon","quit","apply","reopen","exitWindows","updateTimer","driverWatch"})
@@ -39,6 +39,40 @@ static class CompanionChecks {
             };
             timer.Start();Application.Run(tray);
         }return code;
+    }
+    static void CheckRestoreHistory(){
+        using(var tray=new Tray(true)){
+            var history=tray.RestorePoints;
+            var old=new DateTime(2020,12,12,0,22,36,DateTimeKind.Local).ToUniversalTime();
+            history.Remember(DateTime.UtcNow.AddDays(1));
+            if(history.HasSave)throw new Exception("Accepted a future save");
+            history.Remember(old);
+            history.Unavailable=true;
+            using(var popup=new Popup(tray)){
+                tray.Window=popup;
+                TrayReading tile=null;
+                foreach(Control panel in popup.Controls)foreach(Control child in panel.Controls)
+                    if(child is TrayReadings)foreach(TrayReading item in child.Controls)if(item.Route=="restore")tile=item;
+                if(tile==null||tile.Value!="12 Dec 2020"||history.Caption!="Last saved 12 Dec 2020 at 12:22 AM")
+                    throw new Exception("Saved point missing on a fresh Home page");
+                foreach(var reply in new[]{
+                    new Dictionary<string,object>{{"ok",true},{"created",false}},
+                    new Dictionary<string,object>{{"ok",true}},
+                    new Dictionary<string,object>{{"error","Cancelled"}}
+                }){
+                    var attempt=tray.Jobs["restore"]=new Job{Running=true};
+                    tray.RefreshJob("restore");
+                    if(!tile.Busy||tile.Value!="Saving…")throw new Exception("Restore progress missing");
+                    tray.FinishJob("restore",attempt,reply);
+                    if(tile.Busy||tile.Value!="12 Dec 2020")throw new Exception("Unconfirmed attempt replaced a real save");
+                }
+                var success=tray.Jobs["restore"]=new Job();
+                tray.FinishJob("restore",success,new Dictionary<string,object>{{"ok",true},{"created",true}});
+                history.Remember(old);
+                string expected=success.Completed.ToString("hh:mm tt",System.Globalization.CultureInfo.InvariantCulture);
+                if(tile.Value!=expected||history.Summary!=expected)throw new Exception("Latest confirmed save lost");
+            }
+        }
     }
     static void CheckTempNotice(){
         var data=new Dictionary<string,object>{{"files",1L},{"skipped",95}};

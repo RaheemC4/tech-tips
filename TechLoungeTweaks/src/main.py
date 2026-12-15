@@ -1846,27 +1846,29 @@ if ($e -and $e.UninstallString) {
     @traced
     def restore_point(self):
         if "restore" in self._busy:
-            return {"ok": False,
+            return {"ok": False, "created": False,
                     "message": "A restore point is already being created."}
         self._busy.add("restore")
         try:
             rc, out = run(["powershell", "-NoProfile", "-Command",
+                           "$ErrorActionPreference = 'Stop'; "
                            "Enable-ComputerRestore -Drive 'C:\\'; "
                            "Checkpoint-Computer -Description "
                            "'TechLoungeTweaks' -RestorePointType "
-                           "'MODIFY_SETTINGS'"])
-            low = (out or "").lower()
-            if rc == 0 and "already been created" not in low and "1440" not in low:
+                           "'MODIFY_SETTINGS' "
+                           "-WarningVariable skipped -WarningAction SilentlyContinue; "
+                           "if ($skipped) { 'TLT_SKIPPED' } else { 'TLT_CREATED' }"])
+            # Windows can skip a checkpoint with a localised warning and exit 0.
+            status = (out or "").strip()
+            if rc == 0 and status == "TLT_CREATED":
                 self._record("Created a Windows restore point")
-                return {"ok": True, "message": "Restore point created."}
-            if "already been created" in low or "1440" in low:
-                # Windows refuses more than one restore point per 24 hours
-                return {"ok": True,
-                        "message": ("Windows already made one in the last 24 "
-                                    "hours - that one still protects you.")}
-            return {"ok": False,
-                    "message": ("Could not create one. System Protection is "
-                                "probably off for C:.")}
+                return {"ok": True, "created": True, "message": "Restore point created."}
+            if rc == 0 and (status == "TLT_SKIPPED" or "already been created" in status.lower()):
+                return {"ok": True, "created": False,
+                        "message": ("Windows skipped this save. This can happen if it "
+                                    "made a restore point in the last 24 hours.")}
+            return {"ok": False, "created": False,
+                    "message": "Couldn’t confirm a new restore point. Check System Protection in Windows."}
         finally:
             self._busy.discard("restore")
 

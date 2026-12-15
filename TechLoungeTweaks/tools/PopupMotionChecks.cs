@@ -171,7 +171,8 @@ static class PopupMotionChecks {
                 tray.SetUpdateAvailable(false);Require(FindButton(popup,"● Update available")==null&&FindButton(popup,"Updates")==null,"Tray retained a redundant update control");
                 Require(FindButton(popup,"Open app").Width==popup.ClientSize.Width-popup.Pixels(40),"Normal footer retained the empty update column");Capture(popup,"companion.png");
                 var pageField=typeof(Popup).GetField("page",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance);
-                tray.Jobs["restore"]=new Job{Message="Restore point created.",Result=new Dictionary<string,object>{{"ok",true}}};pageField.SetValue(popup,"restore");popup.Render();Pump(340);Capture(popup,"tray-restore.png");
+                tray.FinishJob("restore",tray.Jobs["restore"]=new Job(),new Dictionary<string,object>{{"ok",true},{"created",true},{"message","Restore point created."}});
+                pageField.SetValue(popup,"restore");popup.Render();Pump(340);Capture(popup,"tray-restore.png");
                 foreach(Control control in viewport.Controls)Require(control.Bottom<=viewport.Height,"Secondary page overflowed the viewport");
                 Require(Math.Abs(Popup.FontFor(10,false,1.5f).Size/Popup.FontFor(10,false,1).Size-1.5)<.01,"Font scale did not match the popup DPI");
                 popup.Dispose();

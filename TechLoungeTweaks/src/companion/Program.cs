@@ -74,6 +74,8 @@ static class Program {
             if(mode=="--stop") {Stop();return 0;}
             if(mode=="--preview") {
                 using(var tray=new Tray(true))using(var popup=new Popup(tray)){
+                    tray.RestorePoints.Remember(DateTime.Today.AddDays(-1).ToUniversalTime());
+                    popup.JobChanged("restore");
                     popup.Show();Application.DoEvents();
                     popup.ShowReadings(new Dictionary<string,object>{{"cpu",41},{"gpu",36},{"ram",55},{"cleanupEstimate","1.7 GB"}});
                     using(var bitmap=new Bitmap(popup.Width,popup.Height)){
@@ -133,6 +135,11 @@ sealed class Job {
     public string Message;
     public DateTime Completed;
     public Dictionary<string,object> Result;
+    internal bool CreatedPoint {get{
+        object ok,created;
+        return !Failed && Result!=null && Result.TryGetValue("ok",out ok) && true.Equals(ok)
+            && Result.TryGetValue("created",out created) && true.Equals(created);
+    }}
     // Keep only actual live samples as pages change. A completed rate in
     // another phase's snapshot is not a new sample.
     public List<double> Down,Up;
@@ -166,6 +173,7 @@ sealed class Job {
 }
 sealed class Tray : ApplicationContext {
     public readonly Dictionary<string,Job> Jobs=new Dictionary<string,Job>();
+    internal readonly RestoreHistory RestorePoints;
     public bool Preview; public Popup Window; public Color Accent;
     readonly NotifyIcon icon; readonly ContextMenuStrip menu; readonly Control dispatch=new Control();
     readonly EventWaitHandle quit,exitWindows,apply,reopen,applyFailed,available;
@@ -184,10 +192,12 @@ sealed class Tray : ApplicationContext {
     public Tray(bool preview):this(preview,true){}
     public Tray(bool preview,bool connectToShell) {
         Preview=preview; LoadTheme(); dispatch.CreateControl();
+        RestorePoints=new RestoreHistory(!preview);
         if(preview) {Jobs["plans"]=new Job{Result=new Dictionary<string,object>{{"plans",new object[]{new Dictionary<string,object>{{"id","balanced"},{"name","Balanced"},{"active",true}}}}}};return;}
         // Background checks use real worker results without creating a second
         // tray icon or consuming events intended for the installed companion.
         if(!connectToShell)return;
+        if(!RestorePoints.HasSave)RefreshRestoreHistory();
         icon=new NotifyIcon{Text="Tech Lounge Tweaks"};
         UpdateIcon(false);icon.Visible=true;
         SystemEvents.UserPreferenceChanged+=DesktopAppearanceChanged;
@@ -319,6 +329,24 @@ sealed class Tray : ApplicationContext {
     public void Post(Action action){if(!disposed && dispatch.IsHandleCreated)try{dispatch.BeginInvoke(action);}catch(InvalidOperationException){}}
     public void Refresh(){if(Window!=null && !Window.IsDisposed)Window.Render();}
     public void RefreshJob(string action){if(Window!=null&&!Window.IsDisposed)Window.JobChanged(action);}
+    internal void RefreshRestoreHistory(){
+        if(Preview||RestorePoints.Checking||exiting)return;
+        RestorePoints.Checking=true;
+        Task.Run(()=>{
+            DateTime? latest=null;
+            bool unavailable=false;
+            try{latest=RestoreHistory.LatestEventUtc();}
+            catch(System.Diagnostics.Eventing.Reader.EventLogException){unavailable=true;}
+            catch(UnauthorizedAccessException){unavailable=true;}
+            catch(System.Security.SecurityException){unavailable=true;}
+            Post(()=>{
+                RestorePoints.Checking=false;
+                RestorePoints.Unavailable=unavailable;
+                if(latest.HasValue)RestorePoints.Remember(latest.Value);
+                RefreshJob("restore");
+            });
+        });
+    }
     public void ShowPopup(bool drivers=false){
         if(exiting)return;
         var previous=Accent;LoadTheme();UpdateIcon(true);
@@ -327,6 +355,7 @@ sealed class Tray : ApplicationContext {
             else if(previous!=Accent)Window.Render();
             Window.Reveal();return;
         }
+        RefreshRestoreHistory();
         Run("plans",null,false);
         Window=new Popup(this,drivers);
         Window.Show();
@@ -415,11 +444,12 @@ sealed class Tray : ApplicationContext {
             }
         }
     }
-    void FinishJob(string action,Job job,Dictionary<string,object> data){
+    internal void FinishJob(string action,Job job,Dictionary<string,object> data){
         job.Failed=data.ContainsKey("error")||data.ContainsKey("__error__");
         if(!job.Failed||job.Result==null)job.Result=data;
         job.Running=false;job.Completed=DateTime.Now;
         job.Message=Describe(action,data);
+        if(action=="restore"&&job.CreatedPoint)RestorePoints.Remember(job.Completed.ToUniversalTime());
         if(action=="power"&&data.ContainsKey("plans"))Jobs["plans"]=job;
         RefreshJob(action);
     }

@@ -1586,7 +1586,7 @@ function paintRestore() {
   button.innerHTML=restoreBusy ? svg('refresh-cw')+' Creating restore point…' : svg('plus')+' Create restore point';
   H('rpMsg').textContent=restoreResult ? restoreResult.message ||
     (restoreResult.ok ? 'Restore point created.' : 'Couldn’t create a restore point.') : '';
-  H('rpMsg').style.color=restoreResult?.ok ? 'var(--good)' : 'var(--warn)';
+  H('rpMsg').style.color=restoreResult?.ok && restoreResult.created !== false ? 'var(--good)' : 'var(--warn)';
 }
 
 /* ---------- window dragging ----------------------------------------

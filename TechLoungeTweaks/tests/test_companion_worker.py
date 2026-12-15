@@ -8,6 +8,24 @@ import companion_worker as worker
 
 
 class CompanionWorkerTests(unittest.TestCase):
+    def test_only_a_new_restore_point_advances_tray_history(self):
+        for rc, output, created, ok in [
+            (0, 'TLT_CREATED\n', True, True),
+            (0, 'WARNING: A restore point has already been created within 1440 minutes.', False, True),
+            (0, 'TLT_SKIPPED\n', False, True),
+            (1, 'Access denied', False, False),
+            (0, '', False, False),
+        ]:
+            with self.subTest(output=output), patch('main.run', return_value=(rc, output)), \
+                    patch('main.Api._record') as record:
+                result = worker.execute('restore', None, lambda _: None)
+                self.assertEqual(result['ok'], ok)
+                self.assertEqual(result['created'], created)
+                if created:
+                    record.assert_called_once_with('Created a Windows restore point')
+                else:
+                    record.assert_not_called()
+
     def test_scan_shares_the_desktop_summary_without_the_desktop_host(self):
         summary = {'items': [{'id': 'user_temp', 'bytes': 203}], 'disk': {'free': 17}}
         with patch('cleanup.summary', return_value=summary), \

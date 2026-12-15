@@ -398,13 +398,15 @@ sealed partial class Popup:Form {
         Job job;tray.Jobs.TryGetValue(key,out job);
         bool busy=(job!=null&&job.Running)||(key=="scan"&&job==null&&estimate==null&&monitor!=null);
         string label=key=="connection"?"Speed test":key=="drivers"?"GPU drivers":key=="restore"?"Restore point":"Space to free";
-        string value=key=="connection"?"No test yet":key=="restore"?"No save yet":key=="drivers"?"Unavailable":"Not scanned";
+        string value=key=="connection"?"No test yet":key=="drivers"?"Unavailable":"Not scanned";
         if(busy){
             value=key=="connection"?"Testing…":key=="restore"?"Saving…":key=="clean"?"Cleaning…":key=="scan"?"Scanning…":"Checking…";
             if(key=="drivers"&&job.Message!=null&&job.Message.StartsWith("Downloading",StringComparison.Ordinal)){
                 var percent=Regex.Match(job.Message,@"\d+%");
                 value=percent.Success?"Saving "+percent.Value:"Downloading";
             }
+        }else if(key=="restore"){
+            value=tray.RestorePoints.Summary;
         }else if(key=="drivers"&&tray.AutomaticDrivers.HasValue){
             switch(tray.AutomaticDrivers.Value){
                 case DriverStatus.Checking:value="Checking…";busy=true;break;
@@ -420,9 +422,6 @@ sealed partial class Popup:Form {
             else if(key=="connection"&&Has(job,"download_mbps")){
                 var rate=TrayMetricCard.Number(job.Result["download_mbps"],true);
                 label="Download";value=rate=="Unavailable"?rate:rate+" Mbps";
-            }else if(key=="restore"&&Has(job,"ok")&&Convert.ToBoolean(job.Result["ok"])){
-                value=job.Completed==default(DateTime)?"Created":job.Completed.Date==DateTime.Today?
-                    job.Completed.ToString("hh:mm tt",System.Globalization.CultureInfo.InvariantCulture):job.Completed.ToString("d MMM");
             }else if(key=="drivers"&&Has(job,"gpus")){
                 bool current=true;int count=0;
                 foreach(Data gpu in Rows(job,"gpus")){

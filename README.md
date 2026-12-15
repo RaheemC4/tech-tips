@@ -80,6 +80,8 @@ Open **Overview → Undo changes** to see saved settings you can restore individ
 
 ## Tray and updates
 
+The tray remembers the last restore point Tech Lounge created, even after an update or restart. Open **Restore** to see the full date and time.
+
 Minimise the dashboard for the quickest return through **Open app**. **X** closes it fully and leaves the tray companion running. Right-click the tray icon and choose **Exit companion** to quit.
 
 The companion starts at sign-in and normally checks for app updates every 15 minutes. Use **… → Updates → Check now** in the tray for a manual check. Updates take effect on the next launch or through **Restart & apply** in the dashboard. Older portable installs need the latest setup once.

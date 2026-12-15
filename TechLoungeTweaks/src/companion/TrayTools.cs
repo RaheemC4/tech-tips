@@ -28,10 +28,12 @@ sealed partial class Popup {
         var title=page=="drivers"?"GPU drivers":page=="restore"?"Restore point":page=="power"?"Power plan":"Disk cleanup";
         var icon=page=="drivers"?"gpu":page=="restore"?"restore":page=="power"?"power":"clean";
         string status=failed?"Needs attention":job==null?"Ready":
-            page=="drivers"?"Driver setup":page=="clean"?"Cleanup complete":page=="restore"?"Settings saved":"Complete";
+            page=="drivers"?"Driver setup":page=="clean"?"Cleanup complete":"Complete";
+        if(page=="restore"&&!failed)status=job.CreatedPoint?"Point created":"No new point";
         if(running)status=page=="drivers"?"Driver setup":page=="restore"?"Saving settings":
             page=="clean"?"Freeing space":"Finding files";
-        header.Describe(title,status,"",running?"You can switch tools":failed?"Check the details below":"",icon);
+        header.Describe(title,status,"",running?"You can switch tools":page=="restore"?tray.RestorePoints.Caption:
+            failed?"Check the details below":"",icon);
         if(running){
             detailMessage=Label("",0,BodyHeight/2-30,BodyWidth,28,10,true,body);
             detailMessage.TextAlign=ContentAlignment.MiddleCenter;
@@ -42,11 +44,12 @@ sealed partial class Popup {
         var message=Label(job==null?"Ready.":job.Message??"Check the result in the app.",45,0,BodyWidth-45,30,10,true,body);
         FitMessage(message);message.Height=Math.Min(Pixels(BodyHeight-16),message.Height);
         message.Top=(Pixels(BodyHeight)-message.Height)/2;message.AutoEllipsis=true;
-        AddSymbol(failed?"notice":"check",2,BodyHeight/2-16,32,
-            failed?Color.FromArgb(255,190,61):TraySymbols.Colour("check"));
+        bool notice=failed||(page=="restore"&&!job.CreatedPoint);
+        AddSymbol(notice?"notice":"check",2,BodyHeight/2-16,32,
+            notice?Color.FromArgb(255,190,61):TraySymbols.Colour("check"));
         if(page=="clean")Primary("Review cleanup",()=>{page="scan";tray.Run("scan",null,false);},"clean");
         else if(page=="drivers"||page=="scan")Primary("Check again",RefreshPage,"refresh");
-        else if(page=="restore")Primary(failed?"Try again":"Create another",()=>tray.Run("restore",null,true),"add");
+        else if(page=="restore")Primary(job.CreatedPoint?"Create another":"Try again",()=>tray.Run("restore",null,true),"add");
     }
     void AppUpdates(Job job){
         string build=System.IO.Path.GetFileName(Program.Here);
@@ -69,7 +72,7 @@ sealed partial class Popup {
         Primary(running?"In progress":queued?"Queued":"Check now",tray.CheckNow,"refresh",!running&&!queued);
     }
     void Restore(){
-        header.Describe("Restore point","Before you tweak","","Save your current settings","restore");
+        header.Describe("Restore point","Before you tweak","",tray.RestorePoints.Caption,"restore");
         AddSymbol("restore",5,42,23,TraySymbols.Colour("restore"));
         Label("Windows settings",44,28,BodyWidth-44,25,11,true,body);
         Label("Save a copy before making changes.",44,54,BodyWidth-44,24,10,false,body).ForeColor=muted;
