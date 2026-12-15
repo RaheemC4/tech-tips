@@ -1,35 +1,26 @@
 using System;
 using System.Diagnostics;
-using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows.Forms;
-using Microsoft.Win32;
 
 namespace TechLoungeSetup {
 static class Program {
-    public static string Root;
     [STAThread] static int Main(string[] args) {
         bool silent=Array.Exists(args,a=>a.Equals("/S",StringComparison.OrdinalIgnoreCase));
         bool update=Array.Exists(args,a=>a.Equals("/UPDATE",StringComparison.OrdinalIgnoreCase));
         try {
-            Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","TechLoungeTweaks");
-            using(var key=Registry.CurrentUser.OpenSubKey(@"Software\TechLoungeTweaks"))if(key!=null)Root=Convert.ToString(key.GetValue("InstallRoot",Root));
-            for(int i=0;i<args.Length;i++)if(args[i].StartsWith("/D=",StringComparison.OrdinalIgnoreCase)){Root=String.Join(" ",args,i,args.Length-i).Substring(3).Trim('"');break;}
-            Root=Path.GetFullPath(Root).TrimEnd(Path.DirectorySeparatorChar);
-            if(Root.Length<4 || Root.IndexOf('"')>=0)throw new IOException("Choose a valid application installation folder.");
+            string root=InstallLocation.Initial;
+            for(int i=0;i<args.Length;i++)if(args[i].StartsWith("/D=",StringComparison.OrdinalIgnoreCase)){root=String.Join(" ",args,i,args.Length-i).Substring(3).Trim('"');break;}
             bool owner;
             using(var gate=new Mutex(true,@"Local\TechLoungeSetup-"+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value,out owner)){
                 if(!owner)return 1618;
                 try {
-                    using(var run=new Installation(Root,update)){
+                    using(var run=new Installation(root,update)){
                         if(silent)return run.Run();
+                        TechLounge.PopupDpi.Enable();
                         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
                         using(var form=new SetupWindow(run))Application.Run(form);
                         return run.ExitCode;
@@ -41,19 +32,22 @@ static class Program {
 }
 
 sealed class Installation:IDisposable {
-    public readonly string Root;
+    public string Root {get;private set;}
     public readonly bool Removing=false;
     readonly bool update;
     readonly string cache=Path.Combine(Path.GetTempPath(),"TechLoungeSetup-"+Guid.NewGuid().ToString("N"));
     volatile bool cancel;
     public volatile int Percent,Stage;
     public string Error,Warning;
-    public int ExitCode=0;
+    public int ExitCode=1223;
     public bool CancelRequested {get{return cancel;}}
     public Installation(string root,bool isUpdate){Root=root;update=isUpdate;}
+    public void Reset(string root){Root=root;cancel=false;Percent=Stage=0;Error=Warning=null;ExitCode=1223;}
     public void Cancel(){cancel=true;}
     public int Run(){
         try {
+            Root=InstallLocation.Normalize(Root);
+            if(!InstallSpace.Read(Root,false).Fits)throw new IOException("Free up space or choose another drive.");
             Directory.CreateDirectory(cache);
             string engine=Path.Combine(cache,"engine.exe"),status=Path.Combine(cache,"status.txt");
             using(var input=new FileStream(Assembly.GetExecutingAssembly().Location,FileMode.Open,FileAccess.Read,FileShare.Read))
@@ -72,7 +66,9 @@ sealed class Installation:IDisposable {
             }
             if(cancel)return ExitCode=1223;
             // Reject an unusable destination before NSIS can select its registered default.
-            Directory.CreateDirectory(Root);
+            try{InstallLocation.Prepare(Root);}
+            catch(UnauthorizedAccessException){throw new IOException("Windows won't let you write here. Choose a folder in your account.");}
+            if(cancel)return ExitCode=1223;
             var start=new ProcessStartInfo(engine,"/S "+(update?"/UPDATE ":"")+"/D="+Root){UseShellExecute=false,CreateNoWindow=true};
             start.EnvironmentVariables["TLT_SETUP_STATUS"]=status;
             start.EnvironmentVariables["TLT_SETUP_ROOT"]=Root;
@@ -84,7 +80,7 @@ sealed class Installation:IDisposable {
                 ReadProgress(status);ExitCode=process.ExitCode;
             }
             if(ExitCode==1223)return ExitCode;
-            if(ExitCode!=0)throw new IOException("Installation could not finish. Close Tech Lounge, check free space and try again. ");
+            if(ExitCode!=0)throw new IOException("Close Tech Lounge Tweaks, check your free space and try again.");
             Stage=4;Percent=99;
             string installed=File.ReadAllText(Path.Combine(Root,"current.txt")).Trim();
             if(installed!=SetupBuild.Version)throw new IOException("Installed version did not match this setup package.");
@@ -93,6 +89,7 @@ sealed class Installation:IDisposable {
             Verify(Path.Combine(folder,"TechLounge.exe"),SetupBuild.TrayHash);
             if(!File.Exists(Path.Combine(Root,"Uninstall.exe")))throw new IOException("Uninstaller is missing.");
             if(File.Exists(status+".warning"))Warning=File.ReadAllText(status+".warning");
+            InstallLocation.Finish(Root);
             Percent=100;return ExitCode=0;
         }catch(Exception ex){Error=ex.Message;return ExitCode=1;}
         finally{Dispose();}

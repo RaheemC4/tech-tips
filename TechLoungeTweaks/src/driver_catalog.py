@@ -48,6 +48,12 @@ _VERSION = re.compile(r'[0-9]{1,5}(?:\.[0-9]{1,5}){3}')
 _DETAIL = re.compile(r'goToDetails\("([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})"\)')
 
 
+def same_version(left, right):
+    """Realtek writes e.g. 1168.026.50.2025 in an INF and 1168.26.50.2025 in the catalog."""
+    return bool(_VERSION.fullmatch(left or '') and _VERSION.fullmatch(right or '')
+                and drivers.version_tuple(left) == drivers.version_tuple(right))
+
+
 def _providers(model):
     match = _MODEL.fullmatch(model)
     if not match:
@@ -111,7 +117,7 @@ def _matches(page, device, version, *, family=None):
     if not all(k in fields for k in ('driverProvider', 'driverClass', 'versionDate', 'version')):
         raise ValueError('Unrecognised catalog detail')
     date = datetime.strptime(fields['versionDate'], '%m/%d/%Y').date().isoformat()
-    if (fields['version'] != version or fields['driverProvider'].lower() not in _providers(_model(device) or '')
+    if (not same_version(fields['version'], version) or fields['driverProvider'].lower() not in _providers(_model(device) or '')
             or fields['driverClass'] != _CLASSES[device['kind'].lower()] or date <= device['date']
             or not re.search(r'id="ScopedViewHandler_labelArchitecture_Separator"[^>]*>[^<]*</span>\s*AMD64\s*</div>', page)):
         return None

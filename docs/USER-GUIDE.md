@@ -222,10 +222,14 @@ preset, and individual pages explain the scope and undo options for their change
 **[⬇ Download TechLoungeTweaks.zip](https://github.com/RaheemC4/tech-tips/releases/latest/download/TechLoungeTweaks.zip)**
 
 1. Download and extract the ZIP, then run **TechLoungeTweaks-Setup.exe**.
-2. Setup installs for your Windows account and adds a Start menu shortcut and an uninstaller in Windows Settings.
-3. Open **Tech Lounge Tweaks** from Start, or click its tray icon for quick actions.
+2. Choose **Browse** to put a `TechLoungeTweaks` folder on a local drive, or type the exact folder you want. A new folder must be empty. **Use default** restores the suggested location for your Windows account.
+3. Check the space needed, then select **Install**. **Open app** launches the dashboard. You can also open it from Start or use the tray icon for quick actions.
 
-Setup and removal use the same moonlit header as the app. Installation shows preparation, file extraction, shortcut creation and verification. The tray starts automatically after sign-in. Background upgrades keep an existing startup opt-out.
+**Installed size** counts the app files. Setup may need more space while it unpacks. The free space turns green with at least 25% to spare and yellow when the app fits with less room. Red means there isn’t enough space. Choose another drive or free up the amount shown. If setup needs temporary space on the Windows drive, it names that drive.
+
+Updates use your chosen folder. If you install to a different location later, shortcuts point to the new copy. The previous folder stays on disk. Check that the new copy works before removing any old files.
+
+Installation shows preparation, file extraction, shortcut creation and verification. The tray starts at sign-in by default. Reinstalls and background upgrades keep your startup preference.
 Cancellation stops before the new version becomes current. Once setup reaches
 its final registration step it finishes that step instead of interrupting it.
 Automatic app updates use the same installer with the entire interface bypassed.

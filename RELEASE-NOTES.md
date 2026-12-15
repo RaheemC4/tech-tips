@@ -4,6 +4,10 @@ Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeT
 
 ## What’s new
 
+- **Setup** lets you choose a drive or type an exact installation folder. It shows the installed size and checks free space before copying. Green means ample room, yellow means a close fit and red means more space is needed. Updates follow your chosen location.
+- **Uninstall** shows which folder will be removed and which settings you keep.
+- **Drivers** recognises matching Realtek versions even when the package writes an extra leading zero. Device, version and signature checks still apply. A package that downloads successfully and then fails verification now shows the download as complete.
+
 - **Overview** shows your pinned tweaks, live CPU, GPU and memory usage, and temperatures where available. **PC status** shows what needs attention now. **Activity** keeps the results of earlier attempts.
 - **Undo changes** shows which settings you can restore individually. Use **Undo session** before closing the dashboard to restore supported changes together.
 - **Drivers** checks automatically. Select several updates together and follow download and installation progress for each one. The list stays visible during a recheck. Interrupted updates can reuse verified downloads and offer **Resume updates** when the same updates are still available.

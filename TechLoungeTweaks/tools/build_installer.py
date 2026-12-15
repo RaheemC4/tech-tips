@@ -50,19 +50,42 @@ def build(payload, output):
             reported = percent
     filelist.write_text('\n'.join(lines), encoding='utf-8-sig')
     csc = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    # The shell and the unpacker must both be able to address the deepest
+    # installed file, including versions/<build> and the chosen location.
+    paths = [Path('versions') / info['version'] / p.relative_to(payload) for p in items]
+    def units(path):
+        return len(str(path).encode('utf-16-le')) // 2
+    limit = min(258 - max(map(units, paths)), 246 - max(units(p.parent) for p in paths))
+    layout = work / 'SetupLayout.cs'
+    layout.write_text('namespace TechLoungeSetup { static class SetupLayout { '
+                      f'public const int MaxRoot = {limit};'
+                      ' } }', encoding='utf-8')
     common = [str(csc), '/nologo', '/target:winexe', '/platform:x64', '/optimize+',
               '/win32icon:' + str(APP / 'src/app.ico'),
-              '/resource:' + str(APP / 'src/installer/alpine.jpg') + ',Alpine',
+              '/resource:' + str(APP / 'src/companion/orbit-alpine.jpg') + ',Alpine',
               '/resource:' + str(APP / 'src/installer/mark.png') + ',Mark',
+              *['/resource:' + str(APP / f'src/companion/Orbit{weight}.ttf') + ',' + weight
+                for weight in ('Medium', 'SemiBold', 'Bold')],
               '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Drawing.dll',
               '/reference:System.Windows.Forms.dll']
-    shared = [str(APP / 'src/installer/SetupWindow.cs'), str(APP / 'src/installer/MountainArt.cs')]
+    shared = [str(layout), str(APP / 'src/companion/TrayType.cs'), str(APP / 'src/companion/PopupDpi.cs'),
+              *[str(APP / 'src/installer' / name) for name in (
+                  'SetupWindow.cs', 'SetupButton.cs', 'InstallLocation.cs', 'InstallSpace.cs',
+                  'FolderPicker.cs', 'MountainArt.cs')]]
     removal = work / 'Remove.exe'
     subprocess.run([*common, '/out:' + str(removal), *shared, str(APP / 'src/installer/Removal.cs')], check=True)
+    uninstaller = work / 'Uninstall-size.exe'
     subprocess.run([compiler, '/WX', '/DREMOVAL=' + str(removal), '/V2', '/DVERSION=' + info['version'],
+                    '/DUNINSTALL_COPY=' + str(uninstaller),
                     '/DPAYLOAD=' + str(Path(payload).resolve()),
                     '/DFILELIST=' + str(filelist), '/DOUTPUT=' + str(engine),
                     str(APP / 'src/companion/installer.nsi')], check=True)
+    sizes = work / 'install-files.txt'
+    files = [(rel, p.stat().st_size) for rel, p in zip(paths, items)]
+    files.extend([('TechLounge.exe', (payload / 'TechLounge.exe').stat().st_size),
+                  ('Alert.png', (APP / 'src/installer/mark.png').stat().st_size),
+                  ('Uninstall.exe', uninstaller.stat().st_size), ('current.txt', len(info['version']))])
+    sizes.write_text(f'{engine.stat().st_size}\n' + ''.join(f'{size}\t{path}\n' for path, size in files), encoding='utf-8')
     metadata = work / 'SetupBuild.cs'
     def sha(name):
         return hashlib.sha256((payload / name).read_bytes()).hexdigest()
@@ -70,7 +93,8 @@ def build(payload, output):
                         '"; public const string CoreHash="' + sha('TechLoungeTweaks.exe') +
                         '"; public const string TrayHash="' + sha('TechLounge.exe') +
                         '"; public const string EngineHash="' + hashlib.sha256(engine.read_bytes()).hexdigest() + '"; } }', encoding='utf-8')
-    subprocess.run([*common, '/out:' + str(Path(output).resolve()), *shared, str(metadata),
+    subprocess.run([*common, '/out:' + str(Path(output).resolve()), '/resource:' + str(sizes) + ',Files',
+                    *shared, str(metadata),
                     str(APP / 'src/installer/Setup.cs')], check=True)
     # An overlay is streamed through ordinary file I/O. A managed resource would
     # keep hundreds of MB of payload pages mapped into the setup process.

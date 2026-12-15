@@ -291,13 +291,21 @@ def _matching_inf(root, device, version):
         raw = inf.read_bytes()
         data = raw.decode('utf-16' if raw.startswith((b'\xff\xfe', b'\xfe\xff')) else 'latin1')
         text = re.sub(r';[^\r\n]*', '', data).upper()
-        if (not re.search(r'(?m)^\s*DRIVERVER\s*=\s*[^,\r\n]+,\s*' + re.escape(version) + r'\s*$', text)
+        versions = re.findall(r'(?m)^[ \t]*DRIVERVER[ \t]*=[^,\r\n]+,[ \t]*([^\r\n]*)', text)
+        if (len(versions) != 1 or not catalog.same_version(versions[0].strip(), version)
                 or not re.search(r'(?m)^\s*CLASS\s*=\s*' + re.escape(device['kind'].upper()) + r'\s*$', text)):
             continue
         if ids.intersection(re.findall(r',\s*"?((?:PCI|USB|ACPI)\\[\w&]+)', text)):
             matches.append(inf)
+    if not matches:
+        raise PackageError('This package has no matching driver for your device. Your current driver is unchanged.')
     if len(matches) != 1:
-        raise PackageError('No unique driver matched this device and version. Nothing was forced.')
+        raise PackageError('Several drivers matched your device. Your current driver is unchanged.')
+    _verify_inf(matches[0])
+    return matches[0]
+
+
+def _verify_inf(inf):
     # SP_INF_SIGNER_INFO_V2_W. Windows verifies the INF against its signed catalog.
     class Signer(c.Structure):
         _fields_ = [('size', c.c_uint), ('catalog', c.c_wchar * 260), ('name', c.c_wchar * 260),
@@ -306,9 +314,8 @@ def _matching_inf(root, device, version):
     info.size = c.sizeof(info)
     verify = c.WinDLL('setupapi', winmode=0x800).SetupVerifyInfFileW
     verify.argtypes = [c.c_wchar_p, c.c_void_p, c.c_void_p]
-    if not verify(str(matches[0]), None, c.byref(info)):
+    if not verify(str(inf), None, c.byref(info)):
         raise PackageError('Windows could not verify the driver signature.')
-    return matches[0]
 
 
 def _validate(device):
@@ -417,7 +424,7 @@ def install(row, device, report, backup, payload):
             active = active_device(device_inventory.devices(), device)
         except OSError:
             active = {}
-        if active.get('version') == row['version'] and active.get('problem') == 0:
+        if catalog.same_version(active.get('version'), row['version']) and active.get('problem') == 0:
             return dict(result, installed=True)
         if active.get('problem') == 14:
             result['reboot'] = True

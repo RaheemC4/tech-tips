@@ -4,6 +4,8 @@ Unicode true
 !include "x64.nsh"
 Name "Tech Lounge Tweaks"
 OutFile "${OUTPUT}"
+; Include the actual generated uninstaller in the installer's space calculation.
+!uninstfinalize 'copy /Y /B "%1" "${UNINSTALL_COPY}" >NUL' = 0
 InstallDir "$LOCALAPPDATA\Programs\TechLoungeTweaks"
 InstallDirRegKey HKCU "Software\TechLoungeTweaks" "InstallRoot"
 RequestExecutionLevel user
@@ -20,6 +22,7 @@ ShowInstDetails nevershow
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 Var UpdateMode
+Var PreviousRoot
 Var StatusPath
 Var CanCancel
 Function ReportProgress
@@ -51,6 +54,7 @@ Function .onInit
     Abort
   accepted_destination:
   SetShellVarContext current
+  ReadRegStr $PreviousRoot HKCU "Software\TechLoungeTweaks" "InstallRoot"
   ReadEnvStr $StatusPath "TLT_SETUP_STATUS"
   StrCpy $CanCancel "1"
   ${GetParameters} $0
@@ -65,8 +69,16 @@ Section "Install"
   Call ReportProgress
   Call CheckCancellation
   ${If} $UpdateMode != "1"
-    IfFileExists "$INSTDIR\TechLounge.exe" 0 no_existing_install
-    ExecWait '"$INSTDIR\TechLounge.exe" --prepare-install' $0
+    StrCmp $PreviousRoot "" no_existing_install
+    IfFileExists "$PreviousRoot\TechLounge.exe" 0 no_existing_install
+    ; Stop the registered tray even when the user chose a different drive.
+    ; Only execute the companion from the verified setup payload.
+    InitPluginsDir
+    File /oname=$PLUGINSDIR\Prepare.exe "${PAYLOAD}\TechLounge.exe"
+    ClearErrors
+    ExecWait '"$PLUGINSDIR\Prepare.exe" --prepare-install' $0
+    IfErrors 0 +2
+    StrCpy $0 1
     ${If} $0 != 0
       SetErrorLevel 1
       Abort "Close the app and finish quick actions before installing."
@@ -112,10 +124,13 @@ Section "Install"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks" "NoRepair" 1
-  ; Upgrade an enabled shortcut only. A stale Review command must never delete files.
+  ; Repoint an enabled shortcut only. Never enable it during setup.
   ReadRegStr $0 HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp\command" ""
   ${If} $0 == '"$INSTDIR\TechLounge.exe" --review-temp'
+  ${OrIf} $0 == '"$PreviousRoot\TechLounge.exe" --review-temp'
+  ${OrIf} $0 == '"$PreviousRoot\TechLounge.exe" --clear-temp'
     WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp" "MUIVerb" "Clear temporary files"
+    WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp" "Icon" '"$INSTDIR\TechLounge.exe",0'
     WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp\command" "" '"$INSTDIR\TechLounge.exe" --clear-temp'
   ${EndIf}
   CreateShortcut "$SMPROGRAMS\Tech Lounge Tweaks.lnk" "$INSTDIR\TechLounge.exe"
@@ -128,6 +143,7 @@ Section "Install"
   Push "4|95"
   Call ReportProgress
   ${If} $UpdateMode == "1"
+  ${OrIf} $PreviousRoot != ""
     ExecWait '"$INSTDIR\TechLounge.exe" --install /UPDATE' $0
   ${Else}
     ExecWait '"$INSTDIR\TechLounge.exe" --install' $0
@@ -184,6 +200,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\versions"
   Delete "$INSTDIR\TechLounge.exe"
   Delete "$INSTDIR\current.txt"
+  Delete "$INSTDIR\.techlounge-setup"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks"

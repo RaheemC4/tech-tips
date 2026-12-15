@@ -547,7 +547,7 @@ class DriverUpdates:
             reason = (str(error) if isinstance(error, (str, DriverError, driver_packages.PackageError))
                       else 'Windows could not finish this update. Try again.')
             row = rows[slot]
-            rows[slot] = {'download': 'downloaded' if row['download'] == 'downloaded' else
+            rows[slot] = {'download': 'downloaded' if row['download'] in ('downloaded', 'verifying') else
                           'failed' if state == 'failed' else 'blocked',
                           'install': state, 'detail': reason}
             if row.get('reused'):
@@ -625,7 +625,7 @@ class DriverUpdates:
                 devices = []
             for offer, device in pending:
                 active = driver_packages.active_device(devices, device)
-                if active.get('version') == offer['version'] and active.get('problem') == 0:
+                if driver_catalog.same_version(active.get('version'), offer['version']) and active.get('problem') == 0:
                     done += 1
                     reporter(device)('Installed', download='downloaded', install='installed')
 

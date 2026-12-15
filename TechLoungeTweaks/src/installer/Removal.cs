@@ -16,6 +16,7 @@ sealed class Installation : IDisposable {
     public int ExitCode=1223;
     public bool CancelRequested {get{return false;}}
     public void Cancel(){}
+    public void Reset(string root){Percent=Stage=0;Error=null;ExitCode=1223;}
     public Installation(string root,bool update){Root=root;}
     public void Dispose(){}
     [STAThread] static int Main(string[] args){
@@ -24,6 +25,7 @@ sealed class Installation : IDisposable {
         using(var gate=new Mutex(true,@"Local\TechLoungeSetup-"+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value,out owner)){
             if(!owner)return 1618;
             try {
+                TechLounge.PopupDpi.Enable();
                 Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
                 var run=new Installation(Path.GetFullPath(args[0]),false);
                 using(var form=new SetupWindow(run))Application.Run(form);
@@ -35,7 +37,7 @@ sealed class Installation : IDisposable {
         try{
             string engine=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"remove-engine.exe");
             Percent=10;
-            File.Copy(Path.Combine(Root,"Uninstall.exe"),engine,false);
+            File.Copy(Path.Combine(Root,"Uninstall.exe"),engine,true);
             Percent=30;
             using(var process=Process.Start(new ProcessStartInfo(engine,"/S _?="+Root){UseShellExecute=false,CreateNoWindow=true})){
                 Stage=1;

@@ -13,7 +13,7 @@ https://github.com/user-attachments/assets/dccfef6c-92e5-499a-952a-760e83c340f6
 
 ## Set up your PC
 
-1. **Install.** Extract the ZIP and run `TechLoungeTweaks-Setup.exe`. Setup installs for your Windows account. The dashboard uses Microsoft Edge WebView2 and requests administrator access for system changes.
+1. **Install.** Extract the ZIP and run `TechLoungeTweaks-Setup.exe`. Keep the suggested location, use **Browse** to choose a drive or type the exact folder. Setup checks the space available before you install. Updates use the same location. The dashboard uses Microsoft Edge WebView2 and requests administrator access for system changes.
 2. **Save a restore point.** Open **Tech Lounge Tweaks** from Start and choose **System restore**. Check that Windows created the point. Back up personal files separately.
 3. **Pick your changes.** Choose **Apply Recommended → Review tweaks**. Expand a group or switch it off, then select **Apply changes**. To start with one setting, open **Tweaks** instead.
 
@@ -88,7 +88,7 @@ The companion starts at sign-in and normally checks for app updates every 15 min
 <summary>Installation details, troubleshooting and source</summary>
 
 - Installing stable Discord through **Apps** also installs OpenAsar nightly and a shortcut repair launcher. HatchZip deletes the original archive during extraction. Keep a separate copy if you need it.
-- To uninstall, use **Windows Settings → Apps → Installed apps**. Your saved preferences and changes to Windows remain.
+- To uninstall, use **Windows Settings → Apps → Installed apps**. Check the folder shown before selecting **Uninstall**. Your Windows changes, saved preferences and undo history stay on the PC.
 - For help, include the step that failed and the message you saw. The log is at `%LOCALAPPDATA%\TechLoungeTweaks\Logs\TL-api.log`. Remove personal details before sharing any excerpts.
 - Explore the [source](https://github.com/RaheemC4/tech-tips/tree/main/TechLoungeTweaks/src), [tests](https://github.com/RaheemC4/tech-tips/tree/main/TechLoungeTweaks/tests) and [full guide with credits](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md). [Manrope](https://github.com/RaheemC4/tech-tips/blob/main/TechLoungeTweaks/src/web/manrope-OFL.txt) and [Inter](https://github.com/RaheemC4/tech-tips/blob/main/TechLoungeTweaks/src/web/Inter-LICENSE.txt) are included.
 

@@ -72,8 +72,46 @@ class PackageTests(unittest.TestCase):
                 with self.assertRaises(packages.PackageError):
                     packages._output(Path(d), name)
             (Path(d) / 'x.inf').write_text('Class=Bluetooth\nDriverVer=01/06/2026,1.3.0.0\nx=i,USB\\VID_8087&PID_3210')
-            with self.assertRaisesRegex(packages.PackageError, 'No unique'):
+            with self.assertRaisesRegex(packages.PackageError, 'no matching driver'):
                 packages._matching_inf(Path(d), DEVICE, ROW['version'])
+
+    def test_realtek_padded_inf_matches_only_the_exact_numeric_version_and_device(self):
+        model = r'PCI\VEN_10EC&DEV_8168&SUBSYS_03141B21'
+        device = dict(DEVICE, hardware=[model + '&REV_15', model], provider='Realtek', kind='Net')
+        target = '1168.26.50.2025'
+        data = 'Class = Net\nDriverVer = 07/10/2025,1168.026.50.2025\nx=i,' + device['hardware'][0]
+        with tempfile.TemporaryDirectory() as folder, patch.object(packages, '_verify_inf') as verify:
+            root = Path(folder)
+            inf = root / 'rt68cx21x64.inf'
+            inf.write_text(data, encoding='utf-16')
+            self.assertEqual(packages._matching_inf(root, device, target), inf)
+            verify.assert_called_once_with(inf)
+            for other in ('1168.26.5.2025', '1168.26.50', '1168.26.50.2025.0', target + 'x'):
+                with self.assertRaisesRegex(packages.PackageError, 'no matching driver'):
+                    packages._matching_inf(root, device, other)
+            for content in (data.replace('REV_15', 'REV_16'), data.replace('Net', 'Display'),
+                            data.replace('026', '26a'), data + '\nDriverVer=07/11/2025,1.2.3.4'):
+                inf.write_text(content)
+                with self.assertRaisesRegex(packages.PackageError, 'no matching driver'):
+                    packages._matching_inf(root, device, target)
+            inf.write_text(data)
+            (root / 'second.inf').write_text(data)
+            with self.assertRaisesRegex(packages.PackageError, 'Several drivers'):
+                packages._matching_inf(root, device, target)
+            self.assertEqual(verify.call_count, 1)
+
+    def test_rejected_inf_still_shows_successful_download(self):
+        job = updates.DriverUpdates()
+        job._choices['update'] = dict(ROW, package='catalog'), DEVICE
+
+        def reject(row, device, report):
+            report('Verifying the driver', download='verifying')
+            raise packages.PackageError('No match')
+
+        with patch.object(packages, 'prepare', side_effect=reject), patch.object(packages, 'install') as install:
+            result = job.install(['update'], Mock())
+        self.assertEqual(result['driverProgress'], [dict(download='downloaded', install='failed', detail='No match')])
+        install.assert_not_called()
 
     def test_download_reports_received_bytes_without_guessing_unknown_sizes(self):
         for size in ('10', None):
