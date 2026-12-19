@@ -27,6 +27,20 @@
 .net-actions:has(#netRun[hidden]){display:none}
 .net-actions,#netLive{margin-top:15px;min-height:38px}
 .modal-card.net-servers{width:min(520px,100%)}
+#netServers{min-width:0;max-width:100%}
+#netServers span,.server-line span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.server-picker .server-filter,.server-pages{display:flex;gap:8px;align-items:center}
+.server-picker #serverSearch{flex:1;min-width:0;padding:9px 12px;border-radius:10px;color:inherit;font:inherit;
+  background:var(--surface);border:1px solid var(--stroke)}
+.server-picker #serverSearch:focus-visible{outline:2px solid var(--accent-3);outline-offset:1px}
+#serverResults{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:10px 0}
+#serverResults .server-line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;width:100%;padding:9px 12px}
+.server-line small{flex:none;color:var(--muted);font-size:var(--meta-size)}
+.server-picker :is([aria-pressed=true],[aria-current=true]){border-color:var(--accent-3);color:var(--accent-3)}
+#serverCount{font-size:var(--meta-size);color:var(--muted);margin-right:auto}
+.server-pages .btn{padding:6px 10px;min-height:32px}
+.server-pages .btn[hidden]{display:none}
+.server-picker .row{justify-content:space-between;gap:8px;border-top:1px solid var(--stroke);padding-top:12px;margin-top:12px}
 .net-servers p{font-size:var(--copy-size);line-height:1.45;color:var(--muted);margin:6px 0 12px}
 .net-servers h3{font-size:15px}
 .net-servers .row+.row{justify-content:flex-end;border-top:1px solid var(--stroke);padding-top:14px;margin-top:16px}

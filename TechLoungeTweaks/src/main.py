@@ -1037,6 +1037,14 @@ class Api:
         import speedtest_cli
         return speedtest_cli.preference(enable)
 
+    def speed_server(self, change=None):
+        import speedtest_cli
+        return speedtest_cli.server_choice(change)
+
+    def speed_servers(self):
+        import speedtest_cli
+        return speedtest_cli.list_servers()
+
     @traced
     def nettest(self, first_start=False):
         try:
@@ -1050,7 +1058,8 @@ class Api:
                     "netpartial", {"stage": stage, "res": _clean(r)}),
                 on_live=lambda stage, r: self._emit(
                     "netlive", {"stage": stage, "res": _clean(r)}),
-                use_ookla=network == "ookla")
+                use_ookla=network == "ookla",
+                server_id=self.speed_server().get("id") if network == "ookla" else None)
             result = _clean(res)
             _remember_speed_test(result)
             return result

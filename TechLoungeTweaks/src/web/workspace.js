@@ -172,7 +172,7 @@ function buildQuick(){
 async function openConnectionTest(){
   show('Networking');
   const button=H('netRun');
-  const choice=await NET_JOB.choiceReady;
+  const {choice}=await NET_JOB.choiceReady;
   if(button?.isConnected && STATE.page==='Networking' && !NET_JOB.running && !NET_JOB.result &&
      (choice==='ookla' || choice==='builtin'))runNetTest();
 }

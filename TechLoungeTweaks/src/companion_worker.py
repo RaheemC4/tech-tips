@@ -87,6 +87,11 @@ def select_plan(value):
 
 
 def execute(action, payload, emit):
+    if action == 'speed-servers':
+        if payload is not None:
+            raise ValueError('Server discovery does not accept custom addresses.')
+        import speedtest_cli
+        return speedtest_cli.list_servers()
     if action == 'https-probe':
         if payload is not None:
             raise ValueError('The HTTPS check accepts no custom address or payload.')

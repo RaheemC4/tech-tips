@@ -109,20 +109,16 @@ sealed partial class Popup {
         }
     }
     void SpeedServers(){
-        bool enabled=SpeedNetwork!="builtin";
-        header.Describe("Speed test","Servers","",enabled?"Speedtest.net · Auto":"Built-in servers · Auto","network");
-        Label(enabled?"Use built-in servers?":"Use Speedtest.net?",0,0,BodyWidth,26,11,true,body);
-        SpeedInformation(enabled?
-            "Compare short transfers to choose download and upload servers separately. This changes the tray and dashboard.":
-            "Ookla picks a nearby server for the tray and dashboard. The first test downloads its CLI for personal, non-commercial use. By agreeing, you accept its licence and terms and share your IP, device and test data with Ookla.");
-        Primary(enabled?"Use built-in servers":"Agree & use",()=>{
-            if(SaveSpeedNetwork(!enabled))Open("connection");
-        });
+        if(SpeedNetwork!="builtin"){ServerPicker();return;}
+        header.Describe("Speed test","Servers","","Built-in servers · Auto","network");
+        Label("Use Speedtest.net?",0,0,BodyWidth,26,11,true,body);
+        SpeedInformation("Choose a server or let Ookla pick one. The first test downloads its CLI for personal, non-commercial use. By agreeing, you accept its licence and terms and share your IP, device and test data with Ookla.");
+        Primary("Agree & use",()=>{if(SaveSpeedNetwork(true))Open("connection");});
     }
     void FirstSpeedTest(){
         var last=tray.LastSpeedTest;
         if(last==null){
-            header.Describe("Speed test","Ready to test","","Speedtest.net · Auto","network");
+            header.Describe("Speed test","Ready to test","",ServerTitle(SelectedServer()),"network");
             Label("Download, upload and latency",0,0,BodyWidth,26,11,true,body);
         }else{
             string date=last.Completed.ToString("d MMM yyyy 'at' hh:mm tt",System.Globalization.CultureInfo.InvariantCulture);
@@ -143,7 +139,7 @@ sealed partial class Popup {
         if(network!="builtin"&&network!=OoklaChoice&&(displayedJob==null||displayedJob==tray.LastSpeedTest)){
             FirstSpeedTest();return;
         }
-        header.Describe("Speed test","Ready to test","",network=="builtin"?"Built-in servers · Auto":"Speedtest.net · Auto","network");
+        header.Describe("Speed test","Ready to test","",network=="builtin"?"Built-in servers · Auto":ServerTitle(SelectedServer()),"network");
         string[] keys={"download_mbps","upload_mbps","idle_ms","grade"};
         string[] labels={"Download","Upload","Latency","Bufferbloat"};
         string[] icons={"download","upload","latency","grade"};
@@ -199,7 +195,6 @@ sealed partial class Popup {
                 status=down==up?"Server · "+down:"Down · "+down+"   Up · "+up;
         }
         if(!job.Running&&!job.Failed&&Has(job,"fallback"))status="Speedtest.net unavailable. Used built-in servers.";
-        if(detailMessage!=null)detailMessage.Text=status;
         if(loading!=null)loading.Visible=job.Running;
 
         string title=job.Running?"Testing connection":job.Failed||job.Result==null||Has(job,"error")?"Test interrupted":
@@ -212,7 +207,10 @@ sealed partial class Popup {
         if(job==tray.LastSpeedTest){
             title="Last test";
             note=job.Completed.ToString("d MMM yyyy 'at' hh:mm tt",System.Globalization.CultureInfo.InvariantCulture);
+            var next=SpeedNetwork=="builtin"?null:SelectedServer();
+            if(next!=null&&ServerTitle(next)!=serverName)status="Next test · "+ServerTitle(next);
         }
+        if(detailMessage!=null)detailMessage.Text=status;
         header.Describe("Speed test",title,"",note,"network");
         Primary(job.Running?"Testing…":"Test again",()=>tray.Run("connection",null,false),job.Running?"":"refresh",!job.Running);
     }

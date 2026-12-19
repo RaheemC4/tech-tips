@@ -4,8 +4,8 @@ Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeT
 
 ## What’s new
 
-- **Speedtest.net is now the default** in the dashboard and tray. Select **Start test** directly. The first test shows Ookla’s terms and data sharing details before you start. Ookla chooses a nearby server on each run. If you’ve already chosen built-in servers, that choice stays in place.
-- The built-in test compares short transfers for download and upload separately. It also takes over if Speedtest.net can’t connect before data transfer starts.
+- **Choose a Speedtest.net server** from the dashboard or tray. Search nearby servers by provider or town, or enter an ID directly. Your choice is saved across restarts and updates. Select **Auto** to let Ookla pick a server on every test.
+- If a chosen server is unavailable, the test stops and you can pick another. In **Auto**, the built-in test can still take over if Speedtest.net can’t connect before the transfer begins.
 - **GPU updates** show a desktop banner when the tray starts and a supported NVIDIA GeForce or AMD Radeon RX driver is behind. Dismiss it for the session or review the update. No driver downloads automatically.
 - **Delivery Optimization** uses the space Windows actually cached. Partial downloads no longer inflate the estimate, and empty files left while Windows finishes clearing the cache no longer count as skipped downloads.
 

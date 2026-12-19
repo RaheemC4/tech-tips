@@ -550,9 +550,18 @@ Open **Speed test** on the dashboard or **Speed** in the tray. **Speedtest.net �
 
 The first time you use Speedtest.net, review the [licence](https://www.speedtest.net/about/eula), [terms](https://www.speedtest.net/about/terms) and [privacy policy](https://www.speedtest.net/about/privacy). Selecting **Start test** accepts the licence and terms and lets Ookla receive your IP address, device details and test data. The app downloads and verifies the [official Speedtest CLI](https://www.speedtest.net/apps/cli) directly from Ookla for personal, non-commercial use.
 
-Ookla selects a nearby server for each run. The result shows the provider and location. Servers and speeds can differ from the website. If Speedtest.net can’t connect before the transfer begins, the built-in test takes over. An interrupted transfer leaves your previous complete result in place.
+**Choose a server**
 
-To use the built-in test instead, select **Speedtest.net · Auto** on the dashboard or **Servers** in the tray, then **Use built-in servers**. Both views share your choice. The built-in test compares short transfers and can use different servers for download and upload.
+1. Select **Speedtest.net · Auto** on the dashboard or **Servers** in the tray. If a server is already selected, its name replaces **Speedtest.net · Auto**.
+2. Select **Find nearby servers** if prompted. This downloads the client if needed and requests the nearby list without running a speed test.
+3. Search by provider or town and select the matching row. If the server is missing, type its numeric ID and select **Use server ID**. For example, search for **BeFibre** in **Belper** or enter **65375**.
+4. Select **Start test** or **Test again**. The dashboard and tray share this choice across restarts and app updates. Choose **Auto** to return to automatic selection.
+
+![Nearby server picker with provider, town and server ID in the tray](tray-speed-servers.png)
+
+A manual test uses only the chosen server. If it can’t complete, choose another server or **Auto**. The list and results can differ from the website. In **Auto**, Ookla picks a nearby server each time. If it can’t connect before the transfer begins, the built-in test takes over. An interrupted transfer leaves your previous complete result in place.
+
+To use the built-in test instead, open the same menu and choose **Use built-in servers**. It compares short transfers and can use different servers for download and upload.
 
 Choose **Start test**. The progress ring tracks the current run. Watch the
 highlight move from idle latency to download and upload as readings arrive.

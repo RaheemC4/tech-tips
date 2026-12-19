@@ -20,6 +20,53 @@ RESULT = {"type": "result", "server": SERVER, "ping": {"latency": 5, "jitter": 1
 
 
 class OptionalServers(unittest.TestCase):
+    def test_directory_uses_only_listing_mode_and_returns_public_labels(self):
+        import companion_worker
+        with patch.object(cli, "_client", return_value=b"fixture"), patch.object(cli.subprocess, "Popen") as launch:
+            process = launch.return_value.__enter__.return_value
+            process.stdout = [json.dumps({"type": "serverList", "servers": [
+                SERVER, SERVER, dict(SERVER, id=False), dict(SERVER, id="--host=invalid"),
+                {"id": 4, "name": "Other", "location": " Newcastle\n"}]}).encode()]
+            process.wait.return_value = 0
+            result = companion_worker.execute("speed-servers", None, lambda _: None)
+            self.assertEqual(result, {"servers": [{"id":65375, "label":"BeFibre · Belper"},
+                                                   {"id":4, "label":"Other · Newcastle"}]})
+            self.assertCountEqual(launch.call_args.args[0][1:], ["--servers", "--format=json"])
+        with self.assertRaises(ValueError):
+            companion_worker.execute("speed-servers", {"url":"unexpected"}, lambda _: None)
+
+    def test_manual_run_targets_only_the_chosen_id_and_never_silently_switches(self):
+        with patch.object(cli, "_client", return_value=b"fixture"), patch.object(cli.subprocess, "Popen") as launch, \
+             patch.object(nettest, "tcp_ping", side_effect=AssertionError("built-in fallback")):
+            process = launch.return_value.__enter__.return_value
+            process.stdout = [json.dumps(RESULT).encode()]
+            process.wait.return_value = 0
+            result = nettest.run_test(use_ookla=True, server_id=65375)
+            self.assertIn("--server-id=65375", launch.call_args.args[0])
+            self.assertEqual(result["download_server"], "BeFibre · Belper")
+            self.assertEqual(result["download_mbps"], 888.75)
+            process.stdout = [json.dumps(dict(RESULT,server=dict(SERVER,id=1))).encode()]
+            self.assertIn("error", nettest.run_test(use_ookla=True, server_id=65375))
+            process.stdout = []
+            process.wait.return_value = 1
+            self.assertIn("65375", nettest.run_test(use_ookla=True, server_id=65375)["error"])
+
+    def test_selection_round_trip_and_invalid_id_rejection(self):
+        registry = MagicMock()
+        selected = {"id":65375, "label":"BeFibre · Belper"}
+        with patch.dict(sys.modules, {"winreg":registry}):
+            registry.QueryValueEx.side_effect = [FileNotFoundError(), (json.dumps(selected),1), ("{}",1)]
+            self.assertEqual(cli.server_choice(), {})
+            cli.server_choice(selected)
+            self.assertEqual(json.loads(registry.SetValueEx.call_args.args[-1]),selected)
+            self.assertEqual(cli.server_choice(), selected)
+            cli.server_choice({})
+            self.assertEqual(cli.server_choice(), {})
+            for bad in (True,0,-1,1.5,2**31,"65375 --host=local",None):
+                with self.assertRaises(ValueError):
+                    cli.server_choice({"id":bad})
+            self.assertEqual(registry.SetValueEx.call_count,2)
+
     def test_personal_choice_is_versioned_and_shared_with_tray(self):
         registry = MagicMock()
         registry.QueryValueEx.side_effect = [FileNotFoundError(), ("ookla-old", 1),
@@ -89,13 +136,13 @@ class OptionalServers(unittest.TestCase):
             launch.assert_not_called()
 
     def test_no_second_test_or_invented_grade_after_a_partial_transfer(self):
-        def interrupt(emit):
+        def interrupt(emit, server_id):
             emit({"type": "download", "download": RESULT["download"]})
             raise OSError("unavailable")
         with patch.object(cli, "_measure", side_effect=interrupt), \
              patch.object(nettest, "tcp_ping", side_effect=AssertionError("second test")):
             self.assertIn("error", nettest.run_test(use_ookla=True))
-        with patch.object(cli, "_measure", side_effect=lambda emit: emit(dict(RESULT, upload={"bandwidth": 10}))):
+        with patch.object(cli, "_measure", side_effect=lambda emit, _: emit(dict(RESULT, upload={"bandwidth": 10}))):
             result = nettest.run_test(use_ookla=True)
             self.assertIsNone(result["increase_ms"])
             self.assertEqual(result["grade"], "-")

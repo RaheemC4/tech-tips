@@ -51,7 +51,7 @@ sealed class TrayTween:IDisposable {
 
 sealed class GlassButton:Button {
     public Color Tint;public bool Primary;public string Symbol;
-    public string LeadingIcon="";
+    public string LeadingIcon="",TrailingText="";
     public bool DockItem,Disclosure;
     bool selected;
     internal bool Selected {
@@ -190,6 +190,15 @@ sealed class GlassButton:Button {
             }
             TraySymbols.Draw(g,busy?"refresh":"next",Centred(arrow,cy,popup.Pixels(busy?16:15)),
                 busy?colour:Color.FromArgb(184,204,231),busy?turn:90+180*expand.Value);
+            return;
+        }
+        if(TrailingText!=""&&popup!=null){
+            int gap=popup.Pixels(12);
+            int width=TextRenderer.MeasureText(g,TrailingText,Font,Size.Empty,Flags&~TextFormatFlags.EndEllipsis).Width;
+            int left=Width-gap-width;
+            TextRenderer.DrawText(g,Text,Font,new Rectangle(gap,0,Math.Max(0,left-2*gap),Height),ink,Flags);
+            TextRenderer.DrawText(g,TrailingText,Font,new Rectangle(left,0,width,Height),
+                Primary?ink:Color.FromArgb(174,192,218),Flags|TextFormatFlags.Right);
             return;
         }
         if((Text=="Open app"||LeadingIcon!="")&&popup!=null){

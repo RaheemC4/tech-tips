@@ -54,7 +54,7 @@ sealed partial class Popup:Form {
     int BodyWidth {get{return LayoutWidth-40;}}
     int PopupHeight {
         get {
-            int needed=page=="home"?230:200;
+            int needed=page=="home"?230:page=="servers"?276:200;
             Job job;
             if(page=="scan"&&!review&&tray.Jobs.TryGetValue(page,out job)&&Has(job,"items"))
                 needed=Math.Max(needed,CleanupHeight(job));
@@ -281,6 +281,7 @@ sealed partial class Popup:Form {
         openFooter.Invalidate();
     }
     void Chrome(){
+        openFooter.Primary=true;
         Job job;tray.Jobs.TryGetValue(page,out job);
         splitFooter=review||ActivePage=="connection"||(page=="home"&&tray.UpdateAvailable);
         secondaryFooter.Visible=splitFooter;secondaryFooter.Enabled=true;
@@ -315,7 +316,7 @@ sealed partial class Popup:Form {
                 var destination=new Rectangle(Left,Math.Max(work.Top+Pixels(14),Bottom-height),Width,height);
                 contentHeight=height-Pixels(Footer)-Math.Max(Pixels(110),Math.Min(Pixels(Header),height-Pixels(Footer+200)));
                 foreach(Control c in Children(body))c.Dispose();
-                body.Controls.Clear();displayedJob=null;loading=null;detailMessage=null;connectionCards.Clear();
+                body.Controls.Clear();displayedJob=null;loading=null;detailMessage=null;connectionCards.Clear();refreshServers=null;
                 Chrome();
                 if(page=="home")Home();else {StopReadings();Detail();}
                 int direction=Array.IndexOf(Routes,ActivePage)<Array.IndexOf(Routes,renderedPage)?-1:1;
@@ -451,6 +452,7 @@ sealed partial class Popup:Form {
             foreach(TrayReading item in child.Controls)if(item.Route==route)RefreshReading(item);
     }
     internal void JobChanged(string action){
+        if(action=="speed-servers"){if(refreshServers!=null)refreshServers();return;}
         if(action=="clean"||action=="scan")estimate=null;
         if(page=="home"){
             RefreshHomeItem(action=="clean"?"scan":action);
@@ -474,6 +476,7 @@ sealed partial class Popup:Form {
         if(action==page&&!review)return;
         review=false;
         page=action;
+        if(page=="servers"&&SpeedNetwork==OoklaChoice)tray.Run("speed-servers",null,false);
         // A newer background result has no download details. Fetch those only
         // when the user opens Drivers, keeping any active job in place.
         Job job;tray.Jobs.TryGetValue(page,out job);

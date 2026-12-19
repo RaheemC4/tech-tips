@@ -81,7 +81,7 @@ Open **Overview → Undo changes** to see saved settings you can restore individ
 
 ## Tray and updates
 
-**Speed test** defaults to [Speedtest.net](https://www.speedtest.net/apps/cli) in the dashboard and tray. Review the notice and select **Start test**. The first run downloads Ookla’s official client for personal, non-commercial use. Each test picks a nearby server and shows the provider and town. You can switch to **Use built-in servers** in the server menu. Both views remember your choice after updates.
+**Speed test** uses [Speedtest.net](https://www.speedtest.net/apps/cli) by default. Select **Start test** for automatic selection, or open **Speedtest.net · Auto** on the dashboard or **Servers** in the tray. Search nearby servers by provider or town, or enter a server ID. Both views remember your choice. Select **Auto** to let Ookla choose again. The official client downloads on first use for personal, non-commercial testing.
 
 **GPU reminders** appear on the desktop at each normal tray startup if a supported GeForce or Radeon RX card has a verified update. Review it when you’re ready. Dismissing the banner keeps the update on Home.
 

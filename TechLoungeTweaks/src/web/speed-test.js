@@ -106,17 +106,18 @@ function wireSpeedPolicies(panel) {
 
 async function refreshSpeedNetwork() {
   const button = H('netServers');
-  const choice = await api('speed_network');
+  const [choice, saved] = await Promise.all([api('speed_network'), api('speed_server')]);
   if (button?.isConnected) {
     const selected = choice === 'ookla' || choice === 'first';
-    button.querySelector('span').textContent = selected ? 'Speedtest.net · Auto' : 'Servers';
-    button.title = selected ? 'Change Speedtest.net servers' : 'Built-in servers · Auto';
+    const label = saved?.id ? saved.label || 'Speedtest.net · #'+saved.id : 'Speedtest.net · Auto';
+    button.querySelector('span').textContent = selected ? label : 'Servers';
+    button.title = selected ? label+' · Change server' : 'Built-in servers · Auto';
     H('netRun').disabled = false;
     H('netFirst').hidden = choice !== 'first' || NET_JOB.running;
     if (H('netFirst').hidden) H('netRun').removeAttribute('aria-describedby');
     else H('netRun').setAttribute('aria-describedby','netFirst');
   }
-  return choice;
+  return {choice, saved};
 }
 
 window.addEventListener('focus', () => {
@@ -124,27 +125,43 @@ window.addEventListener('focus', () => {
 });
 
 async function chooseSpeedNetwork() {
-  const choice = await refreshSpeedNetwork();
+  const {choice, saved} = await refreshSpeedNetwork();
   const active = choice === 'ookla' || choice === 'first';
   if (STATE.page !== 'Networking' || NET_JOB.running) return;
-  showModal(`<section class="modal-card net-servers">
+  const picker = `<section class="modal-card net-servers server-picker">
+    <h2>Speedtest.net servers</h2>
+    <p id="serverCurrent"></p>
+    <div class="server-filter">
+      <input type="search" id="serverSearch" placeholder="Provider, town or server ID" aria-label="Search by provider, town or server ID" maxlength="96">
+      <button class="btn ghost" id="serverAuto">Auto</button>
+    </div>
+    <div id="serverResults"></div>
+    <div class="server-pages">
+      <span id="serverCount" role="status"></span>
+      <button class="btn ghost" id="serverBack" aria-label="Previous servers">Back</button>
+      <button class="btn ghost" id="serverNext" aria-label="Next servers">Next</button>
+    </div>
+    <div class="row"><button class="btn ghost" id="serverSwitch">Use built-in servers</button>
+      <button class="btn ghost" id="serverCancel">Cancel</button></div>
+  </section>`;
+  showModal(active ? picker : `<section class="modal-card net-servers">
     <h2>Speed test servers</h2>
     <p>For the dashboard and tray. Each test picks a server for your current connection.</p>
-    <h3>Built-in ${active ? '' : '· Selected'}</h3>
+    <h3>Built-in · Selected</h3>
     <p>Compare short transfers and pick download and upload servers separately.</p>
-    <h3>Speedtest.net ${active ? '· Selected' : ''}</h3>
-    <p>Ookla chooses a nearby low-latency server. If it can’t connect, the built-in test takes over.</p>
+    <h3>Speedtest.net</h3>
+    <p>Let Ookla choose a nearby server or select one yourself.</p>
     <p>The first test downloads the official CLI from Ookla for personal, non-commercial use.
-       ${active ? 'Tests share your IP address, device and test data with Ookla.' :
-       'By agreeing, you accept Ookla’s licence and terms and consent to sharing your IP address, device and test data with Ookla.'}</p>
+       By agreeing, you accept Ookla’s licence and terms and consent to sharing your IP address, device and test data with Ookla.</p>
     <div class="row">${[['eula','Licence'],['terms','Terms'],['privacy','Privacy']].map(([path,title]) =>
       `<button class="btn ghost" data-policy="${path}">${title} ${svg('arrow')}</button>`).join('')}</div>
     <div class="row"><button class="btn ghost" id="serverCancel">Cancel</button>
-      <button class="btn" id="serverSwitch">${active ? 'Use built-in servers' : 'Agree &amp; use Speedtest.net'}</button></div>
+      <button class="btn" id="serverSwitch">Agree &amp; use Speedtest.net</button></div>
     <p id="networkError" role="alert" hidden></p>
   </section>`);
   H('serverCancel').onclick = closeModal;
-  wireSpeedPolicies(document.querySelector('.net-servers'));
+  if (active) wireSpeedPicker(saved, choice === 'first');
+  else wireSpeedPolicies(document.querySelector('.net-servers'));
   H('serverSwitch').onclick = async event => {
     const button = event.currentTarget;
     button.disabled = true;
@@ -152,13 +169,100 @@ async function chooseSpeedNetwork() {
     if (!button.isConnected) return;
     if (saved !== (active ? 'builtin' : 'ookla')) {
       button.disabled = false;
-      H('networkError').hidden = false;
-      H('networkError').textContent = 'Couldn’t save the server choice. Try again.';
+      const error = H('networkError') || H('serverCount');
+      error.hidden = false;
+      error.textContent = 'Couldn’t save your choice. Try again.';
       return;
     }
     closeModal();
     refreshSpeedNetwork();
   };
+}
+
+function wireSpeedPicker(saved, first) {
+  const input=H('serverSearch'), results=H('serverResults'), status=H('serverCount');
+  const back=H('serverBack'), next=H('serverNext');
+  const card=input.closest('.server-picker');
+  const name=saved?.id ? (saved.label || 'Server')+' #'+saved.id : 'Automatic';
+  H('serverCurrent').textContent='Dashboard and tray · '+name;
+  H('serverAuto').setAttribute('aria-pressed', String(!saved?.id));
+  let servers=[], page=0, loading=false, saving=false;
+  async function select(entry) {
+    if (saving) return;
+    saving=true;
+    const value=await api('speed_server', entry);
+    if (!card.isConnected || H('modal').inert) return;
+    saving=false;
+    if (!value || value.__error__ || value.id!==entry.id) {
+      status.textContent='Couldn’t save this server. Try again.';
+      return;
+    }
+    closeModal();
+    refreshSpeedNetwork();
+  }
+  async function lookup() {
+    first=false;
+    loading=true;
+    render();
+    const data=await api('speed_servers');
+    if (!card.isConnected || H('modal').inert) return;
+    loading=false;
+    servers=data?.servers || [];
+    render();
+  }
+  function row(title, detail, action, current=false) {
+    const button=document.createElement('button');
+    button.className='btn ghost server-line';
+    const label=document.createElement('span'), tag=document.createElement('small');
+    label.textContent=title;
+    tag.textContent=detail;
+    button.append(label,tag);
+    button.title=title+' '+detail;
+    button.onclick=action;
+    if(current)button.setAttribute('aria-current','true');
+    results.append(button);
+  }
+  function render() {
+    results.replaceChildren();
+    const query=input.value.trim().toLowerCase().replace(/^#/, '');
+    const terms=query.split(/\s+/);
+    const matches=servers.filter(s=>{
+      const name=(s.label+' '+s.id).toLowerCase();
+      return terms.every(term=>name.includes(term));
+    });
+    if (/^[1-9]\d{0,9}$/.test(query) && Number(query)<=2147483647 &&
+        !matches.some(s=>s.id===Number(query))) {
+      matches.push({id:Number(query),label:''});
+    }
+    const size=window.innerHeight<600 ? 3 : 5;
+    page=Math.max(0,Math.min(page, Math.ceil(matches.length/size)-1));
+    const start=page*size;
+    for(const s of matches.slice(start,start+size)){
+      const current=saved?.id===s.id;
+      row(s.label || 'Use server ID',(current?'Selected · ':'')+'#'+s.id,()=>select(s),current);
+    }
+    back.hidden=next.hidden=matches.length<=size;
+    back.disabled=!page;
+    next.disabled=start+size>=matches.length;
+    if (loading) status.textContent='Finding nearby servers…';
+    else if (first || !servers.length) {
+      row(first?'Find nearby servers':'Retry lookup','Speedtest.net', lookup);
+      status.textContent=first?'Downloads Ookla’s client to list servers.':'List unavailable. Enter a server ID.';
+    } else if (!matches.length) status.textContent='No match. Try a town or numeric ID.';
+    else status.textContent=matches.length===1 ? '1 server' :
+      (start+1)+'–'+Math.min(start+size,matches.length)+' of '+matches.length;
+  }
+  input.oninput=()=>{ page=0;render(); };
+  input.onkeydown=e=>{
+    if(e.key==='Enter' && (results.childElementCount===1 || first || !servers.length))
+      results.firstElementChild?.click();
+  };
+  back.onclick=()=>{page--;render();};
+  next.onclick=()=>{page++;render();};
+  H('serverAuto').onclick=()=>select({});
+  if (first) render();
+  else lookup();
+  input.focus({preventScroll:true});
 }
 
 function netBulk(on) {

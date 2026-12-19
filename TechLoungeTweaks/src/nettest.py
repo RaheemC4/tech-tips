@@ -414,12 +414,12 @@ def verdicts(loaded_ms, down_mbps, up_mbps=0):
     return out
 
 
-def run_test(progress=None, duration=12, on_partial=None, on_live=None, use_ookla=False):
+def run_test(progress=None, duration=12, on_partial=None, on_live=None, use_ookla=False, server_id=None):
     """on_partial(stage, partial_result) fires as each stage completes."""
     result = {}
     if use_ookla:
         import speedtest_cli
-        measured = speedtest_cli.run(progress, on_live)
+        measured = speedtest_cli.run(progress, on_live, server_id)
         if measured is not None:
             if "error" not in measured:
                 _finish(measured)

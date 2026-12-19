@@ -183,6 +183,28 @@ static class CompanionChecks {
                 navigate.Invoke(popup,new object[]{"servers"});
                 if(secondary.Text!="Cancel"||footer.Text!="Use built-in servers"||tray.Jobs.ContainsKey("connection"))
                     throw new Exception("Opening server settings started a test or lost the default at "+dpi);
+                tray.Window=popup;
+                tray.Jobs["speed-servers"]=new Job{Result=Program.Json.Deserialize<Dictionary<string,object>>(
+                    "{\"servers\":[{\"id\":65375,\"label\":\"BeFibre · Belper\"},{\"id\":321,\"label\":\"Other provider\"}]}")};
+                tray.RefreshJob("speed-servers");
+                TextBox search=null;
+                foreach(Control panel in content.Controls)foreach(Control child in panel.Controls)
+                    if(child is TextBox)search=(TextBox)child;
+                if(search==null)throw new Exception("Missing server search at "+dpi);
+                search.Text="belPER";
+                GlassButton match=null;
+                foreach(Control child in content.Controls){
+                    if(child.Text=="Other provider")throw new Exception("Server search did not filter");
+                    if(child.Text=="BeFibre · Belper")match=child as GlassButton;
+                }
+                if(match==null||match.TrailingText!="#65375"||match.Bottom>content.Height)
+                    throw new Exception("Missing or clipped Belper server at "+dpi);
+                search.Text="98765";
+                bool custom=false;
+                foreach(Control child in content.Controls)
+                    if(child.Text=="Use server ID"&&((GlassButton)child).TrailingText=="#98765")custom=true;
+                if(!custom)throw new Exception("Could not select a server outside the list");
+                tray.Jobs.Remove("speed-servers");
                 navigate.Invoke(popup,new object[]{"home"});
             }
             tray.Window=popup;

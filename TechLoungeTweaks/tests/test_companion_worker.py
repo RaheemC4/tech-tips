@@ -15,28 +15,31 @@ class CompanionWorkerTests(unittest.TestCase):
         registry = MagicMock()
         api = main.Api.__new__(main.Api)
         registry.QueryValueEx.side_effect = [FileNotFoundError(), FileNotFoundError(),
-                                             (speedtest_cli.OPT_IN, 1), ("builtin", 1)]
+                                             (speedtest_cli.OPT_IN, 1), ('{"id":65375}', 1), ("builtin", 1)]
         with patch('nettest.run_test', return_value={'error':'fixture'}) as run, patch.dict(sys.modules, {'winreg': registry}):
             self.assertEqual(api.speed_network(), 'first')
             registry.SetValueEx.assert_not_called()
             api.nettest(True)
             self.assertIs(run.call_args.kwargs['use_ookla'], True)
+            self.assertEqual(run.call_args.kwargs['server_id'], 65375)
             self.assertEqual(registry.SetValueEx.call_args.args[-1], speedtest_cli.OPT_IN)
             api.nettest(True)
             self.assertIs(run.call_args.kwargs['use_ookla'], False)
+            self.assertIsNone(run.call_args.kwargs['server_id'])
             registry.SetValueEx.assert_called_once()
 
     def test_tray_and_dashboard_use_same_opt_in_and_remember_the_server(self):
         import main
         import speedtest_cli
         registry = MagicMock()
-        registry.QueryValueEx.return_value = (speedtest_cli.OPT_IN, 1)
+        registry.QueryValueEx.side_effect = [(speedtest_cli.OPT_IN, 1), ('{"id":65375}', 1)] * 2
         result = dict(download_mbps=810, upload_mbps=720, idle_ms=5, grade='A',
                       network='ookla', download_server='BeFibre · Belper', interface='private')
         with patch('nettest.run_test', return_value=result) as run, patch.dict(sys.modules, {'winreg': registry}):
             worker.execute('connection', None, lambda _: None)
             main.Api.__new__(main.Api).nettest()
             self.assertEqual([call.kwargs["use_ookla"] for call in run.call_args_list], [True, True])
+            self.assertEqual([call.kwargs["server_id"] for call in run.call_args_list], [65375, 65375])
             saved = json.loads(registry.SetValueEx.call_args.args[-1])
             self.assertEqual(saved["download_server"], 'BeFibre · Belper')
             self.assertEqual(saved["upload_server"], saved["download_server"])

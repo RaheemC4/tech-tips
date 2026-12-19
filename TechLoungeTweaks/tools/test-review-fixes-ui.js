@@ -51,9 +51,17 @@ const assert=require('assert');
  await page.evaluate(()=>runClean());
  assert.deepStrictEqual(await page.evaluate(()=>calls.find(c=>c[0]==='clean_run')),['clean_run',['user_temp']]);
  await page.evaluate(()=>{
-   window.netCalls=0;window.network='first';
+   window.netCalls=0;window.network='first';window.server={};window.lookups=0;
    window.api=async (name,firstStart)=>{
      if(name==='speed_network')return network;
+     if(name==='speed_server'){
+       if(firstStart)server=firstStart;
+       return server;
+     }
+     if(name==='speed_servers'){
+       lookups++;
+       return {servers:[{id:65375,label:'BeFibre · Belper'},{id:321,label:'Other provider'}]};
+     }
      if(name==='nettest'){
        if(firstStart===true)network='ookla';
        netCalls++;return new Promise(resolve=>window.finishNet=resolve);
@@ -66,6 +74,25 @@ const assert=require('assert');
  assert(await page.locator('#netFirst').isVisible());
  assert.match(await page.locator('#netServers').innerText(),/Speedtest.net/);
  assert.strictEqual(await page.locator('#netFirst [data-policy]').count(),3);
+ await page.click('#netServers');
+ assert.strictEqual(await page.evaluate(()=>lookups),0);
+ await page.getByText('Find nearby servers',{exact:true}).click();
+ await page.fill('#serverSearch','beLPer');
+ await page.locator('.server-line').click();
+ await page.waitForFunction(()=>H('netServers').innerText.includes('BeFibre'));
+ assert.deepStrictEqual(await page.evaluate(()=>server),{id:65375,label:'BeFibre · Belper'});
+ assert.strictEqual(await page.evaluate(()=>netCalls),0);
+ assert.strictEqual(await page.evaluate(()=>network),'first');
+ await page.click('#netServers');
+ await page.fill('#serverSearch','65375 --host');
+ assert.strictEqual(await page.getByText('Use server ID').count(),0);
+ await page.fill('#serverSearch','12345');
+ await page.getByText('Use server ID').click();
+ await page.waitForFunction(()=>H('netServers').innerText.includes('#12345'));
+ await page.click('#netServers');
+ await page.click('#serverAuto');
+ await page.waitForFunction(()=>H('netServers').innerText.includes('Auto'));
+ assert.deepStrictEqual(await page.evaluate(()=>server),{});
  await page.click('#netRun');
  assert.strictEqual(await page.evaluate(()=>network),'ookla');
  assert(await page.locator('#netFirst').isHidden());
