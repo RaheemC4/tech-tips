@@ -110,9 +110,10 @@ def check(setup, screenshot=None):
     csc = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     checks = work / 'InstallerChecks.exe'
     subprocess.run([str(csc), '/nologo', '/target:winexe', '/out:' + str(checks),
+                    '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll',
                     str(APP / 'tools/InstallerChecks.cs')], check=True)
     report = work / 'checks.txt'
-    subprocess.run([str(checks), str(setup), str(report)], check=True)
+    subprocess.run([str(checks), str(setup), str(report), str(work / 'Remove.exe')], check=True)
     print(report.read_text(), flush=True)
     if screenshot:
         capture = work / 'InstallerScreenshot.exe'

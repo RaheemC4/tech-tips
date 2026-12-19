@@ -20,7 +20,9 @@ https://github.com/user-attachments/assets/dccfef6c-92e5-499a-952a-760e83c340f6
 > [!IMPORTANT]
 > Want to keep your apps and Start layout? Switch off **Remove built-in apps for everyone** and **Clear Start pins for everyone** before applying Recommended. By default it removes up to 11 apps for all users and clears pins once per profile. You’ll need to reinstall apps and repin items manually.
 
-Recommended leaves Windows Update alone. **Apply All** includes changes that can turn off Defender and pause Windows updates until 2051. A higher tweak score simply means more switches are on. There’s no need to aim for 100.
+**Recommended** turns on **Game Mode** by default. The Overview score reaches 100 when all 11 recommended switches are on. It counts optional tweaks separately. You can leave any switch off.
+
+**Apply category** stays at the bottom of **Tweaks** when a category spans several pages. You can queue another category and cancel it before it starts. **System** and **Recommended** both leave Windows Update alone. **Apply All** can turn off Defender and pause updates until 2051.
 
 ![Overview with quick actions, pinned tweaks and live hardware readings](docs/home.png)
 
@@ -53,6 +55,8 @@ Open **Drivers** to start a check. Available updates sit above the other install
 ## Free up space
 
 **Disk cleanup** shows how much the scan found. The **Clean up** button shows how much you’ve actually selected. Untick a category and watch the amount change. **Rescan** keeps your choices.
+
+You can change pages during cleanup. Check **Last cleanup** for the amount freed. Windows decides which Delivery Optimization files it can release. If it keeps some, you’ll see the result and that category will be unticked.
 
 ![Disk cleanup with the full scan estimate, selected size and individual file categories](docs/cleanup.png)
 

@@ -6,7 +6,7 @@ Press **Ctrl + K** to find a Windows 11 setting, an app or a tool. If you’re s
 
 Resize the window to suit your screen. Long lists split into pages so you can read each row in full. Use the arrows beside the page number or press **Page Up** and **Page Down**. The number of rows on each page adjusts as you resize.
 
-- **Overview** shows your tweak score, quick actions, pinned switches and a hardware summary.
+- **Overview** shows how many recommended switches are on, quick actions, pinned switches and a hardware summary.
 - **PC status** checks disk space and devices when you open it. A restart reminder names the drivers or settings that requested it when those names were recorded. Save your work and restart Windows when it suits you. Reopen Tech Lounge to see if any tweaks changed. Unreadable settings appear separately.
 - Under **Your PC**, percentages show how much of the processor (CPU), graphics (GPU) and memory (RAM) is in use. GPU usage shows the busiest graphics task across your cards. The temperature in degrees Celsius appears when available. If there are several graphics temperatures, open **PC status** to see them separately.
 - Tech Lounge checks [graphics sensors in Windows](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_adapter_perfdata), supported NVIDIA cards and [processor sensors identified by your PC](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/ioctl-thermal-read-temperature). It can also read Libre Hardware Monitor, Open Hardware Monitor or MSI Afterburner if already running. An unavailable reading means the app couldn’t get a reliable number.
@@ -48,8 +48,12 @@ In Standard, **Clean up** starts immediately unless you include the Recycle Bin.
 choose **Delete permanently** to empty your bin on all drives and remove the
 other selected files. **Cancel** or **Esc** leaves everything in place.
 
-You can leave the page while cleanup runs. **Last cleanup** shows the space
-actually freed. Expand **Cleanup details** for the results by category.
+You can leave the page while cleanup runs. The sidebar shows **Cleaning…** until it finishes.
+**Last cleanup** shows the space actually freed. Expand **Cleanup details** for the results by category.
+**Delivery Optimization** asks Windows to clear downloaded update files and measures the cache again.
+Windows may keep files it needs. If a category still has skipped files, it starts unticked on your
+next attempt in this session. You can select it again when the files are available.
+
 Empty categories are grouped below the list. NVIDIA settings use compact comparison rows,
 and Speed test arranges activity results across columns to reduce scrolling.
 Its bufferbloat legend shows the added-latency thresholds used by the test. The
@@ -350,13 +354,15 @@ On **Overview**, select **Apply Recommended** for a short checklist. Click outsi
 
 ![Review Recommended](review.png)
 
-**Recommended already applied** appears once all ten recommended switches are on. Extra switches do not change this status. If one is missing, the checklist names it. The badge tracks switches only. Review app removal, Start pins and other Windows changes separately.
+**Recommended tweaks** measures the 11 recommended switches, including **Enable Game Mode**. If all 11 are on and you have eight optional switches on, the score is 100. The tray still counts all 19 of the 52 switches. App removals, Start pins and other one-time changes are separate. Select **Review settings** to check your choices. If one recommended switch is missing, the checklist names it.
+
+Select a category under **Tweaks** to see **Apply category** and **Revert category** at the bottom of every page. You can switch categories while one is running. Choose **Apply category → Add to queue** to run the next one in order. **Cancel queued** removes a waiting category. Applying or reverting **System** leaves **Pause Windows Updates** as you set it.
 
 The **Presets** tab also contains the other batch actions.
 
 | Button | What it does |
 |---|---|
-| **Apply Recommended** | Curated privacy settings, built-in app removal and the customization choices listed below. Leaves Windows Update, gaming tweaks, Xbox, Game Bar, NVIDIA settings, Defender and virtualization alone. |
+| **Apply Recommended** | Turns on Game Mode and applies the privacy, app removal and customization choices below. Leaves Windows Update, other gaming tweaks, Xbox, Game Bar, NVIDIA settings, Defender and virtualization alone. |
 | **Apply All** | Asks for confirmation, then applies the legacy tweaks (including Windows Updates paused until 2051 and risky ones), NVIDIA profile, Defender off and the curated Debloat & Customization options. |
 | **Restore Session Changes** | Restores values captured before this session changed a tweak, including original registry types and missing values. Leaves untouched tweaks alone. Does not undo other tools, app removals or Start pins. |
 | **Windows Defaults** | Turns legacy tweaks off, restores NVIDIA settings and enables Defender. Does not undo the new debloat actions. |
@@ -404,7 +410,7 @@ packaged apps selected for removal are Clipchamp, Cortana, Bing Finance, News,
 Sports and Weather, Get Started, the Microsoft 365 promotional hub, Mixed Reality
 Portal, Skype and the packaged Copilot app. Missing apps are already satisfied.
 Xbox, Game Bar, Gaming Services, Microsoft Store, printing and Windows framework
-packages are excluded. Gaming settings are not changed by Recommended.
+packages are excluded. Game Mode is the only gaming switch in Recommended.
 
 The switches select what the next **Apply selected** action will do; the status
 beside each option reports its detected state. **Apply all** asks for confirmation.

@@ -828,9 +828,7 @@ class Api:
             return {'ok': not failures, 'mode': mode, 'applied': applied,
                     'failed': list(failures), 'errors': failures}
 
-    # Tweaks excluded from "Apply recommended": the two that break kernel
-    # anti-cheat / weaken security, plus GameDVR and Fullscreen Optimizations
-    # (they interfere with the Xbox app, Game Bar overlay and some controllers).
+    # Only the switches explicitly listed in the Recommended catalogue.
     RECOMMENDED_KEYS = debloat.RECOMMENDED_EXISTING
 
     @traced
@@ -882,7 +880,9 @@ class Api:
     def bulk(self, category, want, operation_id=None):
         if type(want) is not bool:
             return {'ok': False, 'message': 'Choose on or off.'}
-        targets = {key: want for key, t in self._tweaks().items() if t.category == category}
+        # A category change must never pause or resume Windows Update.
+        targets = {key: want for key, t in self._tweaks().items()
+                   if t.category == category and key != 'pause_windows_updates'}
         if not targets:
             return {'ok': False, 'message': 'Unknown or empty category.'}
         return self._bulk_targets(targets, category, operation_id)
@@ -1129,9 +1129,11 @@ class Api:
     @traced
     def clean_run(self, selected):
         try:
-            result = cleanup.clean_categories(selected, self._cleanup_log)
+            result = cleanup.clean_categories(selected, self._cleanup_log,
+                progress=lambda name, fraction: self._emit('cleanprogress', {'name': name, 'fraction': fraction}))
             if result.get("ok"):
-                self._record("Disk cleanup · Freed " + result["freed"])
+                detail = result.get("notice") or (f"{result['skipped']} skipped" if result["skipped"] else "")
+                self._record("Disk cleanup · Freed " + result["freed"] + (" · " + detail if detail else ""))
             return result
         except ValueError as exc:
             return {"ok": False, "message": str(exc)}

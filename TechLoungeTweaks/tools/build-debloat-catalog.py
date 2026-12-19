@@ -42,6 +42,6 @@ for item in items:
     if item['id'] == 'StartAllAppsList':
         item['description'] += ' Requires the newer Windows 11 Start menu (build 26200+).'
 data = dict(upstream='32024662f3c602442e7af82bbf52c89143b31aeb', items=items,
-            existing_recommended=['bing_search', 'cdm_ads', 'telemetry', 'ceip', 'feedback',
+            existing_recommended=['game_mode', 'bing_search', 'cdm_ads', 'telemetry', 'ceip', 'feedback',
                                   'activity_history', 'ad_id', 'typing_insights', 'speech_data', 'ink_collection'])
 (src / 'debloat_catalog.json').write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

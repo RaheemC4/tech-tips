@@ -10,18 +10,28 @@ let cleanView=regularClean, cleanupDisk=null, shortcutReady;
 const cleanupModes={cleanStandard:regularClean, cleanAdvanced:advancedClean, cleanCompression:folderJob};
 
 function paintSpace() {
+  const job=[regularClean,advancedClean].find(view=>view.running);
+  const nav=document.querySelector('[data-nav="Disk Cleanup"]');
+  if (nav) {
+    const label=job ? 'Cleaning…' : 'Disk cleanup';
+    nav.querySelector('span').textContent=label;
+    nav.setAttribute('aria-label',job?'Disk cleanup in progress':label);
+    nav.title=job?.message || label;
+  }
   const label=H('spaceAvailable');
   if (!label) return;
-  const view=regularClean, total=view.items.reduce((sum,item)=>sum+item.bytes,0);
-  label.textContent = view.running ? 'Cleaning…' : view.pending ? 'Scanning…' :
-    view.error ? 'Retry scan' : view.estimate ? view.estimate+' to free' : view.stamp ? human(total)+' to free' : 'Scan for files';
+  const view=regularClean;
+  const found=view.estimate || (view.stamp && human(view.items.reduce((sum,item)=>sum+item.bytes,0)));
+  label.textContent = job ? 'Cleaning…' : view.pending ? 'Scanning…' :
+    view.error ? 'Retry scan' : found ? found+' found' : 'Scan for files';
 }
 function scanCleanup(force=false, afterRun=false, view=regularClean) {
   if (view.running || view.pending) return view.pending;
   if (!force && view.stamp && Date.now()-view.stamp < 60000) return;
   const advanced=view===advancedClean;
   view.error='';
-  if (!afterRun) Object.assign(view,{result:null,failed:false,log:[]});
+  // An automatic inventory refresh must not erase the last job's receipt.
+  if (force && !afterRun) Object.assign(view,{result:null,failed:false,log:[]});
   if (advanced) {
     view.choices.clear();
     if (view===cleanView && STATE.page==='Disk Cleanup') H('cleanList')?.querySelectorAll('input').forEach(row=>row.checked=false);
@@ -246,9 +256,11 @@ function paintCleanJob() {
     status=skipped ? `Skipped ${skipped.toLocaleString()} ${skipped===1?'file':'files'} ${advanced?'that were new, in use or protected':'in use or protected by Windows'}.` :
       'All selected categories were cleaned.';
     if (result.blocked?.length) status=`Skipped ${result.blocked.join(', ')} because the app reopened.`;
+    if (result.notice) status=result.notice;
+    if (!advanced && skipped && result.freed==='0 B') title='No space freed';
   }
   const state = running || (scanning && !result && !failed) ? 'working' :
-    failed || cleanView.error ? 'failed' : result ? 'done' : 'ready';
+    failed || cleanView.error || result?.notice || (result?.skipped && result.freed==='0 B') ? 'failed' : result ? 'done' : 'ready';
   if (hero.dataset.state !== state) {
     hero.dataset.state = state;
     hero.querySelector('svg').outerHTML = svg(state === 'done' ? 'check' : state === 'working' ? 'refresh-cw' : 'hard-drive');
@@ -268,6 +280,12 @@ function paintCleanJob() {
     <span>${textEscape(d.freed)} freed${d.skipped ? ' · ' + Number(d.skipped).toLocaleString() + ' skipped' : ''}</span></div>`).join('');
   recalcClean();
 }
+window.py_cleanprogress = d => {
+  if (!regularClean.running) return;
+  regularClean.message=d.fraction===1 ? 'Checking the remaining files…' : 'Cleaning '+d.name+'…';
+  paintSpace();
+  paintCleanJob();
+};
 window.py_cleanlog = d => {
   if (cleanView===folderJob || !cleanView.running) return;
   cleanView.log.push(d);
@@ -302,5 +320,12 @@ async function runClean() {
   view.result=result?.ok ? result : null;
   view.message=result?.message || 'Cleanup could not finish. Try again.';
   for (const item of scan) if (!item.default) view.choices.delete(item.id);
-  scanCleanup(true,true,view);
+  // Don't offer the same protected files again as immediately recoverable space.
+  for (const id of result?.kept || []) view.choices.set(id,false);
+  if (STATE.page!=='Disk Cleanup' && !BULK_BUSY) {
+    const summary=view.failed ? view.message : result.notice || 'Freed '+result.freed+
+      (result.skipped?' · '+result.skipped+' skipped':'');
+    Lunar.message('Disk cleanup · '+summary,5000);
+  }
+  await scanCleanup(true,true,view);
 }

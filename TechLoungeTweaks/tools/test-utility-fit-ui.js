@@ -41,6 +41,13 @@ const NET=[
   }
   for(const viewport of [{width:1280,height:800},{width:1320,height:832},{width:1370,height:856}]){
    await page.setViewportSize(viewport);
+   await page.evaluate(()=>show('More tools'));
+   const centres=await page.locator('.tool-directory .utility-icon').evaluateAll(tiles=>tiles.map(tile=>{
+     const a=tile.getBoundingClientRect(), b=tile.querySelector('svg').getBoundingClientRect();
+     return Math.max(Math.abs(a.x+a.width/2-b.x-b.width/2),Math.abs(a.y+a.height/2-b.y-b.height/2));
+   }));
+   assert.equal(centres.length,8);
+   assert(centres.every(offset=>offset<0.6),JSON.stringify(centres));
    await page.evaluate(()=>show('NVIDIA Profile'));await page.waitForSelector('.nvrow');
    assert.strictEqual(await page.locator('.nvrow').count(),10);
    await fit('#scroll','NVIDIA '+JSON.stringify(viewport));

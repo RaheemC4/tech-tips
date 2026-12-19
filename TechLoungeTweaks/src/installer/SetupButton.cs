@@ -18,7 +18,7 @@ sealed class SetupButton:Button {
         AccessibleName=text;
         FlatStyle=FlatStyle.Flat;
         FlatAppearance.BorderSize=0;
-        BackColor=Color.Transparent;
+        SetStyle(ControlStyles.Opaque|ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint,true);
         Cursor=PopupDpi.HandCursor();
         UseMnemonic=false;
         DoubleBuffered=true;
@@ -46,6 +46,10 @@ sealed class SetupButton:Button {
     protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);down=false;Invalidate();}
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;
+        // A button can be repainted independently, with stale pixels in its buffer.
+        var window=Parent as SetupWindow;
+        if(window!=null)window.PaintSurface(g,Bounds);
+        else g.Clear(BackColor);
         g.SmoothingMode=SmoothingMode.AntiAlias;
         bool symbol=kind==Kind.Minimise||kind==Kind.Close;
         bool main=kind==Kind.Primary||kind==Kind.Remove;
@@ -54,7 +58,8 @@ sealed class SetupButton:Button {
                  main?Accent:symbol?Color.FromArgb(165,15,23,44):Color.FromArgb(43,51,70);
         if(hover&&Enabled)fill=kind==Kind.Close?Color.FromArgb(199,49,70):ControlPaint.Light(fill,.14f);
         if(down)fill=ControlPaint.Dark(fill,.08f);
-        var rect=Rectangle.Inflate(ClientRectangle,-2,-2);
+        int inset=Math.Max(2,(int)Math.Ceiling(scale));
+        var rect=Rectangle.Inflate(ClientRectangle,-inset,-inset);
         using(var path=Round(rect,(int)(scale*(symbol?14:11)))){
             if(kind!=Kind.Link){
                 using(var b=new LinearGradientBrush(rect,main?ControlPaint.Light(fill,.15f):fill,

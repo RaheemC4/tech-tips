@@ -88,7 +88,7 @@ const assert = require('assert');
       {id:'user_temp',name:'Temporary files',bytes:1610612736,default:true},
       {id:'recycle',name:'Recycle Bin',bytes:1073741824,default:false}
     ],disk:{total:100,used:30}}));
-    await page.waitForFunction(()=>H('spaceAvailable').textContent==='2.5 GB to free');
+    await page.waitForFunction(()=>H('spaceAvailable').textContent==='2.5 GB found');
     await page.click('[data-target="Disk Cleanup"]');
     assert.equal(await page.locator('#cleanTotal').innerText(),'2.5 GB found');
     assert.equal(await page.locator('#cleanRun').innerText(),'Clean up 1.5 GB');
@@ -146,7 +146,7 @@ const assert = require('assert');
     await page.locator('.tweak .pin').click();
     await nav('Home').click();
     await page.click('[data-pinned="vrr"]');
-    await page.waitForFunction(()=>H('scoreNote').textContent==='1 of 4 tweaks applied');
+    await page.waitForFunction(()=>H('scoreNote').textContent==='0 of 11 on · 1 optional tweak on');
     const pin=page.locator('[data-pinned="vrr"]');
     assert.equal(await pin.getAttribute('aria-checked'),'true');
     assert.equal(await pin.getAttribute('aria-busy'),'true');

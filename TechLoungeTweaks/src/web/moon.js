@@ -2,7 +2,7 @@
 
 // Selections only describe the next run. The Windows bridge is authoritative.
 const Lunar = (() => {
-const keys = ['bing_search','cdm_ads','telemetry','ceip','feedback','activity_history','ad_id','typing_insights','speech_data','ink_collection'];
+const keys = ['game_mode','bing_search','cdm_ads','telemetry','ceip','feedback','activity_history','ad_id','typing_insights','speech_data','ink_collection'];
 const recommendedGroups = [
   ['shield','Limit tracking','Updating your privacy settings',{
     telemetry:'Limit the information sent to Microsoft',
@@ -53,7 +53,8 @@ const recommendedGroups = [
   }],
   ['pin','Clear Start pins for everyone','Updating pinned apps in Start',{
     'ClearStartOnce':'Clear Start pins for everyone'
-  }]
+  }],
+  ['gamepad-2','Enable Game Mode','Turning on Game Mode',{game_mode:'Enable Game Mode'}]
 ];
 const groupsByKey = new Map(recommendedGroups.flatMap(([, ,stage,labels])=>Object.keys(labels).map(id=>[id,stage])));
 const options = recommendedGroups.flatMap(group=>Object.keys(group[3])).filter(id=>!keys.includes(id));
@@ -84,12 +85,14 @@ function onPage(name) {
   }
   if (name!=='Home') { visible=false; pause(); }
 }
-let shown = 0;
-function score(applied,total) {
-  const target = total ? Math.round(100*applied/total) : 0;
+let shown = 0, lastTarget;
+function score(count) {
+  const target = Math.round(100*count/keys.length);
+  if (target===lastTarget) return;
+  lastTarget=target;
+  document.querySelector('#page-home .ringwrap').setAttribute('aria-valuenow',target);
   const from = shown, start=performance.now();
   const moon=artwork.querySelector('.lunar'), dusk=artwork.querySelector('.dusk'), aurora=artwork.querySelector('.aurora');
-  H('scoreNote').textContent=total ? `${applied} of ${total} tweaks applied` : 'Checking your tweaks…';
   cancelAnimationFrame(job);
   function draw(now) {
     const t=motion.matches || document.body.classList.contains('quiet') || resting() || from===target ? 1 : Math.max(0,Math.min(1,(now-start)/550));
@@ -104,33 +107,37 @@ function score(applied,total) {
     if (t<1) job=requestAnimationFrame(draw);
   }
   draw(start);
-  status();
 }
-// Only reversible switches contribute to the score. One-time actions such as
-// removing an app or clearing Start cannot reliably be inferred from its current contents.
+// The meter and the button must agree even while a switch is being verified.
 function missingKeys() {
   return keys.filter(key=>INFLIGHT[key] || !STATE.tweaks.some(t=>t.key===key && t.applied===true));
 }
 function status() {
   const button=document.querySelector('#bulkRow .recommended');
-  const applied=!BULK_BUSY && !missingKeys().length;
+  const count=keys.length-missingKeys().length;
+  const optional=STATE.tweaks.filter(t=>t.applied===true&&!keys.includes(t.key)).length;
+  score(count);
+  H('scoreNote').textContent=STATE.tweaks.length
+    ? `${count} of ${keys.length} on · ${optional} optional ${optional===1?'tweak':'tweaks'} on`
+    : 'Checking your tweaks…';
+  const applied=!BULK_BUSY && count===keys.length;
   if(button.dataset.applied===String(applied) && button.firstElementChild) return;
   button.dataset.applied=String(applied);
-  button.innerHTML=icon(applied?'circle-check':'sparkles')+(applied?'Recommended already applied':'Apply Recommended');
+  button.innerHTML=icon(applied?'circle-check':'sparkles')+(applied?'Review settings':'Apply Recommended');
 }
 function confirm() {
   if (dialog.open || BULK_BUSY) return;
   origin=STATE.page;
-  const applied=document.querySelector('#bulkRow .recommended').dataset.applied==='true';
   const missing=missingKeys();
+  const applied=missing.length===0;
   const detail=missing.length===1 ? STATE.tweaks.find(t=>t.key===missing[0])?.name : '';
-  const summary=applied ? 'All ten recommended switches are on.' :
+  const summary=applied ? `${STATE.tweaks.filter(t=>t.applied===true).length} of ${STATE.tweaks.length} switches are on in total. The rest are optional.` :
     detail ? 'One switch left · '+detail : '';
-  const lines=['Show fewer ads and limit tracking','Turn off AI features in Windows and its apps',
+  const lines=['Enable Game Mode','Show fewer ads, limit tracking and turn off AI features',
     'Show hidden files and move taskbar icons left','Remove 11 built-in apps for all users','Clear Start pins for everyone'];
-  dialog.innerHTML=`<div class="review-top"><img src="mark.svg" alt=""><h2 id="recommendTitle">${applied?'Recommended is on':'Apply Recommended?'}</h2></div>
+  dialog.innerHTML=`<div class="review-top"><img src="mark.svg" alt=""><h2 id="recommendTitle">${applied?'All recommended tweaks are on':'Apply Recommended?'}</h2></div>
     ${summary?`<p class="remaining">${textEscape(summary)}</p>`:''}
-    ${applied?'<p class="remaining">Review Windows and app changes separately.</p>':`<ul>${lines.map(label=>`<li>${svg('check')}${label}</li>`).join('')}</ul>`}
+    ${applied?'<p class="remaining">The score excludes app removals, Start pins and other one-time changes.</p>':`<ul>${lines.map(label=>`<li>${svg('check')}${label}</li>`).join('')}</ul>`}
     <div class="review-footer"><button class="review-link">Review tweaks ${svg('arrow')}</button>
     <button class="btn ghost" autofocus>${applied?'Done':'Cancel'}</button>
     ${applied?'':'<button class="btn" id="confirmRecommended">Apply Recommended</button>'}</div>`;
@@ -209,5 +216,5 @@ function message(text,timeout=0) {
 function progress(label,fraction) {
   message((label || 'Updating Windows')+' · '+Math.floor(Math.min(1,Math.max(0,Number(fraction)||0))*100)+'%');
 }
-return {keys,options,score,status,confirm,onPage,progress,message,stage:key=>groupsByKey.get(key)};
+return {keys,options,status,confirm,onPage,progress,message,stage:key=>groupsByKey.get(key)};
 })();

@@ -48,7 +48,7 @@ async function pageDebloat() {
         <button class="btn ghost" data-debloat-action="selected">Apply Selected</button>
         <button class="btn ghost" data-debloat-action="all">Apply All</button>
         <button class="btn ghost" id="debloatRefresh">Refresh status</button>
-      </div><p>Recommended uses the same privacy choices as Overview and keeps Xbox, Game Bar, Store, printing, Windows Update, Defender and gaming settings intact.</p>
+      </div><p>Recommended turns on Game Mode and uses the same privacy choices as Overview. Xbox, Game Bar, Store, printing, Windows Update and Defender stay as they are.</p>
       <div id="debloatStatus" class="bulkstatus" role="status" aria-live="polite">Reading Windows settings...</div>
       <div id="debloatProgress" class="jobbar" style="display:none"><i></i></div>
     </div><div id="debloatItems"></div>

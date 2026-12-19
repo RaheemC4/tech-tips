@@ -240,6 +240,19 @@ function updateWorkspace(){
   if(category!==null){
     const subset=category==='All'?STATE.tweaks:filterItems(category);
     H('catCount').textContent=`${subset.filter(t=>t.applied===true).length} of ${subset.length} applied`;
+    const first=categoryQueue.keys().next().value;
+    const current=category===first, queued=!current && categoryQueue.has(category);
+    const apply=H('applyCategory'), undo=H('undoCategory');
+    apply.hidden=undo.hidden=category==='All';
+    apply.disabled=current || queued || (BULK_BUSY && !first) || !subset.length;
+    undo.disabled=apply.disabled && !queued;
+    H('categoryScan').disabled=BULK_BUSY || !!Object.keys(INFLIGHT).length;
+    apply.textContent=current ? (categoryQueue.get(category)?'Applying…':'Reverting…') :
+      queued ? (categoryQueue.get(category)?'Apply queued':'Revert queued') : 'Apply category';
+    undo.textContent=queued?'Cancel queued':'Revert category';
+    H('categoryStatus').textContent=first ? first+' in progress'+
+      (categoryQueue.size>1?' · '+(categoryQueue.size-1)+' queued':'') :
+      category==='System' ? 'Leaves Windows Update alone' : category==='All' ? '' : category;
   }
 }
 function filterItems(category){
@@ -272,7 +285,6 @@ function renderTweaks(category,previous=null){
     enterPage(H('tweakGrid').parentElement,Math.sign(tabs.indexOf(category)-tabs.indexOf(previous)));
   }
   H('filterName').textContent=category==='All'?'All tweaks':category;
-  H('applyCategory').hidden=H('undoCategory').hidden=category==='All';
   const items=filterItems(category);
   const grid=H('tweakGrid');
   if(items.length)grid.replaceChildren(...items.map(tweakRow));

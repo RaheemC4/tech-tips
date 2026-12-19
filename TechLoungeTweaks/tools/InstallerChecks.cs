@@ -4,6 +4,8 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
+using System.Drawing;
+using System.Windows.Forms;
 // Exercises the real embedded engine. Test roots are unique, never user installs.
 class InstallerChecks {
     static void Locations(Assembly assembly,string root){
@@ -31,10 +33,55 @@ class InstallerChecks {
                 throw new Exception("Incorrect free-space threshold.");
         }
     }
-    static int Main(string[] args){
+    // Redraw a single control over stale pixels, with no help from a parent erase.
+    // The four corners must reproduce the underlying window, including the artwork.
+    static void Paint(Control control,Bitmap target,Color initial){
+        using(var g=Graphics.FromImage(target))
+        using(var paint=new PaintEventArgs(g,control.ClientRectangle)){
+            g.Clear(initial);
+            control.GetType().GetMethod("OnPaint",BindingFlags.NonPublic|BindingFlags.Instance)
+                .Invoke(control,new object[]{paint});
+        }
+    }
+    static void ButtonPaint(Assembly assembly,string root){
+        var type=assembly.GetType("TechLoungeSetup.Installation",true);
+        using(var runner=(IDisposable)Activator.CreateInstance(type,new object[]{root,false}))
+        using(var form=(Form)Activator.CreateInstance(assembly.GetType("TechLoungeSetup.SetupWindow",true),new object[]{runner})){
+            bool removing=(bool)type.GetField("Removing").GetValue(runner);
+            const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+            var fit=form.GetType().GetMethod("Fit",flags);
+            var buttons=removing?new[]{"primary","secondary","close","minimise"}:
+                new[]{"primary","secondary","close","minimise","browse","reset"};
+            foreach(float scale in new[]{1f,1.25f,1.5f,1.75f,2f,2.5f,3f,1f}){
+                fit.Invoke(form,new object[]{scale,new Rectangle(0,0,3200,2000),new Point(1600,1000)});
+                using(var parent=new Bitmap(form.Width,form.Height)){
+                    Paint(form,parent,form.BackColor);
+                    foreach(string name in buttons){
+                        var button=(Button)form.GetType().GetField(name,flags).GetValue(form);
+                        using(var image=new Bitmap(button.Width,button.Height)){
+                            foreach(bool enabled in new[]{true,false}){
+                                button.Enabled=enabled;
+                                Paint(button,image,Color.Magenta);
+                                foreach(int x in new[]{0,image.Width-1})foreach(int y in new[]{0,image.Height-1}){
+                                    var expected=parent.GetPixel(button.Left+x,button.Top+y);
+                                    if(image.GetPixel(x,y)!=expected)
+                                        throw new Exception(form.Text+" "+button.Text+" corner at "+scale+"x did not match the background.");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    [STAThread] static int Main(string[] args){
         string root=Path.Combine(Path.GetTempPath(),"TL-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
         try{
             var assembly=Assembly.LoadFrom(Path.GetFullPath(args[0]));var type=assembly.GetType("TechLoungeSetup.Installation",true);
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            ButtonPaint(assembly,root);
+            ButtonPaint(Assembly.LoadFrom(Path.GetFullPath(args[2])),root);
             Locations(assembly,root);
             string cancelled=Path.Combine(root,"cancelled");
             using(var runner=(IDisposable)Activator.CreateInstance(type,new object[]{cancelled,true})){
@@ -62,7 +109,7 @@ class InstallerChecks {
             using(var process=Process.Start(new ProcessStartInfo(corrupt,"/S /UPDATE /D="+Path.Combine(root,"corrupt-target")){UseShellExecute=false,CreateNoWindow=true})){
                 if(!process.WaitForExit(60000)||process.ExitCode==0||Directory.Exists(Path.Combine(root,"corrupt-target")))throw new Exception("Corrupt payload was executed.");
             }
-            File.WriteAllText(args[1],"PASS: custom paths, disk space thresholds, pre-commit cancellation, invalid destinations and corrupt payload rejection.");return 0;
+            File.WriteAllText(args[1],"PASS: setup and removal button backgrounds at 100-300%, custom paths, disk space thresholds, pre-commit cancellation, invalid destinations and corrupt payload rejection.");return 0;
         }catch(Exception ex){File.WriteAllText(args[1],"FAIL: "+ex+"; test root: "+root);return 1;}
         finally{try{Directory.Delete(root,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
     }

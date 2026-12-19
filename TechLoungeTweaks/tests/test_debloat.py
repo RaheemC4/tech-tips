@@ -19,6 +19,8 @@ class DebloatTests(unittest.TestCase):
         actual = {i['id'] for i in debloat.CATALOG['items'] if i['recommended'] and i['group']=='Customization'}
         self.assertEqual(expected, actual)
         self.assertIn('bing_search', debloat.RECOMMENDED_EXISTING)
+        self.assertIn('game_mode', debloat.RECOMMENDED_EXISTING)
+        self.assertNotIn('pause_windows_updates', debloat.RECOMMENDED_EXISTING)
 
     def test_no_duplicate_features_or_protected_packages(self):
         blocked = {'DisableBing','DisableSuggestions','DisableTelemetry','DisableWidgets','RevertContextMenu',
@@ -60,6 +62,20 @@ class DebloatTests(unittest.TestCase):
             self.assertEqual(tweak.apply.call_count, int(key in debloat.RECOMMENDED_EXISTING))
             tweak.revert.assert_not_called()
         self.assertFalse(main.Api.bulk_tweaks.__wrapped__(api, 'all')['ok'])
+        tweaks['game_mode'].apply.assert_called_once()
+        main.Api.bulk_tweaks.__wrapped__(api, 'recommended', selected=['ad_id'])
+        tweaks['game_mode'].apply.assert_called_once()
+
+    def test_system_category_leaves_windows_update_untouched(self):
+        api = main.Api.__new__(main.Api)
+        keys = ['pause_windows_updates', 'accessibility', 'shutdown', 'menu', 'startup', 'sysmain', 'other']
+        tweaks = {k: Mock(category='System') for k in keys}
+        tweaks['game_mode'] = Mock(category='Performance')
+        api._tweaks = lambda: tweaks
+        api._bulk_targets = Mock(return_value={'ok': True})
+        for want in (True, False):
+            api.bulk('System', want, 123)
+            api._bulk_targets.assert_called_with(dict.fromkeys(keys[1:], want), 'System', 123)
 
     def test_pin_clear_runs_once_and_preserves_new_pins(self):
         with tempfile.TemporaryDirectory() as folder:

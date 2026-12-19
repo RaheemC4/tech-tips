@@ -355,7 +355,10 @@ window.py_tweak_progress = data => {
   const caption = `${data.phase === 'working' ? 'Applying' : data.phase === 'failed' ? 'Needs attention:' : 'Checked'} ${tweak.name} · ${data.completed} of ${data.total} checked`;
   const stage=batch.mode==='recommended' && data.phase!=='failed' && Lunar.stage(data.key);
   Lunar.message(stage ? `${stage} · ${data.completed} of ${data.total}` : caption);
-  if (STATE.page === tweak.category && H('psub')) H('psub').textContent = caption;
+  if (STATE.page === tweak.category && H('psub')) {
+    H('psub').textContent = caption;
+    H('bulkStatus').hidden = true;
+  }
 };
 
 function paintCard(t) {
@@ -364,7 +367,9 @@ function paintCard(t) {
 }
 function paintTweakRow(t, card) {
   card.classList.toggle('on', !!t.applied);
-  const phase = activeTweakBatch?.phases.get(t.key);
+  const phase = activeTweakBatch?.phases.get(t.key) ||
+    (categoryQueue.has(t.category) && t.category!==categoryQueue.keys().next().value &&
+     t.key!=='pause_windows_updates' ? 'queued' : null);
   card.setAttribute('aria-busy', String(!!INFLIGHT[t.key] || phase === 'working' || phase === 'queued'));
   const sw = card.querySelector('.sw');
   if (sw) {
@@ -418,19 +423,46 @@ function reconcileTweaks(result, affected = STATE.tweaks) {
   refreshCounts();
 }
 
+// Keep one stream of Windows writes and progress events across page changes.
+// The first entry is running. Later entries can be cancelled until they start.
+const categoryQueue = new Map();
 async function applyCategory(category, on) {
-  if (BULK_BUSY) return;
-  if (on && !await confirmAction('Apply all in this category?', 'This applies every option in ' + category + ', including any marked warnings.', 'Apply All')) return;
-  if (BULK_BUSY) return;
+  const unavailable=()=>categoryQueue.has(category) || (BULK_BUSY && !categoryQueue.size);
+  if (unavailable()) return;
+  const detail=category==='System' ? 'This applies every System option except Pause Windows Updates.' :
+    'This applies every option in ' + category + ', including any marked warnings.';
+  if (on && !await confirmAction('Apply '+category+' tweaks?',detail,categoryQueue.size?'Add to queue':'Apply category')) return;
+  if (unavailable()) return;
+  categoryQueue.set(category,on);
+  if (BULK_BUSY) {
+    STATE.tweaks.forEach(paintCard);
+    refreshCounts();
+    return;
+  }
   BULK_BUSY = true;
   try {
     await Promise.all(Object.values(INFLIGHT));
-    const operation = beginTweakBatch(STATE.tweaks.filter(t => t.category === category).map(t => t.key));
-    const result = await api('bulk', category, on, operation);
-    reconcileTweaks(result, STATE.tweaks.filter(t => t.category === category));
-    if (!result?.ok) banner('Some changes could not be verified. ' + (result?.message || Object.values(result?.errors || {}).join(' ')));
-  } catch (error) { reconcileTweaks(null, STATE.tweaks.filter(t => t.category === category)); banner('Could not finish: ' + error.message); }
-  finally { BULK_BUSY = false; finishTweakBatch(); Lunar.status(); H('bulkStatus').hidden=true; }
+    for (const [name,want] of categoryQueue) {
+      const affected=STATE.tweaks.filter(t=>t.category===name && t.key!=='pause_windows_updates');
+      const operation=beginTweakBatch(affected.map(t=>t.key));
+      refreshCounts();
+      try {
+        const result=await api('bulk',name,want,operation);
+        reconcileTweaks(result,affected);
+        if (!result?.ok) banner(name+' · Some changes could not be verified. '+(result?.message || Object.values(result?.errors || {}).join(' ')));
+      } catch (error) {
+        reconcileTweaks(null,affected);
+        banner('Could not finish '+name+'. '+error.message);
+      }
+      if (STATE.page===name) H('psub').textContent='';
+      categoryQueue.delete(name);
+    }
+  } finally {
+    categoryQueue.clear();
+    BULK_BUSY=false;
+    finishTweakBatch();
+    H('bulkStatus').hidden=true;
+  }
 }
 
 function updateCounts() {
@@ -439,6 +471,11 @@ function updateCounts() {
 
 async function applyAll(on) {
   const category = filterFor(STATE.page);
+  if (!on && category!==categoryQueue.keys().next().value && categoryQueue.delete(category)) {
+    STATE.tweaks.forEach(paintCard);
+    refreshCounts();
+    return;
+  }
   if (category && category !== 'All') return applyCategory(category, on);
 }
 
@@ -579,7 +616,7 @@ async function rescan() {
 /* ---------- home ---------- */
 function refreshCounts() {
   const applied = STATE.tweaks.filter(t => t.applied === true).length;
-  Lunar.score(applied, STATE.tweaks.length);
+  Lunar.status();
   H('footCount').textContent = applied + (applied === 1 ? ' tweak' : ' tweaks') + ' applied';
   updateWorkspace();
 }

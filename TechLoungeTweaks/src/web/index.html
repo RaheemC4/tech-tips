@@ -74,7 +74,7 @@
               <div class="orbit"><div class="lunar"><div class="moon"></div></div></div>
               <div class="mist"></div><div class="stars"></div>
             </div></div>
-            <div class="ringwrap">
+            <div class="ringwrap" role="meter" aria-label="Recommended tweaks enabled" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <svg viewBox="0 0 160 160" aria-hidden="true">
                 <defs><linearGradient id="rg" x1="0" y1="1" x2="0.7" y2="0"><stop stop-color="#76e2ff"/><stop offset=".6" stop-color="#4799ff"/><stop offset="1" stop-color="#556aff"/></linearGradient></defs>
                 <g fill="none" stroke-width="8" transform="rotate(135 80 80)" stroke-linecap="round">
@@ -85,7 +85,7 @@
               <span id="dialIcon"></span><div class="val"><b id="scoreNum">0</b><span>out of 100</span></div>
             </div>
             <div class="moon-copy">
-              <h3>Tweak score <span class="info" data-t="Tweak score|The percentage of available tweaks currently on. This includes optional settings.|Choose the settings that suit your PC. A higher score does not mean a faster PC.">?</span></h3>
+              <h3>Recommended tweaks <span class="info" data-t="Recommended tweaks|The score reaches 100 when every recommended switch is on. Optional tweaks don’t change it.|App removals, Start pins and other one-time changes are separate.">?</span></h3>
               <p id="scoreNote"></p>
               <div id="bulkRow" class="hero-actions">
                 <button class="recommended" data-bulk="recommended" data-applied="false">Apply Recommended</button>
@@ -111,7 +111,7 @@
           <div id="presetsList">
             <div class="surface">
               <div class="panel-title"><h3>Choose a preset</h3></div>
-              <button class="bulkbtn primary" data-bulk="recommended"><span><span class="bt">Recommended</span><span class="bd">Review privacy, appearance and built-in apps.</span></span><span class="preset-action">Review</span></button>
+              <button class="bulkbtn primary" data-bulk="recommended"><span><span class="bt">Recommended</span><span class="bd">Review Game Mode, privacy, appearance and built-in apps.</span></span><span class="preset-action">Review</span></button>
               <button class="bulkbtn" data-bulk="all"><span><span class="bt">Apply All</span><span class="bd">Every tweak, Windows Updates paused until 2051, the NVIDIA profile and Defender off.</span></span><span class="preset-action">Review</span></button>
               <button class="bulkbtn" data-bulk="defaults"><span><span class="bt">Windows Defaults</span><span class="bd">Turn off all tweaks and turn Defender on.</span></span><span class="preset-action">Reset</span></button>
             </div>
@@ -128,11 +128,6 @@
           <div class="surface tweak-list">
             <div class="panel-title"><h3 id="filterName">All tweaks</h3><span id="catCount"></span></div>
             <div id="tweakGrid"></div>
-            <div class="tweak-actions">
-              <button class="btn" id="applyCategory" onclick="applyAll(true)">Apply category</button>
-              <button class="btn ghost" id="undoCategory" onclick="applyAll(false)">Revert category</button>
-              <button class="btn ghost" onclick="rescan()">Rescan</button>
-            </div>
           </div>
         </section>
         <section class="page" id="page-settings">
@@ -147,6 +142,12 @@
           </div>
         </section>
         <section class="page" id="page-generic"></section>
+      </div>
+      <div class="tweak-actions">
+        <span id="categoryStatus" role="status"></span>
+        <button class="btn ghost" id="categoryScan" onclick="rescan()">Rescan</button>
+        <button class="btn ghost" id="undoCategory" onclick="applyAll(false)">Revert category</button>
+        <button class="btn" id="applyCategory" onclick="applyAll(true)">Apply category</button>
       </div>
     </main>
   </div>

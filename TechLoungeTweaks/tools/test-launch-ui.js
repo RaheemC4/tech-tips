@@ -12,7 +12,7 @@ const assert = require('assert');
           window.cleanupStartedAfterHome=!!window.nativeReveal;
           return {disk:{used:1,total:2},items:[{id:'test',bytes:10}]};
         },reveal:() => { window.nativeReveal = {loader:getComputedStyle(document.getElementById("bootlayer")).display, title:document.getElementById("ptitle").textContent}; return true; },init:() => new Promise(resolve => {
-          window.finishLaunch = () => resolve({tweaks:[{key:"game_mode",name:"Game Mode",desc:"Test",category:"Performance",applied:true,locked:false,icon:"bolt"}],categories:["Performance"],admin:true,specs:{CPU:"Recent CPU"},scanning:true,open_updates:openUpdateDetails});
+          window.finishLaunch = () => resolve({tweaks:Lunar.keys.map(key=>({key,name:key==='game_mode'?'Game Mode':key,desc:'Test',category:'Performance',applied:true,locked:false,icon:'bolt'})),categories:["Performance"],admin:true,specs:{CPU:"Recent CPU"},scanning:true,open_updates:openUpdateDetails});
         })}};
       }, reducedMotion === 'reduce');
       await page.goto(pathToFileURL(path.resolve(__dirname, '../src/web/index.html')).href);
@@ -77,7 +77,7 @@ async function checkMaintenance(page) {
   await page.evaluate(()=>syncReadings(true));
   await page.locator('#homeReadings').getByText('7%').waitFor();
   assert.match(await page.locator('#homeReadings').innerText(),/19%[\s\S]*45 °C[\s\S]*69%/);
-  assert.strictEqual(await page.locator('#spaceAvailable').innerText(),'2.6 GB to free');
+  assert.strictEqual(await page.locator('#spaceAvailable').innerText(),'2.6 GB found');
   await page.click('#find');
   await page.waitForFunction(()=>H('searchDialog').open && document.body.classList.contains('resting') && !readingTimer);
   await page.keyboard.press('Escape');

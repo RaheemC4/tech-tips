@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import stat
+import subprocess
 import time
 
 
@@ -80,8 +81,8 @@ def _paths():
          "Downloaded update files. Windows may download them again."),
         ("Delivery Optimization", os.path.join(
             WIN, "ServiceProfiles", "NetworkService", "AppData", "Local",
-            "Microsoft", "Windows", "DeliveryOptimization"), "files", True,
-         "Cached Windows updates shared with other PCs."),
+            "Microsoft", "Windows", "DeliveryOptimization", "Cache"), "delivery", True,
+         "Windows can clear downloaded updates it no longer needs."),
         ("Crash dumps", os.path.join(LOCAL, "CrashDumps"), "files", True,
          "Diagnostic files saved when apps crash."),
         ("Thumbnail cache", os.path.join(
@@ -145,13 +146,15 @@ def _scanner():
         return None
 
 
-def _dir_size(path, match=None):
+def _dir_size(path, match=None, *, strict=False):
     """Read the size from directory entries. Deletion still checks each path separately."""
     if _unsafe_path(path) or _is_self(path):
+        if strict:
+            raise OSError("Cannot verify this folder.")
         return 0, 0
     # Filtered scans and trees containing our own files need per-entry exclusions.
     root = os.path.normcase(os.path.abspath(path)).rstrip(os.sep) + os.sep
-    if not match and not any(folder.startswith(root) for folder in SELF_DIRS):
+    if not strict and not match and not any(folder.startswith(root) for folder in SELF_DIRS):
         scanner = _scanner()
         if scanner is not None:
             directory = os.path.abspath(path)
@@ -173,6 +176,8 @@ def _dir_size(path, match=None):
                     try:
                         info = entry.stat(follow_symlinks=False)
                     except OSError:
+                        if strict:
+                            raise
                         continue
                     if getattr(info, 'st_file_attributes', 0) & 0x400 or stat.S_ISLNK(info.st_mode):
                         continue
@@ -183,8 +188,44 @@ def _dir_size(path, match=None):
                         total += info.st_size
                         files += 1
         except OSError:
+            if strict:
+                raise
             continue
     return total, files
+
+
+def _delivery_size(path):
+    # The service can remove the entire Cache folder. An access error must
+    # never look like a successful removal of all its contents.
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return 0, 0
+    return _dir_size(path, strict=True)
+
+
+def _clear_delivery_cache(path):
+    """Ask Windows to release eligible files. Leave pinned content and state alone."""
+    before, count = _delivery_size(path)
+    if not count:
+        return 0, 0, ''
+    shell = os.path.join(WIN, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    command = (r'$ErrorActionPreference="Stop"; '
+               r'Import-Module "$PSHOME\Modules\DeliveryOptimization\DeliveryOptimization.psd1"; '
+               r'DeliveryOptimization\Delete-DeliveryOptimizationCache -Force -ErrorAction Stop')
+    try:
+        subprocess.run([shell, '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command],
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       creationflags=subprocess.CREATE_NO_WINDOW, check=True, timeout=90)
+    except (OSError, subprocess.SubprocessError):
+        return 0, count, 'Windows couldn’t clear Delivery Optimization. Try again after updates finish.'
+    try:
+        after, remaining = _delivery_size(path)
+    except OSError:
+        return 0, count, 'Couldn’t verify Delivery Optimization. Rescan to check the space left.'
+    note = ('Windows kept '+human(after)+' of Delivery Optimization data. It may still be in use.'
+            if after else '')
+    return max(0, before - after), remaining, note
 
 
 class _BinInfo(ctypes.Structure):
@@ -214,6 +255,8 @@ def scan(progress=None):
         try:
             if kind == "recycle":
                 size, files = _recycle_size()
+            elif kind == "delivery":
+                size, files = _delivery_size(path)
             elif kind == "thumbs":
                 if os.path.isdir(path):
                     size, files = _dir_size(path, match="thumbcache")
@@ -364,7 +407,7 @@ def _empty_recycle():
         raise OSError("Windows couldn't empty the Recycle Bin.")
 
 
-def clean(selected, progress=None, log=None):
+def clean(selected, progress=None, log=None, *, notes=None):
     """selected = list of (name, path, kind).
 
     Returns (bytes_freed, files_skipped, per_item). Skipped files are ones
@@ -385,6 +428,15 @@ def clean(selected, progress=None, log=None):
                     after, remaining = _recycle_size()
                     freed += max(0, before - after)
                     skipped += remaining
+            elif kind == "delivery":
+                try:
+                    released, kept, note = _clear_delivery_cache(path)
+                except OSError:
+                    released, kept, note = 0, 1, 'Windows couldn’t read the Delivery Optimization cache.'
+                freed += released
+                skipped += kept
+                if note and notes is not None:
+                    notes.append(note)
             elif path and os.path.isdir(path):
                 f, sk = _purge_dir(path, match="thumbcache" if kind == "thumbs" else None)
                 freed += f
@@ -403,11 +455,17 @@ def clean(selected, progress=None, log=None):
     return freed, skipped, per_item
 
 
-def clean_categories(selected, log):
+def clean_categories(selected, log, progress=None):
     """Use the same validated choices in the dashboard and the lightweight tray worker."""
-    freed, skipped, _ = clean(resolve_categories(selected), log=log)
+    notes = []
+    freed, skipped, items = clean(resolve_categories(selected), log=log, notes=notes, progress=progress)
     _save_estimate(None)
-    return {"ok": True, "freed": human(freed), "skipped": skipped}
+    result = {"ok": True, "freed": human(freed), "skipped": skipped}
+    if skipped:
+        result["kept"] = [key for key, (_, _, left) in zip(dict.fromkeys(selected), items) if left]
+    if notes:
+        result["notice"] = ' '.join(notes)
+    return result
 
 
 def human(n):

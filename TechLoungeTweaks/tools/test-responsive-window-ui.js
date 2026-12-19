@@ -23,7 +23,7 @@ async function checkRecommended(page,applied){
     return {inside,clipped:clipped.map(el=>el.innerText),width:d.scrollWidth-d.clientWidth,
       height:d.scrollHeight-d.clientHeight,items:d.querySelectorAll('li').length,buttons:d.querySelectorAll('button').length};
   });
-  assert.deepEqual(fit,{inside:true,clipped:[],width:0,height:0,items:applied===10?0:5,buttons:applied===10?2:3},
+  assert.deepEqual(fit,{inside:true,clipped:[],width:0,height:0,items:applied===11?0:5,buttons:applied===11?2:3},
     JSON.stringify({viewport:page.viewportSize(),applied,fit}));
   await page.keyboard.press('Escape');
   assert(await dialog.isHidden());
@@ -115,7 +115,7 @@ async function checkPages(page){
           assert(d.sw<=d.w+1,`${sel} horizontal overflow at ${width}: ${JSON.stringify(d)}`);
           if(sel==='#navlist')assert(d.sh<=d.h+1,`Sidebar overflow ${width} × ${height}`);
         }
-        for(const applied of [0,9,10])await checkRecommended(page,applied);
+        for(const applied of [0,10,11])await checkRecommended(page,applied);
       }
       await checkPages(page);
       const edges=['n','s','e','w','ne','nw','se','sw'];

@@ -18,6 +18,7 @@ sealed class SetupWindow:Form {
         Good=Color.FromArgb(86,230,162),Tight=Color.FromArgb(255,214,92),Bad=Color.FromArgb(255,144,151);
     readonly Installation run;
     readonly MountainArt art=new MountainArt();
+    Bitmap banner;
     readonly Timer frames=new Timer(),delay=new Timer{Interval=160};
     readonly ToolTip tip=new ToolTip{InitialDelay=400,AutoPopDelay=14000};
     readonly TextBox path=new TextBox{BorderStyle=BorderStyle.None,BackColor=Field,ForeColor=Ink,
@@ -106,6 +107,7 @@ sealed class SetupWindow:Form {
     }
     void Fit(float dpi,Rectangle area,Point centre){
         scale=Math.Min(dpi,Math.Min((area.Width-20f)/W,(area.Height-20f)/H));
+        if(banner!=null){banner.Dispose();banner=null;}
         SuspendLayout();
         int w=P(W),h=P(H);
         SetBounds(Math.Max(area.Left,Math.Min(centre.X-w/2,area.Right-w)),
@@ -347,10 +349,25 @@ sealed class SetupWindow:Form {
             Line(g,"Your Windows changes, preferences and undo history.",34,336,668,34,12,false,Muted);
         }
     }
+    // Use the same pixels for the window and the rounded controls over the sky.
+    internal void PaintSurface(Graphics g,Rectangle bounds){
+        g.Clear(Surface);
+        var panel=Box(0,0,W,202);
+        if(!bounds.IntersectsWith(panel))return;
+        if(banner==null){
+            banner=new Bitmap(panel.Width,panel.Height);
+            using(var background=Graphics.FromImage(banner)){
+                background.Clear(Surface);
+                background.SmoothingMode=SmoothingMode.AntiAlias;
+                art.Paint(background,panel,Box(32,29,50,50),Surface);
+            }
+        }
+        g.DrawImageUnscaled(banner,-bounds.X,-bounds.Y);
+    }
     protected override void OnPaint(PaintEventArgs e){
         var g=e.Graphics;
         g.SmoothingMode=SmoothingMode.AntiAlias;
-        art.Paint(g,Box(0,0,W,202),Box(32,29,50,50),Surface);
+        PaintSurface(g,ClientRectangle);
         Line(g,"Tech Lounge Tweaks",96,31,400,46,15,true,Ink);
         Line(g,Title(),32,95,678,51,25,true,Ink);
         Line(g,Subtitle(),34,148,670,34,12,false,Ink);
@@ -370,7 +387,7 @@ sealed class SetupWindow:Form {
         base.OnPaint(e);
     }
     protected override void Dispose(bool disposing){
-        if(disposing){revision++;frames.Dispose();delay.Dispose();tip.Dispose();art.Dispose();}
+        if(disposing){revision++;frames.Dispose();delay.Dispose();tip.Dispose();if(banner!=null)banner.Dispose();art.Dispose();}
         base.Dispose(disposing);
     }
 }

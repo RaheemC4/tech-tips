@@ -49,6 +49,51 @@ const assert=require('assert/strict');
   });
   assert.equal(await page.locator('[data-key="ceip"] .sw').getAttribute('aria-checked'),'true');
   assert.equal(await page.locator('[data-key="ceip"] .sw').isDisabled(),false);
+  await page.setViewportSize({width:940,height:580});
+  await page.evaluate(()=>{
+   STATE.cats=['Power','System','Privacy','Explorer & UI'];
+   STATE.tweaks=STATE.cats.flatMap(category=>Array.from({length:8},(_,i)=>({
+    key:category==='System'&&!i?'pause_windows_updates':category+i,
+    category,name:category+' '+i,desc:'An option with enough detail to force a page break.',applied:false
+   })));
+   window.calls=[];
+   window.api=async(name,category,want,id)=>{
+    if(name!=='bulk')return null;
+    calls.push({category,want,id,keys:[...activeTweakBatch.keys]});
+    return new Promise(resolve=>window.finishJob=ok=>resolve({ok,applied:Object.fromEntries(calls.at(-1).keys.map(key=>[key,ok]))}));
+   };
+   show('Power');
+  });
+  const apply=page.locator('#applyCategory');
+  for(const category of ['Power','System','Privacy','Explorer & UI']){
+   await page.locator('[data-filter="'+category+'"]').click();
+   await page.waitForFunction(()=>!document.querySelector('#pagehead .view-pager').hidden);
+   assert(await apply.isEnabled());
+   assert(await apply.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>0&&r.bottom<=innerHeight;}));
+   if(category==='System'){
+    await page.locator('#pagehead [aria-label="Next page"]').click();
+    assert(await apply.isVisible());
+    await page.locator('#pagehead [aria-label="Previous page"]').click();
+   }
+   await apply.click();
+   assert(await apply.isDisabled());
+   assert.equal(await page.evaluate(()=>calls.length),1);
+  }
+  assert.equal(await apply.innerText(),'Apply queued');
+  await page.click('#undoCategory');
+  assert(await apply.isEnabled());
+  await page.evaluate(()=>finishJob(false));
+  await page.waitForFunction(()=>calls.length===2);
+  assert.equal(await page.evaluate(()=>calls[1].keys.length),7);
+  assert(!(await page.evaluate(()=>calls[1].keys.includes('pause_windows_updates'))));
+  await page.evaluate(()=>finishJob(true));
+  await page.waitForFunction(()=>calls.length===3);
+  await page.evaluate(()=>finishJob(true));
+  await page.waitForFunction(()=>!BULK_BUSY);
+  assert.deepEqual(await page.evaluate(()=>calls.map(c=>c.category)),['Power','System','Privacy']);
+  assert.equal(await page.evaluate(()=>STATE.tweaks.find(t=>t.key==='pause_windows_updates').applied),false);
+  assert.equal(await page.evaluate(()=>STATE.tweaks.filter(t=>t.applied).length),15);
+  assert(await apply.isEnabled());
   console.log('PASS: actual browser UI receives bridge progress before the pending batch returns, shows verified/working states and unlocks after final readback. Capture uses inert test data.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
