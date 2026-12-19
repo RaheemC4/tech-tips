@@ -23,14 +23,15 @@ class OptionalServers(unittest.TestCase):
     def test_personal_choice_is_versioned_and_shared_with_tray(self):
         registry = MagicMock()
         registry.QueryValueEx.side_effect = [FileNotFoundError(), ("ookla-old", 1),
-                                             (cli.OPT_IN, 1), ("builtin", 1)]
+                                             (cli.OPT_IN, 1), ("builtin", 1), ("builtin", 1)]
         with patch.dict(sys.modules, {"winreg": registry}):
-            self.assertFalse(cli.preference())
-            self.assertFalse(cli.preference())
+            self.assertEqual(cli.preference(), "first")
+            self.assertEqual(cli.preference(), "first")
             registry.SetValueEx.assert_not_called()
-            self.assertTrue(cli.preference(True))
+            self.assertEqual(cli.preference(True), "ookla")
             self.assertEqual(registry.SetValueEx.call_args.args[-1], cli.OPT_IN)
-            self.assertFalse(cli.preference(False))
+            self.assertEqual(cli.preference(False), "builtin")
+            self.assertEqual(cli.preference(), "builtin")
         tray = (Path(cli.__file__).parent / "companion/TrayTools.cs").read_text(encoding="utf-8")
         self.assertIn('OoklaChoice="' + cli.OPT_IN + '"', tray)
         self.assertIn('Program.Save("SpeedTestNetwork"', tray)

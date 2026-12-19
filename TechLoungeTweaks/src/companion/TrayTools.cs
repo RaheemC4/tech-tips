@@ -85,15 +85,17 @@ sealed partial class Popup {
     void FitMessage(Label message){message.Height=Math.Max(Pixels(28),TextRenderer.MeasureText(message.Text,message.Font,new Size(message.Width,int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height+Pixels(12));}
 
     const string OoklaChoice="ookla-1.3.0";
-    bool UsesOokla {get{return !tray.Preview&&Program.Setting("SpeedTestNetwork","")==OoklaChoice;}}
-    void SpeedServers(){
-        bool enabled=UsesOokla;
-        header.Describe("Speed test","Servers","",enabled?"Speedtest.net · Auto":"Built-in servers · Auto","network");
-        Label(enabled?"Use built-in servers?":"Use Speedtest.net?",0,0,BodyWidth,26,11,true,body);
-        var description=Label(enabled?
-            "Compare short transfers to choose download and upload servers separately. This changes the tray and dashboard.":
-            "Ookla picks a nearby server for the tray and dashboard. The first test downloads its CLI for personal, non-commercial use. By agreeing, you accept its licence and terms and share your IP, device and test data with Ookla.",
-            0,28,BodyWidth,BodyHeight-73,9,false,body);
+    string SpeedNetwork {get{return tray.Preview?"":Program.Setting("SpeedTestNetwork","");}}
+    bool SaveSpeedNetwork(bool enabled){
+        if(tray.Preview)return true;
+        try{Program.Save("SpeedTestNetwork",enabled?OoklaChoice:"builtin");return true;}
+        catch(UnauthorizedAccessException){}
+        catch(System.IO.IOException){}
+        MessageBox.Show(this,"Couldn’t save the server choice.","Speed test");
+        return false;
+    }
+    void SpeedInformation(string text){
+        var description=Label(text,0,28,BodyWidth,BodyHeight-73,9,false,body);
         description.ForeColor=muted;
         string[] paths={"eula","terms","privacy"},names={"Licence","Terms","Privacy"};
         int width=(BodyWidth-16)/3;
@@ -105,17 +107,43 @@ sealed partial class Popup {
                 catch(System.ComponentModel.Win32Exception){MessageBox.Show(this,"Open "+url+" in your browser.","Speed test");}
             },body);
         }
+    }
+    void SpeedServers(){
+        bool enabled=SpeedNetwork!="builtin";
+        header.Describe("Speed test","Servers","",enabled?"Speedtest.net · Auto":"Built-in servers · Auto","network");
+        Label(enabled?"Use built-in servers?":"Use Speedtest.net?",0,0,BodyWidth,26,11,true,body);
+        SpeedInformation(enabled?
+            "Compare short transfers to choose download and upload servers separately. This changes the tray and dashboard.":
+            "Ookla picks a nearby server for the tray and dashboard. The first test downloads its CLI for personal, non-commercial use. By agreeing, you accept its licence and terms and share your IP, device and test data with Ookla.");
         Primary(enabled?"Use built-in servers":"Agree & use",()=>{
-            if(!tray.Preview){
-                try{Program.Save("SpeedTestNetwork",enabled?"builtin":OoklaChoice);}
-                catch(UnauthorizedAccessException){MessageBox.Show(this,"Couldn’t save the server choice.","Speed test");return;}
-                catch(System.IO.IOException){MessageBox.Show(this,"Couldn’t save the server choice.","Speed test");return;}
-            }
-            Open("connection");
+            if(SaveSpeedNetwork(!enabled))Open("connection");
         });
     }
+    void FirstSpeedTest(){
+        var last=tray.LastSpeedTest;
+        if(last==null){
+            header.Describe("Speed test","Ready to test","","Speedtest.net · Auto","network");
+            Label("Download, upload and latency",0,0,BodyWidth,26,11,true,body);
+        }else{
+            string date=last.Completed.ToString("d MMM yyyy 'at' hh:mm tt",System.Globalization.CultureInfo.InvariantCulture);
+            header.Describe("Speed test","Last test","",date,"network");
+            Label("↓ "+TrayMetricCard.Number(last.Result["download_mbps"],true)+"   ↑ "+
+                TrayMetricCard.Number(last.Result["upload_mbps"],true)+" Mbps   ·   "+
+                TrayMetricCard.Number(last.Result["idle_ms"],false)+" ms   ·   "+last.Result["grade"],
+                0,0,BodyWidth,26,10,true,body);
+        }
+        SpeedInformation("Your first Speedtest.net test downloads Ookla’s client for personal, non-commercial use. By starting, you accept its licence and terms and consent to sharing your IP address, device details and test data with Ookla.");
+        Primary("Start test",()=>{
+            if(SpeedNetwork!="builtin"&&!SaveSpeedNetwork(true))return;
+            tray.Run("connection",null,false);
+        },"play");
+    }
     void Connection(){
-        header.Describe("Speed test","Ready to test","",UsesOokla?"Speedtest.net · Auto":"Built-in servers · Auto","network");
+        string network=SpeedNetwork;
+        if(network!="builtin"&&network!=OoklaChoice&&(displayedJob==null||displayedJob==tray.LastSpeedTest)){
+            FirstSpeedTest();return;
+        }
+        header.Describe("Speed test","Ready to test","",network=="builtin"?"Built-in servers · Auto":"Speedtest.net · Auto","network");
         string[] keys={"download_mbps","upload_mbps","idle_ms","grade"};
         string[] labels={"Download","Upload","Latency","Bufferbloat"};
         string[] icons={"download","upload","latency","grade"};

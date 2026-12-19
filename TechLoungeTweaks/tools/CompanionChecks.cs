@@ -181,10 +181,18 @@ static class CompanionChecks {
                 if(secondary.Text!="Servers"||secondary.Right>=footer.Left||footer.Text!="Start test")
                     throw new Exception("Missing server choice at "+dpi);
                 navigate.Invoke(popup,new object[]{"servers"});
-                if(secondary.Text!="Cancel"||footer.Text!="Agree & use"||tray.Jobs.ContainsKey("connection"))
-                    throw new Exception("Opening server settings started a test or lost the opt-in at "+dpi);
+                if(secondary.Text!="Cancel"||footer.Text!="Use built-in servers"||tray.Jobs.ContainsKey("connection"))
+                    throw new Exception("Opening server settings started a test or lost the default at "+dpi);
                 navigate.Invoke(popup,new object[]{"home"});
             }
+            tray.Window=popup;
+            typeof(Popup).GetMethod("Open",flags).Invoke(popup,new object[]{"connection"});
+            var firstStart=(Action)typeof(Popup).GetField("mainAction",flags).GetValue(popup);
+            firstStart();
+            var started=tray.Jobs["connection"];
+            firstStart();
+            if(!started.Running||started!=tray.Jobs["connection"]||open.Enabled||open.Text!="Testing…")
+                throw new Exception("First start must show progress and launch only one test");
             var gpu=new Dictionary<string,object>{{"name","NVIDIA GeForce RTX 5090"},{"vendor","NVIDIA"},{"installed","581.80"},{"latest","581.94"},{"status","update"},{"url","https://us.download.nvidia.com/Windows/test.exe"}};
             foreach(string status in new[]{"update","current","unknown"}){
                 gpu["status"]=status;

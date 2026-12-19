@@ -1038,8 +1038,11 @@ class Api:
         return speedtest_cli.preference(enable)
 
     @traced
-    def nettest(self):
+    def nettest(self, first_start=False):
         try:
+            network = self.speed_network()
+            if network == "first" and first_start is True:
+                network = self.speed_network(True)
             res = nettest.run_test(
                 progress=lambda label, frac: self._emit(
                     "netprogress", {"label": label, "frac": frac}),
@@ -1047,7 +1050,7 @@ class Api:
                     "netpartial", {"stage": stage, "res": _clean(r)}),
                 on_live=lambda stage, r: self._emit(
                     "netlive", {"stage": stage, "res": _clean(r)}),
-                use_ookla=self.speed_network())
+                use_ookla=network == "ookla")
             result = _clean(res)
             _remember_speed_test(result)
             return result

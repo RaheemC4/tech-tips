@@ -20,6 +20,9 @@
 [data-state=ready] .net-center>svg,[data-state=error] .net-center>svg,[data-state=running] #netPercent,[data-state=done] .net-center :is(#grade,#gradeLabel){display:block}
 .net-copy{max-width:58%;min-width:0}
 #netStatus{min-height:20px;overflow-wrap:anywhere}
+#netFirst{border-bottom:1px solid var(--stroke);padding:12px 3cqw;font-size:var(--meta-size);line-height:1.5}
+#netFirst p{color:var(--muted);margin:3px 0 0}
+#netFirst button{font:inherit;background:none;border:0;padding:0;color:var(--accent-3);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .net-actions,.net-servers .row{display:flex;gap:9px;flex-wrap:wrap}
 .net-actions:has(#netRun[hidden]){display:none}
 .net-actions,#netLive{margin-top:15px;min-height:38px}

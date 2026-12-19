@@ -51,13 +51,24 @@ const assert=require('assert');
  await page.evaluate(()=>runClean());
  assert.deepStrictEqual(await page.evaluate(()=>calls.find(c=>c[0]==='clean_run')),['clean_run',['user_temp']]);
  await page.evaluate(()=>{
-   window.netCalls=0;
-   window.api=async name=>{
-     if(name==='nettest'){netCalls++;return new Promise(resolve=>window.finishNet=resolve);}
+   window.netCalls=0;window.network='first';
+   window.api=async (name,firstStart)=>{
+     if(name==='speed_network')return network;
+     if(name==='nettest'){
+       if(firstStart===true)network='ookla';
+       netCalls++;return new Promise(resolve=>window.finishNet=resolve);
+     }
      return null;
    };
-   openConnectionTest();
+   return openConnectionTest();
  });
+ assert.strictEqual(await page.evaluate(()=>netCalls),0);
+ assert(await page.locator('#netFirst').isVisible());
+ assert.match(await page.locator('#netServers').innerText(),/Speedtest.net/);
+ assert.strictEqual(await page.locator('#netFirst [data-policy]').count(),3);
+ await page.click('#netRun');
+ assert.strictEqual(await page.evaluate(()=>network),'ookla');
+ assert(await page.locator('#netFirst').isHidden());
  assert(await page.locator('#netRun').isHidden());
  assert(await page.locator('#netServers').isHidden());
  await page.evaluate(()=>py_netlive({stage:'idle',res:{idle_ms:7,live_fields:['idle_ms']}}));
@@ -96,7 +107,7 @@ const assert=require('assert');
    window.api=async(name,...args)=>{
      if(name==='speed_network'){
        if(args.length)networkChoices.push(args[0]);
-       return networkChoices.at(-1)===true;
+       return networkChoices.at(-1)===true?'ookla':'builtin';
      }
      if(name==='nettest')netCalls++;
      return null;
@@ -114,6 +125,13 @@ const assert=require('assert');
  await page.click('#serverSwitch');
  assert.deepStrictEqual(await page.evaluate(()=>networkChoices),[true,false]);
  assert.strictEqual(await page.evaluate(()=>netCalls),1);
+ await page.evaluate(async()=>{
+   NET_JOB.result=null;
+   show('Home');
+   return openConnectionTest();
+ });
+ assert.strictEqual(await page.evaluate(()=>netCalls),2);
+ assert(await page.locator('#netFirst').isHidden());
  await page.emulateMedia({reducedMotion:'no-preference'});
  const windowCalls=await page.evaluate(async()=>{
    const calls=[];window.api=async name=>{calls.push(name);return true;};

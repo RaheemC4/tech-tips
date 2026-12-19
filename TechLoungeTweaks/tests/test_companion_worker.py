@@ -9,6 +9,23 @@ import companion_worker as worker
 
 
 class CompanionWorkerTests(unittest.TestCase):
+    def test_default_requires_a_visible_first_start_and_keeps_builtin_choice(self):
+        import main
+        import speedtest_cli
+        registry = MagicMock()
+        api = main.Api.__new__(main.Api)
+        registry.QueryValueEx.side_effect = [FileNotFoundError(), FileNotFoundError(),
+                                             (speedtest_cli.OPT_IN, 1), ("builtin", 1)]
+        with patch('nettest.run_test', return_value={'error':'fixture'}) as run, patch.dict(sys.modules, {'winreg': registry}):
+            self.assertEqual(api.speed_network(), 'first')
+            registry.SetValueEx.assert_not_called()
+            api.nettest(True)
+            self.assertIs(run.call_args.kwargs['use_ookla'], True)
+            self.assertEqual(registry.SetValueEx.call_args.args[-1], speedtest_cli.OPT_IN)
+            api.nettest(True)
+            self.assertIs(run.call_args.kwargs['use_ookla'], False)
+            registry.SetValueEx.assert_called_once()
+
     def test_tray_and_dashboard_use_same_opt_in_and_remember_the_server(self):
         import main
         import speedtest_cli

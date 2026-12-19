@@ -165,8 +165,9 @@ Each release serves its interface from a content-versioned local address, so
 WebView cannot show a previous release's cached design after an update. Saved
 themes are retained. Installed releases update quietly through the tray companion while the desktop app stays open. Active tray actions defer the check.
 Overview keeps one restore-point shortcut above the tweak controls.
-The Overview connection shortcut starts testing immediately. Tests continue when
-you visit another tab; returning to Speed test restores progress and results for
+The Overview shortcut opens **Speed test** for your first run. Once you’ve chosen
+a network, the shortcut starts a new test or opens the current test or result.
+Tests continue when you visit another tab. Returning restores progress and results for
 the current app session. The run button is hidden while a test is active.
 Window minimise, maximise and restore dispatch immediately through Windows'
 native compositor while retaining the custom title bar. Accepted close requests
@@ -543,12 +544,15 @@ the development PC.
 
 ![Speed test](network.png)
 
-Select **Servers** in **Speed test** or the tray’s **Speed** tab. Both use the same choice, which is saved for your Windows account.
+Open **Speed test** on the dashboard or **Speed** in the tray. **Speedtest.net · Auto** is selected by default. If you previously chose built-in servers, your choice stays in place after an update.
 
-- **Built-in** compares short transfers and can use a different server in each direction.
-- **Speedtest.net** uses the [official Speedtest CLI](https://www.speedtest.net/apps/cli) for personal, non-commercial use. Review the [licence](https://www.speedtest.net/about/eula), [terms](https://www.speedtest.net/about/terms) and [privacy policy](https://www.speedtest.net/about/privacy) before agreeing. Ookla receives your IP address, device information and test data. The first test downloads and verifies the client directly from Ookla.
+![First speed test in the tray with Speedtest.net selected](tray-speed-start.png)
 
-Ookla selects a nearby server for each run. You’ll see the provider and location on the result. A low ping helps with server selection, but throughput and available servers can differ from the website. If Speedtest.net can’t connect before the transfer begins, the built-in test takes over. An interrupted transfer leaves your previous complete result in place. To switch back, select **Speedtest.net · Auto** on the dashboard or **Servers** in the tray and choose **Use built-in servers**.
+The first time you use Speedtest.net, review the [licence](https://www.speedtest.net/about/eula), [terms](https://www.speedtest.net/about/terms) and [privacy policy](https://www.speedtest.net/about/privacy). Selecting **Start test** accepts the licence and terms and lets Ookla receive your IP address, device details and test data. The app downloads and verifies the [official Speedtest CLI](https://www.speedtest.net/apps/cli) directly from Ookla for personal, non-commercial use.
+
+Ookla selects a nearby server for each run. The result shows the provider and location. Servers and speeds can differ from the website. If Speedtest.net can’t connect before the transfer begins, the built-in test takes over. An interrupted transfer leaves your previous complete result in place.
+
+To use the built-in test instead, select **Speedtest.net · Auto** on the dashboard or **Servers** in the tray, then **Use built-in servers**. Both views share your choice. The built-in test compares short transfers and can use different servers for download and upload.
 
 Choose **Start test**. The progress ring tracks the current run. Watch the
 highlight move from idle latency to download and upload as readings arrive.

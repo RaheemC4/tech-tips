@@ -23,7 +23,7 @@ MAX_ARCHIVE = 2_000_000
 
 
 def preference(enable=None):
-    """Only a deliberate choice on the settings screen enables this network."""
+    """First use preselects Speedtest.net. Only an explicit start or choice saves it."""
     try:
         import winreg
         path = r"Software\TechLoungeTweaks"
@@ -32,11 +32,18 @@ def preference(enable=None):
                 winreg.SetValueEx(key, "SpeedTestNetwork", 0, winreg.REG_SZ,
                                   OPT_IN if enable else "builtin")
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
-            return winreg.QueryValueEx(key, "SpeedTestNetwork")[0] == OPT_IN
+            choice = winreg.QueryValueEx(key, "SpeedTestNetwork")[0]
+            if choice == OPT_IN:
+                return "ookla"
+            return "builtin" if choice == "builtin" else "first"
+    except FileNotFoundError:
+        if enable is not None:
+            raise
+        return "first"
     except (ImportError, OSError):
         if enable is not None:
             raise
-        return False
+        return "builtin"
 
 
 def _client():

@@ -169,9 +169,12 @@ function buildQuick(){
   };
   paintSpace();
 }
-function openConnectionTest(){
+async function openConnectionTest(){
   show('Networking');
-  if(!NET_JOB.running && !NET_JOB.result)runNetTest();
+  const button=H('netRun');
+  const choice=await NET_JOB.choiceReady;
+  if(button?.isConnected && STATE.page==='Networking' && !NET_JOB.running && !NET_JOB.result &&
+     (choice==='ookla' || choice==='builtin'))runNetTest();
 }
 function syncSpeedShortcut(){
   const label=H('quickRow').querySelector('[data-target="Networking"] small');
