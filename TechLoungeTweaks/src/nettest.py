@@ -414,9 +414,21 @@ def verdicts(loaded_ms, down_mbps, up_mbps=0):
     return out
 
 
-def run_test(progress=None, duration=12, on_partial=None, on_live=None):
+def run_test(progress=None, duration=12, on_partial=None, on_live=None, use_ookla=False):
     """on_partial(stage, partial_result) fires as each stage completes."""
     result = {}
+    if use_ookla:
+        import speedtest_cli
+        measured = speedtest_cli.run(progress, on_live)
+        if measured is not None:
+            if "error" not in measured:
+                _finish(measured)
+                if on_partial:
+                    on_partial("grade", dict(measured))
+            return measured
+        result["fallback"] = True
+        if progress:
+            progress("Speedtest.net unavailable. Using built-in servers", 0)
 
     def emit(stage):
         if on_partial:
@@ -503,14 +515,21 @@ def run_test(progress=None, duration=12, on_partial=None, on_live=None):
     result["jitter_ms"] = max(js) if js else None
     result["idle_jitter"] = (result["idle"] or {}).get("jitter")
 
-    loaded = [v for v in (result["down_ms"], result["up_ms"]) if v]
-    worst = max(loaded) if loaded else None
+    _finish(result)
+    emit("grade")
+    return result
+
+
+def _finish(result):
+    """Apply the same loaded latency scale to either server network."""
+    down_mbps = result.get("download_mbps") or 0
+    up_mbps = result.get("upload_mbps") or 0
+    loaded = [v for v in (result.get("down_ms"), result.get("up_ms")) if v is not None]
+    worst = max(loaded, default=None)
     result["loaded_ms"] = worst
-    complete = down_mbps > 0 and up_mbps > 0 and result["down_ms"] is not None and result["up_ms"] is not None
+    complete = down_mbps > 0 and up_mbps > 0 and len(loaded) == 2
     result["increase_ms"] = (worst - result["idle_ms"]) if complete else None
     result["grade"], result["verdict"] = grade_for(result["increase_ms"])
     if not complete:
         result["verdict"] = "Incomplete test - retry to measure latency under load"
-    emit("grade")
     result["activities"] = verdicts(worst, down_mbps, up_mbps)
-    return result

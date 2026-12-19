@@ -9,6 +9,22 @@ import companion_worker as worker
 
 
 class CompanionWorkerTests(unittest.TestCase):
+    def test_tray_and_dashboard_use_same_opt_in_and_remember_the_server(self):
+        import main
+        import speedtest_cli
+        registry = MagicMock()
+        registry.QueryValueEx.return_value = (speedtest_cli.OPT_IN, 1)
+        result = dict(download_mbps=810, upload_mbps=720, idle_ms=5, grade='A',
+                      network='ookla', download_server='BeFibre · Belper', interface='private')
+        with patch('nettest.run_test', return_value=result) as run, patch.dict(sys.modules, {'winreg': registry}):
+            worker.execute('connection', None, lambda _: None)
+            main.Api.__new__(main.Api).nettest()
+            self.assertEqual([call.kwargs["use_ookla"] for call in run.call_args_list], [True, True])
+            saved = json.loads(registry.SetValueEx.call_args.args[-1])
+            self.assertEqual(saved["download_server"], 'BeFibre · Belper')
+            self.assertEqual(saved["upload_server"], saved["download_server"])
+            self.assertNotIn("interface", saved)
+
     def test_tray_and_dashboard_share_only_the_latest_complete_speed_test(self):
         import main
         result = dict(download_mbps=812.3456, upload_mbps=94.2, idle_ms=8, grade='A+',

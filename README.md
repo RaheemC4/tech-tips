@@ -81,7 +81,7 @@ Open **Overview → Undo changes** to see saved settings you can restore individ
 
 ## Tray and updates
 
-**Speed test** compares servers each time you run it. Download and upload can use different servers. Watch the server name change as the test runs.
+**Speed test → Servers** lets you choose the network for both the tray and dashboard. The built-in test compares short transfers for download and upload separately. For personal use, you can enable [Speedtest.net](https://www.speedtest.net/apps/cli) and let Ookla pick a nearby server on each run. The first test downloads the official client directly from Ookla. The result shows the chosen provider and town.
 
 **GPU reminders** appear on the desktop at each normal tray startup if a supported GeForce or Radeon RX card has a verified update. Review it when you’re ready. Dismissing the banner keeps the update on Home.
 

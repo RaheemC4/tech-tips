@@ -4,7 +4,8 @@ Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeT
 
 ## What’s new
 
-- **Speed test** compares short transfers on every run. Download and upload now choose their own servers. The tray and dashboard show which server is handling each phase.
+- **Speed test → Servers** now offers Speedtest.net alongside the built-in test. Choose it once in the tray or dashboard. Ookla’s official CLI picks a nearby server each time and the result shows the provider and town. The optional client downloads directly from Ookla after you agree and start a test.
+- The built-in test compares short transfers for download and upload separately. It also takes over if Speedtest.net can’t connect before data transfer starts.
 - **GPU updates** show a desktop banner when the tray starts and a supported NVIDIA GeForce or AMD Radeon RX driver is behind. Dismiss it for the session or review the update. No driver downloads automatically.
 - **Delivery Optimization** uses the space Windows actually cached. Partial downloads no longer inflate the estimate, and empty files left while Windows finishes clearing the cache no longer count as skipped downloads.
 

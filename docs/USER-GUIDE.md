@@ -543,6 +543,13 @@ the development PC.
 
 ![Speed test](network.png)
 
+Select **Servers** in **Speed test** or the tray’s **Speed** tab. Both use the same choice, which is saved for your Windows account.
+
+- **Built-in** compares short transfers and can use a different server in each direction.
+- **Speedtest.net** uses the [official Speedtest CLI](https://www.speedtest.net/apps/cli) for personal, non-commercial use. Review the [licence](https://www.speedtest.net/about/eula), [terms](https://www.speedtest.net/about/terms) and [privacy policy](https://www.speedtest.net/about/privacy) before agreeing. Ookla receives your IP address, device information and test data. The first test downloads and verifies the client directly from Ookla.
+
+Ookla selects a nearby server for each run. You’ll see the provider and location on the result. A low ping helps with server selection, but throughput and available servers can differ from the website. If Speedtest.net can’t connect before the transfer begins, the built-in test takes over. An interrupted transfer leaves your previous complete result in place. To switch back, select **Speedtest.net · Auto** on the dashboard or **Servers** in the tray and choose **Use built-in servers**.
+
 Choose **Start test**. The progress ring tracks the current run. Watch the
 highlight move from idle latency to download and upload as readings arrive.
 You can leave the page and return without interrupting the test.
@@ -1154,13 +1161,13 @@ The release workflow compiles the tray with Windows .NET Framework and requires
 NSIS 3.x. Set `MAKENSIS` to its compiler, put it on PATH, or keep it under
 `%LOCALAPPDATA%\TechLoungeBuildTools\nsis`. The personal build cache is not published.
 
-The tray’s **Speed** tab shows download, upload, latency and the bufferbloat grade. The live graphs use up to 48 recent readings for each direction. Only the final readings and time are saved. Missing or zero speeds show as **Unavailable** when the test finishes.
+The tray’s **Speed** tab shows download, upload, latency and the bufferbloat grade. The live graphs use up to 48 recent readings for each direction. The tray remembers the final readings and time, along with the Speedtest.net server or a fallback notice when applicable. Missing or zero speeds show as **Unavailable** when the test finishes.
 
 ![Tray connection results with synthetic preview data](tray-connection.png)
 
 Readings appear as the test runs. **Waiting** marks the next stage and **Testing** marks the current one. You can go back and reopen Speed test to see the same readings. **Test again** starts with empty graphs.
 
-On every run, the tray and dashboard compare connection times to six public Clouvider LibreSpeed servers. They test short transfers with up to three nearby candidates and Cloudflare, then choose the fastest responding download and upload routes separately. A low ping alone does not guarantee a fast transfer. Each phase shows its own server. You can also point to each speed on the dashboard to see the server name.
+With **Built-in** selected, the tray and dashboard compare connection times to six public Clouvider LibreSpeed servers. They test short transfers with up to three nearby candidates and Cloudflare, then choose the fastest responding download and upload routes separately. Each phase shows its own server. You can also point to each speed on the dashboard to see the server name.
 
 The main test uses eight download streams and six upload streams. The test excludes the short comparison transfers and connection warm-up from the final speeds. If a server fails, the app can switch to another candidate and restart measurement for that direction. OVHcloud is the last download fallback. An incomplete test leaves your last complete result in place. Other tests may use different servers or routes and report different speeds.
 
@@ -1169,6 +1176,6 @@ The main test uses eight download streams and six upload streams. The test exclu
 
 A short progress message explains what the tray is doing. A moving line appears during scans and restore point creation. If a download reports its percentage, the line shows that fraction. The tray respects the Windows animation setting and stops the animations when hidden.
 
-Tray connection speeds use one time-weighted byte-rate estimate during testing and at completion, excluding connection warm-up. Parallel connections scale up on fast links. Download requests prevent caching; upload progress counts blocks as they are sent instead of waiting for whole requests. Bufferbloat shows a live estimate during testing and a final grade once the test completes. Reduced motion skips number interpolation.
+The built-in test uses one time-weighted byte-rate estimate during testing and at completion, excluding connection warm-up. Parallel connections scale up on fast links. Download requests prevent caching. Upload progress counts blocks as they are sent. With Speedtest.net selected, the app converts Ookla’s reported transfer rates to Mbps. Both tests use the same bufferbloat grading scale when idle and loaded latency are available. Reduced motion skips number interpolation.
 
 Live number movement uses a slower critically damped follow that preserves velocity between samples. Latency updates while idle samples are collected, then stays on the completed idle ping throughout download and upload. Loaded latency is measured separately for bufferbloat and never replaces the tray latency card. Final speed updates use the same smooth number movement as live samples.

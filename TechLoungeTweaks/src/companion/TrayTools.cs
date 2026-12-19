@@ -19,6 +19,7 @@ sealed partial class Popup {
     void Detail(){
         Job job;tray.Jobs.TryGetValue(page,out job);displayedJob=job;
         if(page=="updates"){AppUpdates(job);return;}
+        if(page=="servers"){SpeedServers();return;}
         if(page=="connection"){Connection();return;}
         if(page=="restore"&&job==null){Restore();return;}
         if(page=="scan"&&Has(job,"items")){ShowCleanupRows(job);return;}
@@ -83,8 +84,38 @@ sealed partial class Popup {
     }
     void FitMessage(Label message){message.Height=Math.Max(Pixels(28),TextRenderer.MeasureText(message.Text,message.Font,new Size(message.Width,int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height+Pixels(12));}
 
+    const string OoklaChoice="ookla-1.3.0";
+    bool UsesOokla {get{return !tray.Preview&&Program.Setting("SpeedTestNetwork","")==OoklaChoice;}}
+    void SpeedServers(){
+        bool enabled=UsesOokla;
+        header.Describe("Speed test","Servers","",enabled?"Speedtest.net · Auto":"Built-in servers · Auto","network");
+        Label(enabled?"Use built-in servers?":"Use Speedtest.net?",0,0,BodyWidth,26,11,true,body);
+        var description=Label(enabled?
+            "Compare short transfers to choose download and upload servers separately. This changes the tray and dashboard.":
+            "Ookla picks a nearby server for the tray and dashboard. The first test downloads its CLI for personal, non-commercial use. By agreeing, you accept its licence and terms and share your IP, device and test data with Ookla.",
+            0,28,BodyWidth,BodyHeight-73,9,false,body);
+        description.ForeColor=muted;
+        string[] paths={"eula","terms","privacy"},names={"Licence","Terms","Privacy"};
+        int width=(BodyWidth-16)/3;
+        for(int i=0;i<paths.Length;i++){
+            string url="https://www.speedtest.net/about/"+paths[i];
+            Button(names[i],i*(width+8),BodyHeight-38,width,34,()=>{
+                if(tray.Preview)return;
+                try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
+                catch(System.ComponentModel.Win32Exception){MessageBox.Show(this,"Open "+url+" in your browser.","Speed test");}
+            },body);
+        }
+        Primary(enabled?"Use built-in servers":"Agree & use",()=>{
+            if(!tray.Preview){
+                try{Program.Save("SpeedTestNetwork",enabled?"builtin":OoklaChoice);}
+                catch(UnauthorizedAccessException){MessageBox.Show(this,"Couldn’t save the server choice.","Speed test");return;}
+                catch(System.IO.IOException){MessageBox.Show(this,"Couldn’t save the server choice.","Speed test");return;}
+            }
+            Open("connection");
+        });
+    }
     void Connection(){
-        header.Describe("Speed test","Ready to test","","Download, upload and latency","network");
+        header.Describe("Speed test","Ready to test","",UsesOokla?"Speedtest.net · Auto":"Built-in servers · Auto","network");
         string[] keys={"download_mbps","upload_mbps","idle_ms","grade"};
         string[] labels={"Download","Upload","Latency","Bufferbloat"};
         string[] icons={"download","upload","latency","grade"};
@@ -104,6 +135,7 @@ sealed partial class Popup {
     }
     void UpdateConnection(){
         Job job;if(!tray.Jobs.TryGetValue("connection",out job))return;
+        secondaryFooter.Enabled=!job.Running;
         object fields;
         var liveFields=job.Running&&job.Result!=null&&job.Result.TryGetValue("live_fields",out fields)
             ?fields as System.Collections.IEnumerable:null;
@@ -138,6 +170,7 @@ sealed partial class Popup {
             if(!String.IsNullOrEmpty(down)&&!String.IsNullOrEmpty(up))
                 status=down==up?"Server · "+down:"Down · "+down+"   Up · "+up;
         }
+        if(!job.Running&&!job.Failed&&Has(job,"fallback"))status="Speedtest.net unavailable. Used built-in servers.";
         if(detailMessage!=null)detailMessage.Text=status;
         if(loading!=null)loading.Visible=job.Running;
 

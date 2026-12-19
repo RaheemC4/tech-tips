@@ -27,7 +27,7 @@ sealed partial class Popup:Form {
     readonly ToolStripSeparator exitDivider=new ToolStripSeparator();
     readonly string tweakCount;
     Action mainAction;
-    string ActivePage {get{return page=="clean"?"scan":page=="updates"?"home":page;}}
+    string ActivePage {get{return page=="clean"?"scan":page=="updates"?"home":page=="servers"?"connection":page;}}
     internal Color Highlight {get{return TrayPalette.IsBlue(tray.Accent)?Color.FromArgb(65,148,255):tray.Accent;}}
     internal Color LinkColour {get{return Color.FromArgb(115+Highlight.R*100/255,139+Highlight.G*89/255,151+Highlight.B*104/255);}}
     internal Color TabInk {get{return TrayPalette.IsBlue(tray.Accent)?LinkColour:Color.FromArgb(205+tray.Accent.R/6,207+tray.Accent.G/6,210+tray.Accent.B/6);}}
@@ -105,6 +105,7 @@ sealed partial class Popup:Form {
             if(e.KeyCode!=Keys.Escape)return;
             e.Handled=e.SuppressKeyPress=true;
             if(options.Visible)options.Close();
+            else if(page=="servers")Open("connection");
             else if(review){review=false;Render();}
             else if(page!="home")Open("home");
             else Close();
@@ -130,6 +131,8 @@ sealed partial class Popup:Form {
         options.Items.Add("Exit companion",null,(s,e)=>{if(!tray.Preview)tray.ExitAll();}).Tag="exit";
         options.Closed+=(s,e)=>QueueDismiss();
         secondaryFooter=Button("",0,0,50,ButtonHeight,()=>{
+            if(page=="connection"){Open("servers");return;}
+            if(page=="servers"){Open("connection");return;}
             if(review){review=false;Render();}else Open("updates");
         },this);
         openFooter=Button("",0,0,50,ButtonHeight,()=>{if(mainAction!=null)mainAction();},this,true);
@@ -255,7 +258,7 @@ sealed partial class Popup:Form {
         refresh.SetBounds(more.Left-Pixels(38),more.Top,more.Width,more.Height);
         int start=margin;
         if(splitFooter){
-            int width=review?Pixels(94):Pixels(146);
+            int width=review||ActivePage=="connection"?Pixels(94):Pixels(146);
             secondaryFooter.SetBounds(start,top,width,Pixels(ButtonHeight));start+=width+gap;
         }
         openFooter.SetBounds(start,top,Math.Max(1,right-start),Pixels(ButtonHeight));
@@ -279,10 +282,13 @@ sealed partial class Popup:Form {
     }
     void Chrome(){
         Job job;tray.Jobs.TryGetValue(page,out job);
-        splitFooter=review||(page=="home"&&tray.UpdateAvailable);
+        splitFooter=review||ActivePage=="connection"||(page=="home"&&tray.UpdateAvailable);
         secondaryFooter.Visible=splitFooter;secondaryFooter.Enabled=true;
         secondaryFooter.Text=review?"Cancel":splitFooter?"● Update available":"";
         secondaryFooter.AccessibleName=review?"Cancel":"Update available. Show app update details";
+        if(ActivePage=="connection"){
+            secondaryFooter.Text=secondaryFooter.AccessibleName=page=="servers"?"Cancel":"Servers";
+        }
         secondaryFooter.Font=FontAt(9,true);openFooter.Font=FontAt(10,true);
         bool canRefresh=(page=="scan"&&!review)||page=="drivers";
         refresh.Visible=canRefresh;

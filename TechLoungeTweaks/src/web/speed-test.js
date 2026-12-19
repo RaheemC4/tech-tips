@@ -38,7 +38,10 @@ function pageNetworking() {
           <div class="net-copy">
             <h2 id="netTitle">Test your connection</h2>
             <p id="netStatus" role="status">Uses your full connection for about 30 seconds.</p>
-            <button class="btn" id="netRun">${svg('arrow')}<span>Start test</span></button>
+            <div class="net-actions">
+              <button class="btn" id="netRun">${svg('arrow')}<span>Start test</span></button>
+              <button class="btn ghost" id="netServers" aria-haspopup="dialog"><span>Servers</span>${svg('chevron')}</button>
+            </div>
             <div id="netLive" hidden><span></span><span></span><span></span></div>
           </div>
         </div>
@@ -83,7 +86,61 @@ function pageNetworking() {
   for(const item of items) paintCard(item);
   for(const sw of H('netTweakGrid').querySelectorAll('[data-sw]')) sw.onclick = () => setToggle(sw.dataset.sw);
   H('netRun').onclick = runNetTest;
+  H('netServers').onclick = chooseSpeedNetwork;
+  refreshSpeedNetwork();
   restoreNetView();
+}
+
+async function refreshSpeedNetwork() {
+  const button = H('netServers');
+  const enabled = await api('speed_network');
+  if (button?.isConnected) {
+    button.querySelector('span').textContent = enabled === true ? 'Speedtest.net · Auto' : 'Servers';
+    button.title = enabled === true ? 'Change Speedtest.net servers' : 'Built-in servers · Auto';
+  }
+  return enabled === true;
+}
+
+window.addEventListener('focus', () => {
+  if (STATE.page === 'Networking' && H('netServers') && !NET_JOB.running) refreshSpeedNetwork();
+});
+
+async function chooseSpeedNetwork() {
+  const active = await refreshSpeedNetwork();
+  if (STATE.page !== 'Networking' || NET_JOB.running) return;
+  showModal(`<section class="modal-card net-servers">
+    <h2>Speed test servers</h2>
+    <p>For the dashboard and tray. Each test picks a server for your current connection.</p>
+    <h3>Built-in ${active ? '' : '· Selected'}</h3>
+    <p>Compare short transfers and pick download and upload servers separately.</p>
+    <h3>Speedtest.net ${active ? '· Selected' : ''}</h3>
+    <p>Ookla chooses a nearby low-latency server. If it can’t connect, the built-in test takes over.</p>
+    <p>The first test downloads the official CLI from Ookla for personal, non-commercial use.
+       ${active ? 'Tests share your IP address, device and test data with Ookla.' :
+       'By agreeing, you accept Ookla’s licence and terms and consent to sharing your IP address, device and test data with Ookla.'}</p>
+    <div class="row">${[['eula','Licence'],['terms','Terms'],['privacy','Privacy']].map(([path,title]) =>
+      `<button class="btn ghost" data-policy="${path}">${title} ${svg('arrow')}</button>`).join('')}</div>
+    <div class="row"><button class="btn ghost" id="serverCancel">Cancel</button>
+      <button class="btn" id="serverSwitch">${active ? 'Use built-in servers' : 'Agree &amp; use Speedtest.net'}</button></div>
+    <p id="networkError" role="alert" hidden></p>
+  </section>`);
+  H('serverCancel').onclick = closeModal;
+  for (const link of document.querySelectorAll('.net-servers [data-policy]'))
+    link.onclick = () => api('open_url','https://www.speedtest.net/about/'+link.dataset.policy);
+  H('serverSwitch').onclick = async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    const saved = await api('speed_network', !active);
+    if (!button.isConnected) return;
+    if (saved !== !active) {
+      button.disabled = false;
+      H('networkError').hidden = false;
+      H('networkError').textContent = 'Couldn’t save the server choice. Try again.';
+      return;
+    }
+    closeModal();
+    refreshSpeedNetwork();
+  };
 }
 
 function netBulk(on) {
@@ -104,6 +161,7 @@ function restoreNetView() {
   if (!NET_JOB.running) return;
   H('speedTest').dataset.state = 'running';
   H('netRun').hidden = true;
+  H('netServers').hidden = true;
   H('netLive').hidden = false;
   H('netReport').hidden = false;
   H('speedTest').querySelector('.net-activities').hidden = true;
@@ -214,6 +272,7 @@ function paintNetResult(r) {
   const failed=!r || !!r.error;
   H('speedTest').dataset.state=failed?'error':'done';
   H('netRun').hidden=false;
+  H('netServers').hidden=false;
   H('netRun').querySelector('span').textContent=failed?'Retry test':'Test again';
   H('netLive').hidden=true;
   H('netMetrics').dataset.phase='';
@@ -229,6 +288,9 @@ function paintNetResult(r) {
   H('netStatus').textContent = Number.isFinite(r.increase_ms)
     ? `Latency rose ${Math.round(r.increase_ms)} ms under load.`
     : 'Some readings were unavailable. Try another test.';
+  if (r.network === 'ookla' && r.download_server)
+    H('netStatus').textContent = r.download_server+' · '+H('netStatus').textContent;
+  if (r.fallback) H('netStatus').textContent = 'Speedtest.net unavailable. Used built-in servers.';
   H('verdict').textContent = r.verdict || (r.grade ? 'Grade '+r.grade : 'No grade available');
   for (const [i,el] of [...H('connRows').querySelectorAll('.badge')].entries()) {
     const [name,ok]=r.activities?.[i] || [el.parentElement.textContent,null];

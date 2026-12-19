@@ -175,6 +175,15 @@ static class CompanionChecks {
                 var content=(Control)typeof(Popup).GetField("body",flags).GetValue(popup);
                 foreach(Control action in content.Controls)if(action.Text=="Speed test"&&action.Width!=content.ClientSize.Width)throw new Exception("Action width not rebuilt at "+dpi);
                 using(var bitmap=new Bitmap(popup.Width,popup.Height)){popup.DrawToBitmap(bitmap,popup.ClientRectangle);}
+                var navigate=typeof(Popup).GetMethod("Open",flags);
+                var secondary=(Control)typeof(Popup).GetField("secondaryFooter",flags).GetValue(popup);
+                navigate.Invoke(popup,new object[]{"connection"});
+                if(secondary.Text!="Servers"||secondary.Right>=footer.Left||footer.Text!="Start test")
+                    throw new Exception("Missing server choice at "+dpi);
+                navigate.Invoke(popup,new object[]{"servers"});
+                if(secondary.Text!="Cancel"||footer.Text!="Agree & use"||tray.Jobs.ContainsKey("connection"))
+                    throw new Exception("Opening server settings started a test or lost the opt-in at "+dpi);
+                navigate.Invoke(popup,new object[]{"home"});
             }
             var gpu=new Dictionary<string,object>{{"name","NVIDIA GeForce RTX 5090"},{"vendor","NVIDIA"},{"installed","581.80"},{"latest","581.94"},{"status","update"},{"url","https://us.download.nvidia.com/Windows/test.exe"}};
             foreach(string status in new[]{"update","current","unknown"}){

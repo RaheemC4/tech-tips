@@ -1033,6 +1033,10 @@ class Api:
         return [n for n, _i, _f in sysinfo.SECTIONS]
 
     # --------------------------------------------------------- network
+    def speed_network(self, enable=None):
+        import speedtest_cli
+        return speedtest_cli.preference(enable)
+
     @traced
     def nettest(self):
         try:
@@ -1042,7 +1046,8 @@ class Api:
                 on_partial=lambda stage, r: self._emit(
                     "netpartial", {"stage": stage, "res": _clean(r)}),
                 on_live=lambda stage, r: self._emit(
-                    "netlive", {"stage": stage, "res": _clean(r)}))
+                    "netlive", {"stage": stage, "res": _clean(r)}),
+                use_ookla=self.speed_network())
             result = _clean(res)
             _remember_speed_test(result)
             return result
@@ -2227,10 +2232,14 @@ def _remember_speed_test(result):
         if key != "idle_ms" and not value:
             return
         summary[key] = value
+    if result.get("network") == "ookla" and result.get("download_server"):
+        summary["download_server"] = summary["upload_server"] = result["download_server"][:92]
+    if result.get("fallback"):
+        summary["fallback"] = True
     try:
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\TechLoungeTweaks") as key:
-            winreg.SetValueEx(key, "LastSpeedTest", 0, winreg.REG_SZ, json.dumps(summary))
+            winreg.SetValueEx(key, "LastSpeedTest", 0, winreg.REG_SZ, json.dumps(summary, ensure_ascii=False))
     except (ImportError, OSError):
         # A read-only profile should still get its live test results.
         pass

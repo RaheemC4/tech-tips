@@ -59,6 +59,7 @@ const assert=require('assert');
    openConnectionTest();
  });
  assert(await page.locator('#netRun').isHidden());
+ assert(await page.locator('#netServers').isHidden());
  await page.evaluate(()=>py_netlive({stage:'idle',res:{idle_ms:7,live_fields:['idle_ms']}}));
  assert.strictEqual(await page.locator('#lat0').innerText(),'7 ms');
  await page.evaluate(()=>py_netprogress({label:'Comparing servers',frac:0}));
@@ -89,6 +90,29 @@ const assert=require('assert');
  await page.evaluate(()=>openConnectionTest());
  assert.strictEqual(await page.locator('#dl').innerText(),'482 Mbps');
  assert.strictEqual(await page.locator('#grade').innerText(),'A');
+ assert.strictEqual(await page.evaluate(()=>netCalls),1);
+ await page.evaluate(()=>{
+   window.networkChoices=[];
+   window.api=async(name,...args)=>{
+     if(name==='speed_network'){
+       if(args.length)networkChoices.push(args[0]);
+       return networkChoices.at(-1)===true;
+     }
+     if(name==='nettest')netCalls++;
+     return null;
+   };
+ });
+ await page.click('#netServers');
+ await page.click('#serverCancel');
+ assert.deepStrictEqual(await page.evaluate(()=>networkChoices),[]);
+ await page.click('#netServers');
+ await page.click('#serverSwitch');
+ await page.waitForFunction(()=>H('netServers').textContent.includes('Speedtest.net'));
+ await page.evaluate(()=>paintNetResult({...NET_JOB.result,network:'ookla',download_server:'BeFibre · Belper'}));
+ assert.match(await page.locator('#netStatus').innerText(),/BeFibre · Belper/);
+ await page.click('#netServers');
+ await page.click('#serverSwitch');
+ assert.deepStrictEqual(await page.evaluate(()=>networkChoices),[true,false]);
  assert.strictEqual(await page.evaluate(()=>netCalls),1);
  await page.emulateMedia({reducedMotion:'no-preference'});
  const windowCalls=await page.evaluate(async()=>{

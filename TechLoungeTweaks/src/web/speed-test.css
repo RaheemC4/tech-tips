@@ -20,7 +20,16 @@
 [data-state=ready] .net-center>svg,[data-state=error] .net-center>svg,[data-state=running] #netPercent,[data-state=done] .net-center :is(#grade,#gradeLabel){display:block}
 .net-copy{max-width:58%;min-width:0}
 #netStatus{min-height:20px;overflow-wrap:anywhere}
-#netRun,#netLive{margin-top:15px;min-height:38px}
+.net-actions,.net-servers .row{display:flex;gap:9px;flex-wrap:wrap}
+.net-actions:has(#netRun[hidden]){display:none}
+.net-actions,#netLive{margin-top:15px;min-height:38px}
+.modal-card.net-servers{width:min(520px,100%)}
+.net-servers p{font-size:var(--copy-size);line-height:1.45;color:var(--muted);margin:6px 0 12px}
+.net-servers h3{font-size:15px}
+.net-servers .row+.row{justify-content:flex-end;border-top:1px solid var(--stroke);padding-top:14px;margin-top:16px}
+.net-servers [data-policy]{display:inline-flex;align-items:center;gap:6px;font-size:var(--meta-size);padding:6px 10px}
+.net-servers [data-policy] svg{width:14px;height:14px;transform:rotate(-45deg)}
+#networkError{color:var(--bad)}
 #netLive{display:flex;gap:5px;align-items:center}
 #netLive span{height:4px;width:48px;background:#96b3de40;border-radius:6px;transition:background-color .25s}
 #netLive[data-phase=idle] span:first-child,#netLive[data-phase=download] span:not(:last-child),#netLive[data-phase=upload] span{background:#83ccff}
@@ -66,7 +75,7 @@
   .net-dial{width:124px}
   #netTweakGrid .card{padding-block:11px}
   #netMetrics{padding-block:13px}
-  #netRun,#netLive{margin-top:10px}
+  .net-actions,#netLive{margin-top:10px}
 }
 @container(max-width:760px){
   #netMetrics{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:17px}
