@@ -93,7 +93,7 @@ const fmtSpeed = m => m >= 1000 ? (m/1000).toFixed(2)+' Gbps' : (m<10?m.toFixed(
 const NET_JOB = {running:false, result:null, progress:null, partial:null};
 const netStages = {
   'Measuring idle latency':[0,14,'idle'],
-  'Selecting download server':[14,0,'idle'],
+  'Comparing servers':[14,0,'idle'],
   'Testing download':[14,43,'download'],
   'Testing upload':[57,43,'upload']
 };
@@ -115,7 +115,8 @@ function restoreNetView() {
 function paintNetProgress({label,percent,stage}) {
   if (STATE.page!=='Networking' || !H('speedTest')) return;
   const status=H('netStatus');
-  const text=label+'…';
+  const server=NET_JOB.partial?.res?.[stage+'_server'];
+  const text=server?label+' · '+server:label+'…';
   if (status.textContent!==text) status.textContent=text;
   H('netBar').style.strokeDashoffset=100-percent;
   H('netPercent').textContent=Math.floor(percent)+'%';
@@ -170,6 +171,7 @@ function paintNet({res:r,stage},animate=false) {
   netValue('lat0',r.idle_ms ?? r.idle?.med,netMs,animate);
   for (const [id,field,lat,key] of [['dl','download_mbps','lat1','down'],['ul','upload_mbps','lat2','up']]) {
     const value=r[field]>0?r[field]:null;
+    H(id).parentElement.title=r[key==='down'?'download_server':'upload_server'] || '';
     netValue(id,value,fmtSpeed,animate);
     netValue(lat,value ? r[key+'_ms'] ?? r[key]?.med : null,netMs,animate);
   }

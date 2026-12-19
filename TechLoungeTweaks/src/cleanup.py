@@ -79,9 +79,7 @@ def _paths():
         ("Windows Update cache", os.path.join(WIN, "SoftwareDistribution",
                                               "Download"), "files", True,
          "Downloaded update files. Windows may download them again."),
-        ("Delivery Optimization", os.path.join(
-            WIN, "ServiceProfiles", "NetworkService", "AppData", "Local",
-            "Microsoft", "Windows", "DeliveryOptimization", "Cache"), "delivery", True,
+        ("Delivery Optimization", "<delivery>", "delivery", True,
          "Windows can clear downloaded updates it no longer needs."),
         ("Crash dumps", os.path.join(LOCAL, "CrashDumps"), "files", True,
          "Diagnostic files saved when apps crash."),
@@ -110,7 +108,7 @@ def resolve_categories(selected):
     if any(x not in catalogue for x in selected):
         raise ValueError('Unknown cleanup category.')
     items = [catalogue[x][:3] for x in dict.fromkeys(selected)]
-    if any(kind != 'recycle' and not os.path.isabs(path) for _, path, kind in items):
+    if any(kind not in ('recycle', 'delivery') and not os.path.isabs(path) for _, path, kind in items):
         raise ValueError("Couldn’t verify the cleanup folder. Scan again.")
     return items
 
@@ -146,15 +144,13 @@ def _scanner():
         return None
 
 
-def _dir_size(path, match=None, *, strict=False):
+def _dir_size(path, match=None):
     """Read the size from directory entries. Deletion still checks each path separately."""
     if _unsafe_path(path) or _is_self(path):
-        if strict:
-            raise OSError("Cannot verify this folder.")
         return 0, 0
     # Filtered scans and trees containing our own files need per-entry exclusions.
     root = os.path.normcase(os.path.abspath(path)).rstrip(os.sep) + os.sep
-    if not strict and not match and not any(folder.startswith(root) for folder in SELF_DIRS):
+    if not match and not any(folder.startswith(root) for folder in SELF_DIRS):
         scanner = _scanner()
         if scanner is not None:
             directory = os.path.abspath(path)
@@ -176,8 +172,6 @@ def _dir_size(path, match=None, *, strict=False):
                     try:
                         info = entry.stat(follow_symlinks=False)
                     except OSError:
-                        if strict:
-                            raise
                         continue
                     if getattr(info, 'st_file_attributes', 0) & 0x400 or stat.S_ISLNK(info.st_mode):
                         continue
@@ -188,25 +182,28 @@ def _dir_size(path, match=None, *, strict=False):
                         total += info.st_size
                         files += 1
         except OSError:
-            if strict:
-                raise
             continue
     return total, files
 
 
-def _delivery_size(path):
-    # The service can remove the entire Cache folder. An access error must
-    # never look like a successful removal of all its contents.
+def _delivery_size():
+    """Use the same counters as Get-DeliveryOptimizationPerfSnap, including relocated caches."""
     try:
-        os.lstat(path)
-    except FileNotFoundError:
-        return 0, 0
-    return _dir_size(path, strict=True)
+        from sysinfo import read_wmi
+        status, = read_wmi('MSFT_DOCurrentStatus', 'CacheSizeBytes,Swarms',
+                           r'root\Microsoft\Windows\DeliveryOptimization')
+        size, count = status['CacheSizeBytes'], status['Swarms']
+    except Exception as exc:
+        raise OSError("Cannot read Delivery Optimization status.") from exc
+    if type(size) is not int or type(count) is not int or size < 0 or count < 0:
+        raise OSError("Invalid Delivery Optimization status.")
+    # Empty sparse files and hash metadata can outlive the actual downloads.
+    return (size, max(1, count)) if size else (0, 0)
 
 
-def _clear_delivery_cache(path):
+def _clear_delivery_cache():
     """Ask Windows to release eligible files. Leave pinned content and state alone."""
-    before, count = _delivery_size(path)
+    before, count = _delivery_size()
     if not count:
         return 0, 0, ''
     shell = os.path.join(WIN, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
@@ -220,7 +217,13 @@ def _clear_delivery_cache(path):
     except (OSError, subprocess.SubprocessError):
         return 0, count, 'Windows couldn’t clear Delivery Optimization. Try again after updates finish.'
     try:
-        after, remaining = _delivery_size(path)
+        # The service can finish reclaiming storage just after the command returns.
+        after, remaining = _delivery_size()
+        for delay in (0.15, 0.35, 0.75):
+            if not after:
+                break
+            time.sleep(delay)
+            after, remaining = _delivery_size()
     except OSError:
         return 0, count, 'Couldn’t verify Delivery Optimization. Rescan to check the space left.'
     note = ('Windows kept '+human(after)+' of Delivery Optimization data. It may still be in use.'
@@ -256,7 +259,7 @@ def scan(progress=None):
             if kind == "recycle":
                 size, files = _recycle_size()
             elif kind == "delivery":
-                size, files = _delivery_size(path)
+                size, files = _delivery_size()
             elif kind == "thumbs":
                 if os.path.isdir(path):
                     size, files = _dir_size(path, match="thumbcache")
@@ -430,7 +433,7 @@ def clean(selected, progress=None, log=None, *, notes=None):
                     skipped += remaining
             elif kind == "delivery":
                 try:
-                    released, kept, note = _clear_delivery_cache(path)
+                    released, kept, note = _clear_delivery_cache()
                 except OSError:
                     released, kept, note = 0, 1, 'Windows couldn’t read the Delivery Optimization cache.'
                 freed += released

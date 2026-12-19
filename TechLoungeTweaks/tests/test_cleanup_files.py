@@ -11,49 +11,55 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import cleanup
 
 class CleanupFileTests(unittest.TestCase):
-    def test_delivery_uses_windows_and_measures_only_the_cache(self):
-        cache = cleanup._paths()[cleanup.CATEGORY_IDS.index('delivery_cache')]
-        self.assertEqual(Path(cache[1]).parts[-2:], ('DeliveryOptimization', 'Cache'))
-        self.assertEqual(cache[2], 'delivery')
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            (root / 'State').write_bytes(b'service data')
-            files = root / 'Cache'
-            files.mkdir()
-            (files / 'eligible').write_bytes(b'123456')
-            (files / 'pinned').write_bytes(b'123')
-            rows = cleanup._paths()
-            rows[3] = (cache[0], str(files), *cache[2:])
-            def clear(args, **options):
-                self.assertTrue(args[0].endswith('powershell.exe'))
-                self.assertIn('Delete-DeliveryOptimizationCache -Force', args[-1])
-                self.assertNotIn('IncludePinnedFiles', args[-1])
-                self.assertTrue(options['check'])
-                self.assertGreater(options['timeout'], 0)
-                (files / 'eligible').unlink()
-            with patch.object(cleanup, '_paths', return_value=rows), patch.object(cleanup, '_save_estimate'), \
-                    patch.object(cleanup, '_purge_dir') as purge, patch.object(cleanup.subprocess, 'run', side_effect=clear) as cmd:
-                result = cleanup.clean_categories(['delivery_cache', 'delivery_cache'], None)
+    def test_delivery_uses_windows_cache_bytes_while_empty_files_are_retiring(self):
+        # Windows still listed eight downloads after releasing all their data.
+        states = [[dict(CacheSizeBytes=2265201431, Swarms=9)], [dict(CacheSizeBytes=0, Swarms=8)]]
+        with patch('sysinfo.read_wmi', side_effect=states) as read, patch.object(cleanup, '_save_estimate'), \
+                patch.object(cleanup.subprocess, 'run') as cmd, patch.object(cleanup, '_purge_dir') as purge:
+            result = cleanup.clean_categories(['delivery_cache', 'delivery_cache'], None)
+            self.assertEqual(result, dict(ok=True, freed='2.1 GB', skipped=0))
+            read.assert_called_with('MSFT_DOCurrentStatus', 'CacheSizeBytes,Swarms',
+                                    r'root\Microsoft\Windows\DeliveryOptimization')
+            cmd.assert_called_once()
+            args = cmd.call_args.args[0]
+            self.assertTrue(args[0].endswith('powershell.exe'))
+            self.assertIn('Delete-DeliveryOptimizationCache -Force', args[-1])
+            self.assertNotIn('IncludePinnedFiles', args[-1])
+            self.assertTrue(cmd.call_args.kwargs['check'])
+            self.assertGreater(cmd.call_args.kwargs['timeout'], 0)
+            purge.assert_not_called()
+
+    def test_delivery_invalid_service_status_is_not_an_empty_cache(self):
+        for rows in ([], [{}], [dict(CacheSizeBytes=None, Swarms=0)], [dict(CacheSizeBytes=-1, Swarms=1)]):
+            with self.subTest(rows=rows), patch('sysinfo.read_wmi', return_value=rows), \
+                    patch.object(cleanup.subprocess, 'run') as cmd, self.assertRaises(OSError):
+                cleanup._clear_delivery_cache()
+            cmd.assert_not_called()
+
+    def test_delivery_rechecks_late_completion_and_reports_retained_bytes(self):
+        for final in (0, 3):
+            with patch.object(cleanup, '_delivery_size', side_effect=[(9, 2), (9, 2), (6, 1),
+                              (final, int(bool(final))), (final, int(bool(final)))]), patch('cleanup.time.sleep'), \
+                    patch.object(cleanup, '_save_estimate'), patch.object(cleanup.subprocess, 'run') as cmd:
+                result = cleanup.clean_categories(['delivery_cache'], None)
                 cmd.assert_called_once()
-                purge.assert_not_called()
-                self.assertEqual(result['freed'], '6 B')
-                self.assertEqual(result['skipped'], 1)
-                self.assertEqual(result['kept'], ['delivery_cache'])
-                self.assertIn('3 B', result['notice'])
-                self.assertTrue((root / 'State').exists())
-                self.assertTrue((files / 'pinned').exists())
+                self.assertEqual(result['freed'], '6 B' if final else '9 B')
+                self.assertEqual(result['skipped'], 1 if final else 0)
+                if final:
+                    self.assertEqual(result['kept'], ['delivery_cache'])
+                    self.assertIn('3 B', result['notice'])
 
     def test_delivery_failure_or_unreadable_result_never_claims_savings(self):
         with patch.object(cleanup, '_delivery_size', return_value=(123, 4)), \
                 patch.object(cleanup.subprocess, 'run', side_effect=cleanup.subprocess.TimeoutExpired('test', 90)):
-            self.assertEqual(cleanup._clear_delivery_cache('test')[:2], (0, 4))
-        with patch.object(cleanup.subprocess, 'run') as cmd:
+            self.assertEqual(cleanup._clear_delivery_cache()[:2], (0, 4))
+        with patch.object(cleanup.subprocess, 'run') as cmd, patch('cleanup.time.sleep'):
             for after, expected in [(PermissionError(), (0, 4)), ((0, 0), (123, 0)), ((150, 5), (0, 5))]:
-                with patch.object(cleanup, '_delivery_size', side_effect=[(123, 4), after]):
-                    self.assertEqual(cleanup._clear_delivery_cache('test')[:2], expected)
+                with patch.object(cleanup, '_delivery_size', side_effect=[(123, 4)] + [after] * 4):
+                    self.assertEqual(cleanup._clear_delivery_cache()[:2], expected)
             cmd.reset_mock()
             with patch.object(cleanup, '_delivery_size', return_value=(0, 0)):
-                self.assertEqual(cleanup._clear_delivery_cache('test'), (0, 0, ''))
+                self.assertEqual(cleanup._clear_delivery_cache(), (0, 0, ''))
             cmd.assert_not_called()
 
     def test_shared_estimate_expires_and_cannot_change_the_scan(self):

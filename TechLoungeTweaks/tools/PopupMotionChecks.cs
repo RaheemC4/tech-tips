@@ -548,7 +548,7 @@ static class PopupMotionChecks {
             if(PopupMotion.Enabled())Require(double.Parse(before[1].Value)<145,"Live number transition is still too abrupt");
             Pump(1300);Require(Math.Abs(double.Parse(before[1].Value)-150)<.2,"Live speed failed to approach its target: "+before[1].Value);
             // Synthetic samples exercise both traces and the rolling limit.
-            var snapshot=new Dictionary<string,object>{{"idle_ms",7.43},{"download_server","Clouvider London"},{"grade","A+"}};
+            var snapshot=new Dictionary<string,object>{{"idle_ms",7.43},{"download_server","Clouvider London"},{"upload_server","Clouvider Amsterdam"},{"grade","A+"}};
             foreach(string field in new[]{"download_mbps","upload_mbps"}){
                 snapshot["live_fields"]=new[]{field};
                 for(int i=0;i<52;i++){
@@ -557,7 +557,8 @@ static class PopupMotionChecks {
                 }
             }
             Require(running.Down.Count==48&&running.Up.Count==48,"Speed traces were not bounded");
-            tray.FinishJob("connection",running,new Dictionary<string,object>{{"download_mbps",850.4},{"upload_mbps",119.48},{"idle_ms",7.43},{"grade","A+"},{"download_server","Clouvider London"}});
+            Require(before[0].Server=="London"&&before[1].Server=="Amsterdam","Each direction needs its own server");
+            tray.FinishJob("connection",running,new Dictionary<string,object>{{"download_mbps",850.4},{"upload_mbps",119.48},{"idle_ms",7.43},{"grade","A+"},{"download_server","Clouvider London"},{"upload_server","Clouvider Amsterdam"}});
             Pump(1350);
             Require(tray.LastSpeedTest==running,"Completed speed test was not remembered");
             Require(before[0].Server=="London"&&before[0].Samples==running.Down&&before[1].Samples==running.Up,"Charts lost server or rate history");

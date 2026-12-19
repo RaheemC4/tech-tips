@@ -7,6 +7,23 @@ from urllib.error import HTTPError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import nettest
 
+SERVERS = ([("https://fixture.invalid", "London")], [("https://up.invalid", "Amsterdam")])
+CLOUDFLARE = (nettest.DOWN_URL.format(n=25_000_000), "Cloudflare")
+OVH = (nettest.FALLBACK_DOWN_URL, "OVHcloud")
+
+
+def responses(*items):
+    queue = iter(items)
+    def serve(request, **kwargs):
+        response = next(queue)
+        if isinstance(response, Exception):
+            raise response
+        response.status, response.headers = 200, {}
+        response.geturl = lambda: request.full_url
+        return response
+    return serve
+
+
 class NetworkTest(unittest.TestCase):
     def test_short_first_response_with_data_does_not_abandon_a_working_server(self):
         stop = threading.Event()
@@ -21,7 +38,7 @@ class NetworkTest(unittest.TestCase):
                     raise nettest.http.client.IncompleteRead(b'x' * 1234, 1000)
                 stop.set()
                 return b'y' * 321
-        with patch.object(nettest.urllib.request, 'urlopen', side_effect=[Response(True), Response(False)]) as opening, patch.object(nettest, '_ctx', return_value=None):
+        with patch.object(nettest.urllib.request, 'urlopen', side_effect=responses(Response(True), Response(False))) as opening, patch.object(nettest, '_ctx', return_value=None):
             nettest._download_worker(stop, counter, threading.Lock())
         self.assertEqual(counter[0], 1555)
         self.assertEqual(counter[1]['server'], 'Clouvider London')
@@ -31,14 +48,14 @@ class NetworkTest(unittest.TestCase):
 
     def test_timed_out_download_falls_back_and_counts_backup_bytes(self):
         stop = threading.Event()
-        counter = [0, {"url": "https://lon.speedtest.clouvider.net/backend/garbage.php", "server": "Clouvider London"}]
+        counter = [0, {"url": "https://lon.speedtest.clouvider.net/backend/garbage.php", "server": "Clouvider London", "backups": [CLOUDFLARE]}]
         class Response:
             def __enter__(self): return self
             def __exit__(self, *args): pass
             def read(self, size):
                 stop.set()
                 return b"x" * 1234
-        with patch.object(nettest.urllib.request, "urlopen", side_effect=[TimeoutError("stalled"), Response()]) as open_url, patch.object(stop, "wait", return_value=False), patch.object(nettest, "_ctx", return_value=None):
+        with patch.object(nettest.urllib.request, "urlopen", side_effect=responses(TimeoutError("stalled"), Response())) as open_url, patch.object(stop, "wait", return_value=False), patch.object(nettest, "_ctx", return_value=None):
             nettest._download_worker(stop, counter, threading.Lock())
         self.assertEqual(counter[0], 1234)
         self.assertEqual(counter[1]["server"], "Cloudflare")
@@ -53,7 +70,7 @@ class NetworkTest(unittest.TestCase):
                 kwargs["on_sample"](0, [7])
                 kwargs["on_sample"](rate, [7])
                 return rate, [7]
-            with self.subTest(rates=rates), patch.object(nettest.time, "perf_counter", side_effect=[0, 0, 5]), patch.object(nettest.time, "sleep"), patch.object(nettest, "tcp_ping", return_value=7), patch.object(nettest, "_run_phase", side_effect=phase), patch.object(nettest, "select_download_server", return_value=("https://fixture.invalid", "Fixture")):
+            with self.subTest(rates=rates), patch.object(nettest.time, "perf_counter", side_effect=[0, 0, 5]), patch.object(nettest.time, "sleep"), patch.object(nettest, "tcp_ping", return_value=7), patch.object(nettest, "_run_phase", side_effect=phase), patch.object(nettest, "select_servers", return_value=SERVERS):
                 result = nettest.run_test(on_live=lambda stage, data: live.append((stage, data)))
             self.assertEqual(result["grade"], "-")
             self.assertIsNone(result["increase_ms"])
@@ -70,7 +87,7 @@ class NetworkTest(unittest.TestCase):
 
     def test_empty_primary_and_failed_cloudflare_recover_on_ovh(self):
         stop = threading.Event()
-        counter = [0, {"url": "https://lon.speedtest.clouvider.net/backend/garbage.php"}]
+        counter = [0, {"url": "https://lon.speedtest.clouvider.net/backend/garbage.php", "backups": [CLOUDFLARE, OVH]}]
         class Response:
             def __init__(self, data): self.data = data
             def __enter__(self): return self
@@ -79,7 +96,7 @@ class NetworkTest(unittest.TestCase):
                 if self.data: stop.set()
                 return self.data
         failure = HTTPError(nettest.DOWN_URL, 503, "Unavailable", {}, None)
-        with patch.object(nettest.urllib.request, "urlopen", side_effect=[Response(b""), failure, Response(b"x" * 2048)]) as open_url, patch.object(stop, "wait", return_value=False), patch.object(nettest, "_ctx", return_value=None):
+        with patch.object(nettest.urllib.request, "urlopen", side_effect=responses(Response(b""), failure, Response(b"x" * 2048))) as open_url, patch.object(stop, "wait", return_value=False), patch.object(nettest, "_ctx", return_value=None):
             nettest._download_worker(stop, counter, threading.Lock())
         self.assertEqual(counter[0], 2048)
         self.assertEqual(counter[1]["server"], "OVHcloud")
@@ -88,7 +105,7 @@ class NetworkTest(unittest.TestCase):
 
     def test_rate_limit_switches_shared_server_and_counts_received_bytes(self):
         stop = threading.Event()
-        counter = [0, {"server": "Cloudflare"}]
+        counter = [0, {"server": "Cloudflare", "backups": [OVH]}]
         class Response:
             def __enter__(self): return self
             def __exit__(self, *args): pass
@@ -98,7 +115,7 @@ class NetworkTest(unittest.TestCase):
         error = HTTPError(nettest.DOWN_URL, 429, "Too Many Requests", {}, None)
         # Do not wait in this unit test; production uses an interruptible backoff.
         def wait(_): return False
-        with patch.object(nettest.urllib.request, "urlopen", side_effect=[error, Response()]) as open_url, patch.object(stop, "wait", side_effect=wait), patch.object(nettest, "_ctx", return_value=None):
+        with patch.object(nettest.urllib.request, "urlopen", side_effect=responses(error, Response())) as open_url, patch.object(stop, "wait", side_effect=wait), patch.object(nettest, "_ctx", return_value=None):
             nettest._download_worker(stop, counter, threading.Lock())
         self.assertEqual(counter[0], 321)
         self.assertEqual(counter[1]["server"], "OVHcloud")
@@ -117,7 +134,7 @@ class NetworkTest(unittest.TestCase):
 
     def test_each_phase_emits_its_own_results(self):
         events = []
-        with patch.object(nettest.time, "perf_counter", side_effect=[0, 0, 5]), patch.object(nettest.time, "sleep"), patch.object(nettest, "tcp_ping", return_value=7), patch.object(nettest, "_run_phase", side_effect=[(850.4, [8]), (119.5, [11])]), patch.object(nettest, "select_download_server", return_value=("https://fixture.invalid", "Fixture")):
+        with patch.object(nettest.time, "perf_counter", side_effect=[0, 0, 5]), patch.object(nettest.time, "sleep"), patch.object(nettest, "tcp_ping", return_value=7), patch.object(nettest, "_run_phase", side_effect=[(850.4, [8]), (119.5, [11])]), patch.object(nettest, "select_servers", return_value=SERVERS):
             result = nettest.run_test(on_partial=lambda stage, data: events.append((stage, data)))
         self.assertEqual([stage for stage, _ in events], ["idle", "download", "upload", "grade"])
         self.assertEqual(events[0][1]["idle_ms"], 7)
@@ -126,13 +143,41 @@ class NetworkTest(unittest.TestCase):
         self.assertNotIn("upload_mbps", events[1][1])
         self.assertEqual(result["grade"], "A+")
 
-    def test_download_server_selection_uses_measured_latency(self):
-        with patch.object(nettest, "DOWNLOAD_SERVERS", (("lon", "London"), ("ams", "Amsterdam"))), patch.object(nettest, "tcp_ping", side_effect=lambda host, *args, **kwargs: 7 if host.startswith("lon.") else 23):
-            url, name = nettest.select_download_server()
-        self.assertEqual(name, "Clouvider London")
-        self.assertEqual(url, "https://lon.speedtest.clouvider.net/backend/garbage.php?ckSize=1024")
-        with patch.object(nettest, "tcp_ping", return_value=None):
-            self.assertEqual(nettest.select_download_server()[1], "Cloudflare")
+    def test_fresh_directional_measurements_beat_lowest_latency(self):
+        def ping(host, *args, **kwargs):
+            return 7 if host.startswith("lon.") else 23
+        def probe(url, payload):
+            if "cloudflare" in url:
+                return 0
+            return 1000 if ("ams." in url) == (payload is None) else 400
+        with patch.object(nettest, "DOWNLOAD_SERVERS", (("ams", "Amsterdam"), ("lon", "London"))), \
+                patch.object(nettest, "tcp_ping", side_effect=ping), patch.object(nettest, "_probe", side_effect=probe) as measured:
+            down, up = nettest.select_servers()
+            self.assertEqual([name for _, name in down], ["Clouvider Amsterdam", "Clouvider London", "OVHcloud"])
+            self.assertEqual(up[0][1], "Clouvider London")
+            self.assertTrue(up[0][0].endswith("/empty.php"))
+            measured.side_effect = lambda *args: 7
+            down, up = nettest.select_servers()
+            self.assertEqual(down[0][1], "Clouvider London")
+            self.assertEqual(measured.call_count, 12)
+        with patch.object(nettest, "tcp_ping", return_value=None), patch.object(nettest, "_probe", return_value=0):
+            self.assertEqual(nettest.select_servers(), ([CLOUDFLARE, OVH], [(nettest.UP_URL, "Cloudflare")]))
+
+    def test_old_stream_failure_cannot_skip_another_server(self):
+        counter = [700, {"url":"one", "successful_uploads":3, "backups":[("two", "A"), ("three", "B")]}]
+        for _ in range(4):
+            nettest._failover(counter, "one", TimeoutError())
+        self.assertEqual(counter[0], 0)
+        self.assertEqual(counter[1]["url"], "two")
+        self.assertEqual(counter[1]["successful_uploads"], 0)
+
+    def test_login_pages_redirects_and_compressed_payloads_are_rejected(self):
+        request = nettest._download_request("https://fixture.invalid/download")
+        for headers, url in [({"Content-Type":"text/html"}, request.full_url),
+                             ({"Content-Encoding":"br"}, request.full_url), ({}, "https://fixture.invalid/login")]:
+            response = type("Response", (), {"headers":headers, "status":200, "geturl":lambda self: url})()
+            with self.assertRaises(OSError):
+                nettest._check_response(response, request)
 
     def test_live_samples_do_not_replace_final_measurements(self):
         live = []
@@ -140,12 +185,15 @@ class NetworkTest(unittest.TestCase):
             kwargs["on_sample"](20, [9])
             kwargs["on_sample"](30, [11])
             return 25, [11]
-        with patch.object(nettest.time, "perf_counter", side_effect=[0, 0, 5]), patch.object(nettest.time, "sleep"), patch.object(nettest, "tcp_ping", return_value=7), patch.object(nettest, "_run_phase", side_effect=phase), patch.object(nettest, "select_download_server", return_value=("https://fixture.invalid", "Fixture")):
+        with patch.object(nettest.time, "perf_counter", side_effect=[0, 0, 5]), patch.object(nettest.time, "sleep"), patch.object(nettest, "tcp_ping", return_value=7), patch.object(nettest, "_run_phase", side_effect=phase), patch.object(nettest, "select_servers", return_value=SERVERS):
             result = nettest.run_test(on_live=lambda stage, data: live.append((stage, data)))
         self.assertEqual([stage for stage, _ in live], ["idle", "download", "download", "upload", "upload"])
         self.assertEqual(live[1][1]["download_mbps"], 20)
         self.assertEqual(live[1][1]["down_ms"], 9)
         self.assertEqual(live[-1][1]["up_ms"], 11)
+        self.assertEqual(live[-1][1]["upload_server"], "Amsterdam")
+        self.assertEqual(result["download_server"], "London")
+        self.assertEqual(result["upload_server"], "Amsterdam")
         self.assertEqual(live[2][1]["download_mbps"], 30)
         self.assertEqual(live[-1][1]["upload_mbps"], 30)
         self.assertEqual(live[-1][1]["grade"], "A+")
@@ -227,17 +275,38 @@ class NetworkTest(unittest.TestCase):
         self.assertGreater(len(live), 10)
         self.assertEqual(latency, [7])
 
+    def test_upload_rejects_login_page_and_does_not_count_its_bytes(self):
+        stop = threading.Event()
+        counter = [0, {"url":"https://one.invalid", "backups":[("https://two.invalid","backup")]}]
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self, n):
+                if "one.invalid" in self.geturl():
+                    return b"<"
+                stop.set()
+                return b""
+        def send(request, **kwargs):
+            self.assertEqual(sum(map(len, request.data)), 262144)
+            return responses(Response())(request)
+        with patch.object(nettest.urllib.request, "urlopen", side_effect=send), patch.object(stop, "wait", return_value=False):
+            nettest._upload_worker(stop, counter, threading.Lock(), chunk=300_000)
+        self.assertEqual(counter[0], 262144)
+        self.assertEqual(counter[1]["server"], "backup")
+        self.assertEqual(counter[1]["successful_uploads"], 1)
+
     def test_upload_reports_blocks_before_post_finishes(self):
         stop = threading.Event(); counter = [0, {}]
         class Response:
             def __enter__(self): return self
             def __exit__(self, *args): stop.set()
+            def read(self, n): return b""
         observations = []
         def send(request, **kwargs):
             for block in request.data:
                 observations.append(counter[0])
                 self.assertLessEqual(len(block), 64 * 1024)
-            return Response()
+            return responses(Response())(request)
         with patch.object(nettest.urllib.request, "urlopen", side_effect=send), patch.object(nettest, "_ctx", return_value=None):
             nettest._upload_worker(stop, counter, threading.Lock(), chunk=200_000)
         self.assertEqual(observations, [0, 65536, 131072, 196608])

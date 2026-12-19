@@ -50,7 +50,8 @@ other selected files. **Cancel** or **Esc** leaves everything in place.
 
 You can leave the page while cleanup runs. The sidebar shows **Cleaning…** until it finishes.
 **Last cleanup** shows the space actually freed. Expand **Cleanup details** for the results by category.
-**Delivery Optimization** asks Windows to clear downloaded update files and measures the cache again.
+**Delivery Optimization** measures the bytes Windows has cached so far, even when an update is only partly downloaded.
+It asks Windows to clear eligible downloads and checks the cache again. Empty files and bookkeeping data can remain after the download data is gone.
 Windows may keep files it needs. If a category still has skipped files, it starts unticked on your
 next attempt in this session. You can select it again when the files are available.
 
@@ -142,7 +143,11 @@ On **Home**, choose a power plan at the top. The row below it shows CPU and GPU 
 
 Use the bottom tabs to move between **Home**, **Cleanup**, **Speed**, **Restore** and **Drivers**. Press **Esc** to return home. **Start test** begins the connection test and **Create point** asks Windows to save a restore point. Opening either tab lets you review it first.
 
-For supported desktop GeForce cards, the companion checks NVIDIA when it starts and about once a minute while online. **Home** shows **Checking…** during the first lookup, then **Up to date** or **Update ready**. Dismissing a notification leaves the update visible on Home until the driver is installed. **Unavailable** means the check could not be verified. **Manual check** means the automatic check does not cover your card. Open **Drivers** for details. The tray never starts a download or an all-device Windows Update scan just by opening Home.
+The tray checks for GPU updates when it starts and periodically while it runs. It compares supported desktop GeForce cards with NVIDIA’s Game Ready releases. On supported desktop Radeon RX 5000, 6000, 7000 and 9000 cards, it checks the installed Adrenalin version against the recommended Windows 11 release on AMD’s matching product page.
+
+With notifications enabled, a verified update appears as a desktop banner and in Windows notification history. The banner waits while Windows reports the desktop is busy, for example during a full-screen game. **Review update** opens the NVIDIA check. **View AMD driver** opens the card’s page on AMD’s website. Dismiss the banner to silence that version until the next normal tray start. A silent app update continues the current session.
+
+**Home** shows **Checking…**, **Up to date** or **Update ready**. Dismissing a banner leaves the update visible on Home. **Unavailable** means the release or installed version could not be verified. **Manual check** means the automatic check does not cover your card. Opening Home starts no driver downloads or all-device scans.
 
 In **Drivers**, select the circular arrows to check again. The previous readings stay visible. **Couldn’t verify** means the tray could not confirm the latest release. If a check fails, **Last result** identifies older readings. Downloads stay disabled until the tray can verify the update.
 
@@ -1155,7 +1160,9 @@ The tray’s **Speed** tab shows download, upload, latency and the bufferbloat g
 
 Readings appear as the test runs. **Waiting** marks the next stage and **Testing** marks the current one. You can go back and reopen Speed test to see the same readings. **Test again** starts with empty graphs.
 
-The shared download test selects the lowest-latency reachable node from six public Clouvider LibreSpeed servers. Four streams use buffered 256 KiB reads and large test responses to avoid tiny TLS-read and repeated-request overhead. The download heading identifies the selected server. If no node is reachable it uses Cloudflare; HTTP 429 switches streams to OVHcloud's public HTTPS test file with an interruptible retry delay. No received data remains an explicit unavailable result. These are measured transfer rates to the test server, including the backup server when used.
+On every run, the tray and dashboard compare connection times to six public Clouvider LibreSpeed servers. They test short transfers with up to three nearby candidates and Cloudflare, then choose the fastest responding download and upload routes separately. A low ping alone does not guarantee a fast transfer. Each phase shows its own server. You can also point to each speed on the dashboard to see the server name.
+
+The main test uses eight download streams and six upload streams. The test excludes the short comparison transfers and connection warm-up from the final speeds. If a server fails, the app can switch to another candidate and restart measurement for that direction. OVHcloud is the last download fallback. An incomplete test leaves your last complete result in place. Other tests may use different servers or routes and report different speeds.
 
 ![Tray connection test with an independently completed latency field, synthetic data](tray-connection-partial.png)
 ![Tray restore-point result with synthetic data](tray-restore.png)

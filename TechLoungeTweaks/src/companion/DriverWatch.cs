@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -16,6 +17,8 @@ sealed class DriverWatch:IDisposable {
     readonly object gate=new object();
     readonly Action<DriverStatus> report;
     Dictionary<string,int> versions=new Dictionary<string,int>();
+    readonly Action<DriverNotice> show;
+    readonly Dictionary<bool,int> announced=new Dictionary<bool,int>();
     int failures;
     bool disposed;
     RegistryKey displayClass;
@@ -24,7 +27,14 @@ sealed class DriverWatch:IDisposable {
     [DllImport("advapi32.dll")]
     static extern int RegNotifyChangeKeyValue(SafeRegistryHandle key,bool subtree,uint filter,SafeWaitHandle signal,bool async);
 
-    internal DriverWatch(Action<DriverStatus> report){
+    internal DriverWatch(Action<DriverStatus> report,Action<DriverNotice> show,bool handoff){
+        this.show=show;
+        // A silent upgrade resumes this session. A normal start intentionally
+        // forgets last session's reminders, even when the version is unchanged.
+        if(handoff)foreach(bool amd in new[]{false,true}){
+            var last=DriverNotice.Load(amd);
+            if(last.BannerShown)announced[amd]=last.Number;
+        }
         this.report=report;
         refresh=new Timer(Refresh,null,Timeout.Infinite,Timeout.Infinite);
         poll=new Timer(Check,null,Timeout.Infinite,Timeout.Infinite);
@@ -62,11 +72,16 @@ sealed class DriverWatch:IDisposable {
     internal static bool Applicable(DriverNotice notice,Dictionary<string,int> cards){
         int installed;
         return notice.Card!=null && cards.TryGetValue(notice.Card,out installed)
-            && installed>0 && DriverFeed.Number(notice.Version)>installed;
+            && installed>0 && notice.Number>installed;
     }
-    internal static bool Newer(int installed,string latest,DriverNotice last){
-        int next=DriverFeed.Number(latest);
-        return installed>0 && next>installed && next>DriverFeed.Number(last.Version);
+    internal static bool Newer(int installed,int latest,int shown){
+        return installed>0 && latest>installed && latest>shown;
+    }
+    internal void BannerShown(DriverNotice notice){
+        lock(gate)if(!disposed&&DriverNotice.Load(notice.Amd).Token==notice.Token){
+            notice.BannerShown=true;
+            notice.Save();
+        }
     }
     // A dismissed toast still describes an available update. Only the
     // installed version and a verified feed result determine the Home status.
@@ -81,17 +96,25 @@ sealed class DriverWatch:IDisposable {
         }
         return result;
     }
-    void Dismiss(DriverNotice notice){
-        DriverToast.Remove();
+    static void Dismiss(DriverNotice notice){
+        DriverToast.Remove(notice.Amd);
         notice.Token=null;
         notice.Save();
-        StopListening();
     }
-    DriverNotice Reconcile(Dictionary<string,int> cards){
-        var prior=DriverNotice.Load();
-        if(prior.Pending && !Applicable(prior,cards))Dismiss(prior);
-        else Listen(prior.Pending);
-        return prior;
+    DriverNotice Reconcile(Dictionary<string,int> cards,string click=null){
+        bool pending=false;
+        DriverNotice accepted=null;
+        foreach(bool amd in new[]{false,true}){
+            var prior=DriverNotice.Load(amd);
+            if(!prior.Pending)continue;
+            if(!Applicable(prior,cards))Dismiss(prior);
+            else if(click!=null&&prior.Matches(click)){
+                Dismiss(prior);
+                accepted=prior;
+            }else pending=true;
+        }
+        Listen(pending);
+        return accepted;
     }
     void Refresh(object state){
         try{
@@ -106,56 +129,70 @@ sealed class DriverWatch:IDisposable {
     internal DriverNotice TakeClick(string uri){
         lock(gate){
             if(disposed)return null;
-            var notice=Reconcile(DriverFeed.Adapters());
-            if(!notice.Matches(uri))return null;
-            Dismiss(notice);
-            return notice;
+            return Reconcile(DriverFeed.Adapters(),uri);
+        }
+    }
+    internal void DescribeRadeon(Dictionary<string,object> data){
+        object gpus;
+        if(!data.TryGetValue("gpus",out gpus)||!(gpus is System.Collections.IEnumerable))return;
+        foreach(var item in (System.Collections.IEnumerable)gpus){
+            var gpu=item as Dictionary<string,object>;
+            if(gpu==null||!gpu.ContainsKey("name"))continue;
+            string name=Convert.ToString(gpu["name"]),url=RadeonFeed.Lookup(name);
+            if(url==null)continue;
+            int latest,installed;
+            lock(gate)if(!versions.TryGetValue(url,out latest)||latest<=0)continue;
+            if(!DriverFeed.Adapters().TryGetValue(name,out installed)||installed<=0)continue;
+            gpu["installed"]=RadeonFeed.Format(installed);
+            gpu["latest"]=RadeonFeed.Format(latest);
+            gpu["status"]=installed<latest?"update":installed==latest?"current":"ahead";
         }
     }
     void Check(object state){
-        int seconds=60;
         var latest=new Dictionary<string,int>();
-        DriverStatus status=DriverStatus.Unavailable;
+        var status=DriverStatus.Unavailable;
+        bool failed=false;
         try{
             var cards=DriverFeed.Adapters();
-            DriverNotice last;
             lock(gate){
                 if(disposed)return;
-                last=Reconcile(cards);
+                Reconcile(cards);
             }
-            if(cards.Count==0){seconds=900;status=DriverStatus.Manual;return;}
-            foreach(var card in cards){
-                var url=DriverFeed.Lookup(card.Key);
-                if(latest.ContainsKey(url))continue;
-                string link;
-                string version=DriverFeed.Check(url,out link);
-                bool notify=Newer(card.Value,version,last);
-                if(notify&&!DriverFeed.Published(link)){latest[url]=0;continue;}
-                latest[url]=DriverFeed.Number(version);
-                if(!notify)continue;
-                lock(gate){
-                    if(disposed)return;
-                    var notice=new DriverNotice{Card=card.Key,Version=version,Token=Guid.NewGuid().ToString("N")};
-                    // Installation may have finished while we were online.
-                    if(Applicable(notice,DriverFeed.Adapters()) && DriverToast.Show(notice)){
+            // One request per model family. An unavailable provider must not mask
+            // the result from a different GPU or a second adapter on the same feed.
+            foreach(var family in cards.Where(c=>c.Value>0).GroupBy(c=>DriverFeed.Lookup(c.Key))){
+                var card=family.OrderBy(c=>c.Value).First();
+                string url=family.Key;
+                try{
+                    string link;
+                    string version=DriverFeed.Check(url,out link);
+                    var notice=new DriverNotice{Version=version,Card=card.Key};
+                    int shown;
+                    announced.TryGetValue(notice.Amd,out shown);
+                    bool notify=Newer(card.Value,notice.Number,shown);
+                    if(notify&&!notice.Amd&&!DriverFeed.Published(link)){failed=true;continue;}
+                    latest[url]=notice.Number;
+                    if(!notify)continue;
+                    lock(gate){
+                        if(disposed)return;
+                        notice.Token=Guid.NewGuid().ToString("N");
+                        if(!Applicable(notice,DriverFeed.Adapters())||!DriverToast.Show(notice))continue;
                         notice.Save();
+                        announced[notice.Amd]=notice.Number;
                         Listen(true);
+                        show(notice);
                     }
-                }
-                break;
+                }catch(WebException ex){
+                    if(ex.Response!=null)ex.Response.Dispose();
+                    failed=true;
+                }catch(Exception){failed=true;}
             }
-            // A previous notification can suppress a new toast even if the
-            // driver changed during the request. Use the current installation.
             status=Summary(DriverFeed.Adapters(),latest);
-            failures=0;
-        }catch(Exception ex){
-            latest.Clear();
-            var web=ex as WebException;
-            if(web!=null && web.Response!=null)web.Response.Dispose();
-            failures=Math.Min(6,failures+1);
-            seconds=Math.Min(900,30<<(failures-1));
-        }finally{
+        }catch(Exception){failed=true;}
+        finally{
             lock(gate)if(!disposed){
+                failures=failed?Math.Min(6,failures+1):0;
+                int seconds=failed?Math.Min(900,30<<(failures-1)):status==DriverStatus.Manual?900:300;
                 versions=latest;
                 poll.Change(seconds*1000,Timeout.Infinite);
                 report(status);

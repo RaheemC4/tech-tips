@@ -266,15 +266,16 @@ static class CompanionChecks {
         }};
         string actual;
         if(DriverFeed.Latest(Program.Json.Serialize(data),out actual)!=version||actual!=link)throw new Exception("Untrusted or stale driver selected");
-        var prior=new DriverNotice();
-        if(!DriverWatch.Newer(62140,version,prior)||DriverWatch.Newer(0,version,prior)
-            ||DriverWatch.Newer(62147,version,prior)||DriverWatch.Newer(62148,version,prior))throw new Exception("Driver notification comparison");
-        prior=new DriverNotice{Card=name,Version=version,Token=Guid.NewGuid().ToString("N")};
+        CheckRadeonAlerts();
+        var prior=new DriverNotice{Card=name,Version=version,Token=Guid.NewGuid().ToString("N")};
+        if(!DriverWatch.Newer(62140,prior.Number,0)||DriverWatch.Newer(0,prior.Number,0)
+            ||DriverWatch.Newer(62147,prior.Number,0)||DriverWatch.Newer(62148,prior.Number,0))throw new Exception("Driver notification comparison");
         var saved=Program.Json.Deserialize<DriverNotice>(Program.Json.Serialize(prior));
         var cards=new Dictionary<string,int>{{name,62140}};
         CheckAutomaticDrivers(cards,name);
-        if(DriverWatch.Newer(62140,version,saved)||!DriverWatch.Newer(62140,"621.48",saved)
-            || !DriverWatch.Applicable(saved,cards))throw new Exception("Notification repeated after restart or blocked a new version");
+        if(DriverWatch.Newer(62140,62147,saved.Number)||!DriverWatch.Newer(62140,62148,saved.Number)
+            ||!DriverWatch.Newer(62140,saved.Number,0)||!DriverWatch.Applicable(saved,cards))
+            throw new Exception("Expected one reminder per start and another for a newer release");
         cards[name]=DriverFeed.InstalledNumber("32.0.16.2147");
         if(cards[name]!=62147||DriverWatch.Applicable(saved,cards))throw new Exception("Stale alert after driver installation");
         string uri=DriverToast.Download+prior.Token;
@@ -308,7 +309,37 @@ static class CompanionChecks {
             if(tray.WaitForDriverClick(uri))throw new Exception("Download stayed blocked after check");
         }
         saved.Token=null;
-        if(saved.Matches(uri)||DriverWatch.Newer(62140,version,saved))throw new Exception("Replayed or dismissed alert");
+        if(saved.Matches(uri)||DriverWatch.Newer(62140,62147,saved.Number))throw new Exception("Replayed or dismissed alert");
+    }
+    static void CheckRadeonAlerts(){
+        const string name="AMD Radeon RX 7900 XTX";
+        string url=DriverFeed.Lookup(name);
+        if(url!=RadeonFeed.Prefix+"radeon-rx-7000-series/amd-radeon-rx-7900-xtx.html"||
+            DriverFeed.Lookup("AMD Radeon RX 7900M")!=null||DriverFeed.Lookup("AMD Radeon(TM) Graphics")!=null)
+            throw new Exception("Incorrect Radeon model mapping");
+        const string html="<title>AMD Radeon™ RX 7900 XTX Drivers and Downloads</title>Windows 11 - 64-Bit Edition"+
+            "<p>Adrenalin 26.12.1 WHQL (Recommended)</p>"+
+            "<a href=\"https://drivers.amd.com/drivers/whql-amd-software-adrenalin-edition-26.12.1-win11-b.exe\">Windows 10 - 64-Bit Edition";
+        string version=RadeonFeed.Latest(url,html);
+        foreach(string bad in new[]{html.Replace("7900 XTX","7900 XT"),html.Replace("drivers.amd.com","untrusted.invalid"),
+            html.Replace("26.12.1-win11","26.10.1-win11"),html.Replace("Windows 11","Windows 10")}){
+            try{RadeonFeed.Latest(url,bad);throw new Exception("Unverified AMD page was accepted");}
+            catch(InvalidDataException){}
+        }
+        var notice=new DriverNotice{Card=name,Version=version,Token=Guid.NewGuid().ToString("N")};
+        var cards=new Dictionary<string,int>{{name,RadeonFeed.Number("26.9.2")},{"NVIDIA GeForce RTX 5090",62147}};
+        if(!notice.Amd||RadeonFeed.Format(notice.Number)!="26.12.1"||RadeonFeed.Number("32.0.21045.35002")!=0||
+            !DriverWatch.Applicable(notice,cards)||DriverWatch.Summary(cards,new Dictionary<string,int>{{url,notice.Number}})!=DriverStatus.Update||
+            notice.Matches(DriverToast.Download+notice.Token)||!notice.Matches(DriverToast.Review+notice.Token)||
+            DriverToast.Content(notice).GetXml().Contains(DriverToast.Download))
+            throw new Exception("Radeon reminder, comparison or action failed");
+        cards[name]=notice.Number;
+        if(DriverWatch.Applicable(notice,cards))throw new Exception("Radeon reminder after installation");
+        using(var banner=new DriverBanner(notice,()=>{})){
+            if(!banner.TopMost||banner.ShowInTaskbar||banner.Controls.Count!=5)throw new Exception("Driver banner lost its actions");
+            foreach(Control control in banner.Controls)
+                if(!banner.ClientRectangle.Contains(control.Bounds))throw new Exception("Driver banner clipped at desktop scale");
+        }
     }
     static void CheckAutomaticDrivers(Dictionary<string,int> cards,string name){
         var releases=new Dictionary<string,int>();

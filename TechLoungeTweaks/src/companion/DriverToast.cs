@@ -9,32 +9,39 @@ using Windows.UI.Notifications;
 namespace TechLounge {
 sealed class DriverNotice {
     public string Card,Version,Token;
+    public bool BannerShown;
     public bool Pending{get{return !String.IsNullOrEmpty(Token);}}
-    public static DriverNotice Load(){
-        string json=Program.Setting("DriverNotice","");
+    internal bool Amd{get{return RadeonFeed.Lookup(Card)!=null;}}
+    internal int Number{get{return Amd?RadeonFeed.Number(Version):DriverFeed.Number(Version);}}
+    internal string Title{get{return (Amd?"AMD Adrenalin ":"NVIDIA driver ")+Version+" is available";}}
+    static string Key(bool amd){return amd?"AmdDriverNotice":"DriverNotice";}
+    public static DriverNotice Load(bool amd=false){
+        string json=Program.Setting(Key(amd),"");
         try{return Program.Json.Deserialize<DriverNotice>(json)??new DriverNotice();}
         catch(ArgumentException){return new DriverNotice();}
         catch(InvalidOperationException){return new DriverNotice();}
     }
-    public void Save(){Program.Save("DriverNotice",Program.Json.Serialize(this));}
+    public void Save(){Program.Save(Key(Amd),Program.Json.Serialize(this));}
     public bool Matches(string uri){
         return Pending && Regex.IsMatch(Token,"^[a-f0-9]{32}$") &&
-            (uri==DriverToast.Download+Token||uri==DriverToast.Review+Token);
+            ((!Amd&&uri==DriverToast.Download+Token)||uri==DriverToast.Review+Token);
     }
 }
 
 static class DriverToast {
     internal const string Id="TechLounge.Tweaks",Download="techloungetweaks://download/",Review="techloungetweaks://drivers/";
-    const string Tag="geforce",Group="drivers";
+    const string Group="drivers";
+    static string Tag(bool amd){return amd?"radeon":"geforce";}
     internal static XmlDocument Content(DriverNotice notice,bool preview=false){
         var xml=new XmlDocument();
-        string title=preview?"NVIDIA driver update preview":"NVIDIA driver "+notice.Version+" is available";
-        string button=preview?Review:Download;
+        string title=preview?"NVIDIA driver update preview":notice.Title;
+        string button=preview||notice.Amd?Review:Download;
+        string caption=notice.Amd?"View AMD driver":"Download now";
         // No reminder scenario, priority request, sound, or foreground window.
         xml.LoadXml("<toast duration=\"short\" activationType=\"protocol\" launch=\""+Review+notice.Token+"\">"+
             "<visual><binding template=\"ToastGeneric\"><text>"+SecurityElement.Escape(title)+"</text>"+
             "<text>"+SecurityElement.Escape(notice.Card)+"</text></binding></visual>"+
-            "<actions><action content=\"Download now\" activationType=\"protocol\" arguments=\""+button+notice.Token+"\"/></actions>"+
+            "<actions><action content=\""+caption+"\" activationType=\"protocol\" arguments=\""+button+notice.Token+"\"/></actions>"+
             "<audio silent=\"true\"/></toast>");
         return xml;
     }
@@ -49,7 +56,9 @@ static class DriverToast {
             // first toast. Show still honours Windows notification preferences.
             if(ex.HResult!=unchecked((int)0x80070490))throw;
         }
-        var toast=new ToastNotification(Content(notice,preview)){Tag=Tag,Group=Group};
+        // The tray draws the visible banner. Keep one actionable copy per vendor
+        // in Windows notification history without putting two popups on screen.
+        var toast=new ToastNotification(Content(notice,preview)){Tag=Tag(notice.Amd),Group=Group,SuppressPopup=!preview};
         if(preview){
             // Never invent a newer driver or overwrite a real pending notification.
             var expires=DateTimeOffset.UtcNow.AddMinutes(15);
@@ -59,8 +68,8 @@ static class DriverToast {
         notifier.Show(toast);
         return true;
     }
-    internal static void Remove(){
-        try{ToastNotificationManager.History.Remove(Tag,Group,Id);}
+    internal static void Remove(bool amd=false){
+        try{ToastNotificationManager.History.Remove(Tag(amd),Group,Id);}
         catch(Exception ex){if(ex.HResult!=unchecked((int)0x80070490))throw;} // Already removed by Windows.
     }
     internal static void RemovePreview(){
@@ -80,7 +89,7 @@ static class DriverToast {
     // A public protocol can be invoked by a browser. Only a click for the
     // outstanding random token is accepted. It can never supply a file or URL.
     internal static int Activate(string uri){
-        if(!DriverNotice.Load().Matches(uri)&&!IsPreview(uri))return 1;
+        if(!DriverNotice.Load().Matches(uri)&&!DriverNotice.Load(true).Matches(uri)&&!IsPreview(uri))return 1;
         for(int i=0;i<50;i++){
             EventWaitHandle click;
             if(EventWaitHandle.TryOpenExisting("Local\\TechLoungeDriverClick-"+Program.Sid,out click)){

@@ -193,6 +193,7 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp"
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\TechLounge.Tweaks"
   DeleteRegValue HKCU "Software\TechLoungeTweaks" "DriverNotice"
+  DeleteRegValue HKCU "Software\TechLoungeTweaks" "AmdDriverNotice"
   DeleteRegValue HKCU "Software\TechLoungeTweaks" "DriverClick"
   Delete "$INSTDIR\Alert.png"
   ; Remove only the known installation payload; user settings and undo data

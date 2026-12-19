@@ -15,6 +15,8 @@ static class DriverFeed {
         using(var reader=new StreamReader(stream))return Program.Json.Deserialize<string[][]>(reader.ReadToEnd());
     }
     internal static string Lookup(string name){
+        var amd=RadeonFeed.Lookup(name);
+        if(amd!=null)return amd;
         // The interactive tool can offer a support page for unknown models.
         // Automatic notifications need a matching desktop Game Ready lookup.
         if(!Regex.IsMatch(name,@"^NVIDIA GeForce ",RegexOptions.IgnoreCase)||
@@ -45,8 +47,12 @@ static class DriverFeed {
                 using(var adapter=Registry.LocalMachine.OpenSubKey(path.Substring(@"\Registry\Machine\".Length))){
                     if(adapter==null)continue;
                     string name=Convert.ToString(adapter.GetValue("DriverDesc")).Trim();
-                    int installed=InstalledNumber(adapter.GetValue("DriverVersion") as string);
-                    if(installed>0 && !cards.ContainsKey(name) && Lookup(name)!=null)cards.Add(name,installed);
+                    if(cards.ContainsKey(name)||Lookup(name)==null)continue;
+                    // The Windows display driver number and Adrenalin package use unrelated versions.
+                    int installed=RadeonFeed.Lookup(name)!=null
+                        ?RadeonFeed.Number(adapter.GetValue("RadeonSoftwareVersion") as string)
+                        :InstalledNumber(adapter.GetValue("DriverVersion") as string);
+                    cards.Add(name,installed);
                 }
             }
         }
@@ -82,13 +88,17 @@ static class DriverFeed {
         using(var response=(HttpWebResponse)Request(url).GetResponse()){
             if(response.StatusCode!=HttpStatusCode.OK)throw new IOException("Driver lookup unavailable.");
             using(var reader=new StreamReader(response.GetResponseStream())){
-                var buffer=new char[4096];var json=new StringBuilder();
+                var buffer=new char[4096];var body=new StringBuilder();
                 int n;
                 while((n=reader.Read(buffer,0,buffer.Length))>0){
-                    if(json.Length+n>256*1024)throw new InvalidDataException("Driver lookup too large.");
-                    json.Append(buffer,0,n);
+                    if(body.Length+n>512*1024)throw new InvalidDataException("Driver lookup too large.");
+                    body.Append(buffer,0,n);
                 }
-                return Latest(json.ToString(),out download);
+                if(url.StartsWith(RadeonFeed.Prefix,StringComparison.Ordinal)){
+                    download=null; // The action opens the verified product page, never an extracted executable.
+                    return RadeonFeed.Latest(url,body.ToString());
+                }
+                return Latest(body.ToString(),out download);
             }
         }
     }

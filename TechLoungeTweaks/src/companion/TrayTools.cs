@@ -44,7 +44,7 @@ sealed partial class Popup {
         var message=Label(job==null?"Ready.":job.Message??"Check the result in the app.",45,0,BodyWidth-45,30,10,true,body);
         FitMessage(message);message.Height=Math.Min(Pixels(BodyHeight-16),message.Height);
         message.Top=(Pixels(BodyHeight)-message.Height)/2;message.AutoEllipsis=true;
-        bool notice=failed||(page=="restore"&&!job.CreatedPoint);
+        bool notice=failed||(page=="restore"&&!job.CreatedPoint)||(page=="clean"&&Has(job,"notice"));
         AddSymbol(notice?"notice":"check",2,BodyHeight/2-16,32,
             notice?Color.FromArgb(255,190,61):TraySymbols.Colour("check"));
         if(page=="clean")Primary("Review cleanup",()=>{page="scan";tray.Run("scan",null,false);},"clean");
@@ -115,9 +115,9 @@ sealed partial class Popup {
             var card=pair.Value;
             card.Ready=false;
             card.Samples=phase=="download"?job.Down:phase=="upload"?job.Up:null;
-            if(phase=="download"){
+            if(phase=="download"||phase=="upload"){
                 object server;
-                card.Server=job.Result!=null&&job.Result.TryGetValue("download_server",out server)
+                card.Server=job.Result!=null&&job.Result.TryGetValue(phase+"_server",out server)
                     ?Convert.ToString(server).Replace("Clouvider ",""):"";
                 if(card.Server.Length>0)unit+=" · "+card.Server;
             }
@@ -133,6 +133,11 @@ sealed partial class Popup {
         else if(job.Result.ContainsKey("download_error")&&job.Result.ContainsKey("upload_error"))status="Speed test unavailable. Please test again.";
         else if(job.Result.ContainsKey("download_error"))status="Download unavailable. Please test again.";
         else if(job.Result.ContainsKey("upload_error"))status="Upload unavailable. Please test again.";
+        else{
+            string down=connectionCards["download_mbps"].Server,up=connectionCards["upload_mbps"].Server;
+            if(!String.IsNullOrEmpty(down)&&!String.IsNullOrEmpty(up))
+                status=down==up?"Server · "+down:"Down · "+down+"   Up · "+up;
+        }
         if(detailMessage!=null)detailMessage.Text=status;
         if(loading!=null)loading.Visible=job.Running;
 
@@ -141,8 +146,8 @@ sealed partial class Popup {
         string note=job.Running?"Measuring your network":"Download, upload and latency";
         if(job.Running&&status.IndexOf("upload",StringComparison.OrdinalIgnoreCase)>=0)title="Testing upload";
         if(job.Running&&status.IndexOf("download",StringComparison.OrdinalIgnoreCase)>=0)title="Testing download";
-        var down=connectionCards["download_mbps"];
-        if(!String.IsNullOrEmpty(down.Server))note="Server · "+down.Server;
+        string serverName=connectionCards[title=="Testing upload"?"upload_mbps":"download_mbps"].Server;
+        if(!String.IsNullOrEmpty(serverName))note="Server · "+serverName;
         if(job==tray.LastSpeedTest){
             title="Last test";
             note=job.Completed.ToString("d MMM yyyy 'at' hh:mm tt",System.Globalization.CultureInfo.InvariantCulture);
@@ -205,7 +210,7 @@ sealed partial class Popup {
             string url=DriverLinks.UpdateUrl(gpu);
             if(url!=null){
                 string vendor=gpu.ContainsKey("vendor")?Convert.ToString(gpu["vendor"]):"";
-                bool direct=gpu.ContainsKey("url")&&url==Convert.ToString(gpu["url"]);
+                bool direct=vendor!="AMD"&&gpu.ContainsKey("url")&&url==Convert.ToString(gpu["url"]);
                 opensInstaller=single&&direct;
                 Action download=()=>{
                     if(direct)tray.Run("drivers",new {name=gpu["name"],version=gpu["latest"]},false);

@@ -124,7 +124,7 @@ function showDashboard({profile,specs}){
      ['user_temp','Your temp files','Temporary files created by your apps.',70674022,'67.4 MB',34],
      ['windows_temp','Windows temp files','Temporary files created by Windows and installers.',118,'118 B',1],
      ['update_cache','Windows Update cache','Downloaded update files. Windows may download them again.',0,'0 B',0],
-     ['delivery_cache','Delivery Optimization','Cached Windows updates shared with other PCs.',4194304,'4.0 MB',3],
+     ['delivery_cache','Delivery Optimization','Windows can clear downloaded updates it no longer needs.',4194304,'4.0 MB',3],
      ['crash_dumps','Crash dumps','Diagnostic files saved when apps crash.',0,'0 B',0],
      ['thumbnails','Thumbnail cache','File Explorer rebuilds these previews as you browse.',3145728,'3.0 MB',15],
      ['error_reports','Windows error reports','Reports saved by Windows after errors.',0,'0 B',0],

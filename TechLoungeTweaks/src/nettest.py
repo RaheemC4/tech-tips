@@ -5,6 +5,7 @@ bytes after connection warm-up. Parallel transfers start together;
 completion never switches to an earlier peak window.
 """
 
+import functools
 import os
 import uuid
 import socket
@@ -14,7 +15,6 @@ import ssl
 import threading
 import time
 import urllib.request
-import urllib.error
 
 DOWN_URL = "https://speed.cloudflare.com/__down?bytes={n}"
 FALLBACK_DOWN_URL = "https://proof.ovh.net/files/100Mb.dat"
@@ -90,25 +90,22 @@ class _Sampler(threading.Thread):
         super().__init__(daemon=True)
         self.interval = interval
         self.samples = []
-        self._stop = threading.Event()
+        self._stopped = threading.Event()
 
     def run(self):
-        while not self._stop.is_set():
+        while not self._stopped.is_set():
             v = tcp_ping()
             if v is not None:
                 self.samples.append(v)
-            self._stop.wait(self.interval)
+            self._stopped.wait(self.interval)
 
     def stop(self):
-        self._stop.set()
+        self._stopped.set()
 
 
+@functools.lru_cache(maxsize=1)
 def _ctx():
-    try:
-        c = ssl.create_default_context()
-        return c
-    except Exception:
-        return None
+    return ssl.create_default_context()
 
 
 # Public LibreSpeed test nodes. Select by measured reachability, not IP geolocation.
@@ -117,18 +114,96 @@ DOWNLOAD_SERVERS = (
     ("nyc", "New York"), ("atl", "Atlanta"), ("la", "Los Angeles"),
 )
 
-def select_download_server():
-    def probe(server):
-        code, city = server
-        host = code + ".speedtest.clouvider.net"
-        latency = tcp_ping(host, 443, timeout=1.5)
-        return latency, "https://" + host + "/backend/garbage.php?ckSize=1024", "Clouvider " + city
+def _download_request(url):
+    separator = "&" if "?" in url else "?"
+    return urllib.request.Request(url + separator + "tl=" + uuid.uuid4().hex,
+                                  headers={**UA, "Accept-Encoding": "identity", "Cache-Control": "no-cache"})
+
+
+def _upload_request(url, data, size):
+    return urllib.request.Request(url, data=data, headers={
+        **UA, "Content-Length": str(size), "Content-Type": "application/octet-stream"})
+
+
+def _check_response(response, request):
+    # Redirects to login pages, error documents and compressed data are not speed samples.
+    if (response.status not in (200, 204) or response.geturl() != request.full_url
+            or response.headers.get("Content-Encoding", "identity").lower() != "identity"
+            or (request.data is None and "text/html" in response.headers.get("Content-Type", "").lower())
+            or (request.data is not None and response.read(1))):
+        raise OSError("Unexpected speed test response")
+
+
+def _probe(url, payload):
+    """Short real transfers, excluded from both the meter and the loaded latency samples."""
+    try:
+        if payload is not None:
+            req = _upload_request(url, payload, len(payload))
+            start = time.perf_counter()
+            with urllib.request.urlopen(req, timeout=1.5, context=_ctx()) as response:
+                _check_response(response, req)
+                count = len(payload)
+        else:
+            probe_url = url.replace("ckSize=1024", "ckSize=8").replace("bytes=25000000", "bytes=8000000")
+            req = _download_request(probe_url)
+            with urllib.request.urlopen(req, timeout=1.5, context=_ctx()) as response:
+                _check_response(response, req)
+                # Discard the handshake and the first block. Limit work on slow links.
+                if not response.read(65536):
+                    return 0
+                start = time.perf_counter()
+                count = 0
+                while count < 8_000_000 and time.perf_counter() - start < 0.75:
+                    block = response.read(65536)
+                    if not block:
+                        break
+                    count += len(block)
+                if count < 65536:
+                    return 0
+        return count / max(0.000001, time.perf_counter() - start)
+    except (OSError, http.client.HTTPException, ValueError):
+        return 0
+
+
+def select_servers():
+    """Rank each direction independently on every run. Retain working runners-up for failover."""
+    def latency(server):
+        host = server[0] + ".speedtest.clouvider.net"
+        return median(tcp_ping(host, 443, timeout=0.75) for _ in range(2))
+
+    def rank(pool, candidates, payload=None):
+        scores = pool.map(lambda item: _probe(item[0], payload), candidates)
+        measured = [(score, endpoint) for score, endpoint in zip(scores, candidates) if score > 0]
+        # Stable order breaks throughput ties in favour of lower latency.
+        return [endpoint for _, endpoint in sorted(measured, key=lambda item: item[0], reverse=True)]
+
     with ThreadPoolExecutor(max_workers=len(DOWNLOAD_SERVERS)) as pool:
-        available = [item for item in pool.map(probe, DOWNLOAD_SERVERS) if item[0] is not None]
-    if not available:
-        return DOWN_URL.format(n=25_000_000), "Cloudflare"
-    best = min(available, key=lambda item: item[0])
-    return best[1], best[2]
+        times = pool.map(latency, DOWNLOAD_SERVERS)
+        reachable = [(ms, server) for ms, server in zip(times, DOWNLOAD_SERVERS) if ms is not None]
+        downloads, uploads = [], []
+        for _, (code, city) in sorted(reachable, key=lambda item: item[0])[:3]:
+            base = "https://" + code + ".speedtest.clouvider.net/backend/"
+            downloads.append((base + "garbage.php?ckSize=1024", "Clouvider " + city))
+            uploads.append((base + "empty.php", "Clouvider " + city))
+        downloads.append((DOWN_URL.format(n=25_000_000), "Cloudflare"))
+        uploads.append((UP_URL, "Cloudflare"))
+        _ctx()  # Share one verified TLS context across all streams.
+        down = rank(pool, downloads)
+        up = rank(pool, uploads, os.urandom(512 * 1024))
+    # A very slow line may not finish any short probe. Let the full test try again.
+    return (down or downloads) + [(FALLBACK_DOWN_URL, "OVHcloud")], up or uploads
+
+
+def _failover(counter, url, exc):
+    state = counter[1]
+    # Several streams can fail together. Only the first one advances the group.
+    if state.get("url", url) != url:
+        return
+    state["error"] = str(exc)
+    if state.get("backups"):
+        state["url"], state["server"] = state["backups"].pop(0)
+        state["successful_uploads"] = 0
+        counter[0] = 0
 
 
 def _download_worker(stop_evt, counter, lock, size=25_000_000):
@@ -137,10 +212,9 @@ def _download_worker(stop_evt, counter, lock, size=25_000_000):
         with lock:
             url = counter[1].get("url", DOWN_URL.format(n=size))
         try:
-            separator = "&" if "?" in url else "?"
-            req = urllib.request.Request(url + separator + "tl=" + uuid.uuid4().hex,
-                                         headers={**UA, "Accept-Encoding": "identity", "Cache-Control": "no-cache"})
+            req = _download_request(url)
             with urllib.request.urlopen(req, timeout=3, context=context) as resp:
+                _check_response(resp, req)
                 received = 0
                 while not stop_evt.is_set():
                     try:
@@ -148,51 +222,61 @@ def _download_worker(stop_evt, counter, lock, size=25_000_000):
                     except http.client.IncompleteRead as incomplete:
                         received += len(incomplete.partial)
                         with lock:
-                            counter[0] += len(incomplete.partial)
+                            if counter[1].get("url", url) == url:
+                                counter[0] += len(incomplete.partial)
                         break
                     if not buf:
                         break
                     received += len(buf)
                     with lock:
+                        if counter[1].get("url", url) != url:
+                            break
                         counter[0] += len(buf)
                 if not received and not stop_evt.is_set():
                     raise OSError("Download server returned no data")
         except Exception as exc:
             with lock:
-                counter[1]["error"] = str(exc)
-                # Share a one-way fallback across streams. A late failure from
-                # the previous host must not overwrite a newer selection.
-                if counter[1].get("url", DOWN_URL.format(n=size)) == url and url != FALLBACK_DOWN_URL:
-                    limited = isinstance(exc, urllib.error.HTTPError) and exc.code == 429
-                    use_ovh = limited or url.startswith("https://speed.cloudflare.com/")
-                    counter[1]["url"] = FALLBACK_DOWN_URL if use_ovh else DOWN_URL.format(n=size)
-                    counter[1]["server"] = "OVHcloud" if use_ovh else "Cloudflare"
+                _failover(counter, url, exc)
             if stop_evt.wait(1.0):
                 return
 
 
 def _upload_worker(stop_evt, counter, lock, chunk=4_000_000):
-    # Count each block after urllib sends it, instead of waiting for a whole POST.
-    # Incompressible data avoids measuring compression instead of network capacity.
     payload = os.urandom(chunk)
+    context = _ctx()
     while not stop_evt.is_set():
+        with lock:
+            url = counter[1].get("url", UP_URL)
+            # Even on a slow uplink, get an acknowledged POST before switching to large transfers.
+            size = chunk if counter[1].get("successful_uploads") else min(chunk, 256 * 1024)
+        sent = 0
+
         def blocks():
-            for offset in range(0, chunk, 64 * 1024):
+            nonlocal sent
+            for offset in range(0, size, 64 * 1024):
                 if stop_evt.is_set():
                     raise InterruptedError("Upload stopped")
-                block = payload[offset:offset + 64 * 1024]
+                block = payload[offset:min(size, offset + 64 * 1024)]
                 yield block
                 with lock:
+                    if counter[1].get("url", url) != url:
+                        raise InterruptedError("Server changed")
+                    sent += len(block)
                     counter[0] += len(block)
         try:
-            req = urllib.request.Request(UP_URL, data=blocks(), headers={
-                **UA, "Content-Length": str(chunk), "Content-Type": "application/octet-stream"})
-            with urllib.request.urlopen(req, timeout=10, context=_ctx()):
+            req = _upload_request(url, blocks(), size)
+            with urllib.request.urlopen(req, timeout=5, context=context) as response:
+                _check_response(response, req)
                 with lock:
-                    counter[1]["successful_uploads"] = counter[1].get("successful_uploads", 0) + 1
+                    if counter[1].get("url", url) == url:
+                        counter[1]["successful_uploads"] = counter[1].get("successful_uploads", 0) + 1
         except Exception as exc:
+            if stop_evt.is_set():
+                return
             with lock:
-                counter[1]["error"] = str(exc)
+                if counter[1].get("url", url) == url:
+                    counter[0] -= sent
+                    _failover(counter, url, exc)
             if stop_evt.wait(0.3):
                 return
 
@@ -226,11 +310,12 @@ class _Throughput:
         return self.rate
 
 
-def _run_phase(worker, seconds, threads, progress=None, label="", diagnostics=None, download_server=None, on_sample=None):
+def _run_phase(worker, seconds, threads, progress=None, label="", diagnostics=None, servers=None, on_sample=None):
     stop_evt = threading.Event()
     counter = [0, {"server": "Cloudflare"}]
-    if download_server is not None:
-        counter[1].update(url=download_server[0], server=download_server[1])
+    if servers:
+        counter[1].update(url=servers[0][0], server=servers[0][1], backups=list(servers[1:]))
+    current = counter[1].get("url")
     lock = threading.Lock()
     sampler = _Sampler()
     workers = []
@@ -249,15 +334,24 @@ def _run_phase(worker, seconds, threads, progress=None, label="", diagnostics=No
             now = time.perf_counter()
             elapsed = now - t0
             with lock:
-                total = counter[0]
+                total, server, url = counter[0], counter[1]["server"], counter[1].get("url")
+                confirmed = worker is not _upload_worker or counter[1].get("successful_uploads")
+            if current != url:
+                current = url
+                meter = _Throughput(now)
+                if sampler_started:
+                    sampler.stop()
+                    sampler = _Sampler()
+                    sampler_started = False
+            if diagnostics is not None:
+                diagnostics["server"] = server
             rate = meter.sample(now, total)
             if meter.ready and not sampler_started:
                 sampler.start()
                 sampler_started = True
             finished = elapsed >= seconds
             if on_sample and (now - last_live >= SAMPLE_INTERVAL or finished):
-                confirmed = worker is not _upload_worker or counter[1].get("successful_uploads")
-                on_sample(rate, list(sampler.samples) if rate > 0 and confirmed else [])
+                on_sample(rate if confirmed else 0, list(sampler.samples) if rate > 0 and confirmed else [])
                 last_live = now
             if progress:
                 progress(label, min(1.0, elapsed / seconds))
@@ -270,11 +364,12 @@ def _run_phase(worker, seconds, threads, progress=None, label="", diagnostics=No
             sampler.stop()
     if diagnostics is not None:
         with lock:
-            diagnostics.update(counter[1])
+            if "error" in counter[1]:
+                diagnostics["error"] = counter[1]["error"]
             diagnostics["bytes"] = total
             diagnostics["streams"] = len(workers)
     # Failed POSTs can have written into a socket buffer. Do not call that success.
-    if worker is _upload_worker and not counter[1].get("successful_uploads"):
+    if not confirmed or not meter.ready:
         return 0.0, sampler.samples
     return meter.rate, sampler.samples
 
@@ -334,6 +429,8 @@ def run_test(progress=None, duration=12, on_partial=None, on_live=None):
         if not on_live:
             return
         snapshot = dict(result)
+        diagnostics = download if stage == "download" else upload
+        snapshot[stage + "_server"] = diagnostics.get("server", result[stage + "_server"])
         field = "download_mbps" if stage == "download" else "upload_mbps"
         snapshot[field] = rate
         fields = [field]
@@ -373,25 +470,27 @@ def run_test(progress=None, duration=12, on_partial=None, on_live=None):
     emit("idle")
 
     if progress:
-        progress("Selecting download server", 0.0)
-    download_server = select_download_server()
-    result["download_server"] = download_server[1]
+        progress("Comparing servers", 0.0)
+    downloads, uploads = select_servers()
+    result["download_server"] = downloads[0][1]
     download = {}
     down_mbps, down_lat = _run_phase(_download_worker, duration, DOWN_THREADS,
-                                     progress, "Testing download", diagnostics=download, download_server=download_server,
+                                     progress, "Testing download", diagnostics=download, servers=downloads,
                                      on_sample=lambda rate, latency: live("download", rate, latency))
     result["download_mbps"] = down_mbps if down_mbps > 0 else None
-    result["download_server"] = download.get("server", "Cloudflare")
+    result["download_server"] = download.get("server", downloads[0][1])
     if down_mbps <= 0:
         result["download_error"] = "Download unavailable. " + download.get("error", "No sustained data received.")
     result["down"] = stats(down_lat)
     result["down_ms"] = result["down"]["med"] if result["down"] and down_mbps > 0 else None
     emit("download")
 
+    result["upload_server"] = uploads[0][1]
     upload = {}
     up_mbps, up_lat = _run_phase(_upload_worker, duration, UP_THREADS,
-                                 progress, "Testing upload", diagnostics=upload,
+                                 progress, "Testing upload", diagnostics=upload, servers=uploads,
                                  on_sample=lambda rate, latency: live("upload", rate, latency))
+    result["upload_server"] = upload.get("server", uploads[0][1])
     result["upload_mbps"] = up_mbps if up_mbps > 0 else None
     if up_mbps <= 0:
         result["upload_error"] = "Upload unavailable. " + upload.get("error", "No successful transfer.")

@@ -53,7 +53,7 @@ Open **Drivers** to start a check. Available updates sit above the other install
 
 **Disk cleanup** shows how much the scan found. The **Clean up** button shows how much you’ve actually selected. Untick a category and watch the amount change. **Rescan** keeps your choices.
 
-You can change pages during cleanup. Check **Last cleanup** for the amount freed. Windows decides which Delivery Optimization files it can release. If it keeps some, you’ll see the result and that category will be unticked.
+You can change pages during cleanup. Check **Last cleanup** for the amount freed. Delivery Optimization shows the bytes Windows has actually cached, even for partial downloads. Windows decides which files it can release. If it keeps some, you’ll see the result and that category will be unticked.
 
 ![Disk cleanup with the full scan estimate, selected size and individual file categories](docs/cleanup.png)
 
@@ -80,6 +80,10 @@ Open **Overview → Undo changes** to see saved settings you can restore individ
 </details>
 
 ## Tray and updates
+
+**Speed test** compares servers each time you run it. Download and upload can use different servers. Watch the server name change as the test runs.
+
+**GPU reminders** appear on the desktop at each normal tray startup if a supported GeForce or Radeon RX card has a verified update. Review it when you’re ready. Dismissing the banner keeps the update on Home.
 
 **Last test** shows your last completed download speed on the tray’s Home screen. Open **Speed** for the date, time, upload speed, latency and grade. Tests from the dashboard and tray both count. Restarting Windows or updating Tech Lounge keeps the result.
 

@@ -12,6 +12,7 @@ static class DriverLinks {
     internal static string UpdateUrl(System.Collections.Generic.Dictionary<string,object> gpu){
         if(Convert.ToString(gpu["status"])!="update")return null;
         string vendor=gpu.ContainsKey("vendor")?Convert.ToString(gpu["vendor"]):"",url=gpu.ContainsKey("url")?Convert.ToString(gpu["url"]):"";
+        if(vendor=="AMD"&&gpu.ContainsKey("name"))return RadeonFeed.Lookup(Convert.ToString(gpu["name"]))??SupportPage(vendor);
         return IsOfficial(url,vendor)?url:SupportPage(vendor);
     }
     internal static bool IsOfficial(string value,string vendor){

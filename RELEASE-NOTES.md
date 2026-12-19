@@ -4,9 +4,13 @@ Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeT
 
 ## What’s new
 
+- **Speed test** compares short transfers on every run. Download and upload now choose their own servers. The tray and dashboard show which server is handling each phase.
+- **GPU updates** show a desktop banner when the tray starts and a supported NVIDIA GeForce or AMD Radeon RX driver is behind. Dismiss it for the session or review the update. No driver downloads automatically.
+- **Delivery Optimization** uses the space Windows actually cached. Partial downloads no longer inflate the estimate, and empty files left while Windows finishes clearing the cache no longer count as skipped downloads.
+
 - **Tweaks** keeps the category buttons on screen. Choose another category while one runs to queue it. Applying or reverting **System** leaves **Pause Windows Updates** alone.
 - **Recommended** now includes **Enable Game Mode**. Overview scores the 11 recommended switches and counts optional switches separately. Updating the app alone won’t change Game Mode.
-- **Disk cleanup** keeps the result when you change pages. It asks Windows to clear Delivery Optimization, checks the cache afterwards and explains when Windows keeps files.
+- **Disk cleanup** keeps the result when you change pages. It explains when Windows needs to keep files.
 - **More tools** centres the icons on all eight cards. Setup and Uninstall redraw each rounded button against its own background to prevent square corners.
 
 - **Last test** on tray Home remembers your download speed after Windows restarts and app updates. Open **Speed** to see both speeds, latency, grade and when you ran the test. Start a test in the tray or dashboard. Only a complete test replaces your saved result.

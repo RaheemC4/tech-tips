@@ -61,7 +61,9 @@ const assert=require('assert');
  assert(await page.locator('#netRun').isHidden());
  await page.evaluate(()=>py_netlive({stage:'idle',res:{idle_ms:7,live_fields:['idle_ms']}}));
  assert.strictEqual(await page.locator('#lat0').innerText(),'7 ms');
- await page.evaluate(()=>py_netlive({stage:'download',res:{idle_ms:7,download_mbps:350,down_ms:13,grade:'A',live_fields:['download_mbps','grade']}}));
+ await page.evaluate(()=>py_netprogress({label:'Comparing servers',frac:0}));
+ assert.match(await page.locator('#netStatus').innerText(),/Comparing servers/);
+ await page.evaluate(()=>py_netlive({stage:'download',res:{idle_ms:7,download_server:'Clouvider London',download_mbps:350,down_ms:13,grade:'A',live_fields:['download_mbps','grade']}}));
  assert.strictEqual(await page.locator('#dl').innerText(),'350 Mbps');
  assert.strictEqual(await page.locator('#lat1').innerText(),'13 ms');
  assert.strictEqual(await page.locator('#grade').innerText(),'A');
@@ -74,9 +76,14 @@ const assert=require('assert');
    return H('netBar')===arc && percent==='39%' && H('netPercent').textContent===percent &&
      H('netMetrics').dataset.phase==='download';
  }));
- await page.evaluate(()=>{show('Home');py_netprogress({label:'Uploading',frac:.75});openConnectionTest();});
+ assert.match(await page.locator('#netStatus').innerText(),/Testing download · Clouvider London/);
+ await page.evaluate(()=>{
+   show('Home');
+   py_netlive({stage:'upload',res:{download_server:'Clouvider London',upload_server:'Cloudflare',live_fields:['upload_mbps']}});
+   py_netprogress({label:'Testing upload',frac:.75});openConnectionTest();
+ });
  assert.strictEqual(await page.evaluate(()=>netCalls),1);
- assert.match(await page.locator('#netStatus').innerText(),/Uploading/);
+ assert.match(await page.locator('#netStatus').innerText(),/Testing upload · Cloudflare/);
  await page.evaluate(()=>{show('Home');finishNet({download_mbps:482,upload_mbps:71,idle:{med:12},down:{med:24},up:{med:23},idle_ms:12,loaded_ms:24,idle_jitter:2,jitter_ms:3,grade:'A',verdict:'Good connection',increase_ms:12,activities:[]});});
  await page.waitForFunction(()=>!NET_JOB.running);
  await page.evaluate(()=>openConnectionTest());

@@ -68,7 +68,7 @@ static class Program {
             if(mode=="--uninstall") {
                 if(InstallerUpdates.FullAppRunning())throw new IOException("Close Tech Lounge Tweaks and finish quick actions before uninstalling.");
                 Startup(false);Stop();
-                try{DriverToast.Remove();DriverToast.RemovePreview();}catch(Exception){}
+                try{DriverToast.Remove();DriverToast.Remove(true);DriverToast.RemovePreview();}catch(Exception){}
                 return 0;
             }
             if(mode=="--stop") {Stop();return 0;}
@@ -101,7 +101,7 @@ static class Program {
                     try{owner=single.WaitOne(15000);}catch(AbandonedMutexException){owner=true;}
                     if(!owner)return 0;
                 }
-                try{using(var tray=new Tray(false)){
+                try{using(var tray=new Tray(false,true,mode=="--handoff")){
                     if(mode=="--handoff" && Setting("DriverClick","")!="")tray.ResumeDriverClick();
                     Application.Run(tray);
                 }}
@@ -213,6 +213,7 @@ sealed class Tray : ApplicationContext {
     internal bool Exiting { get {return exiting;} }
     readonly System.Threading.Timer updateTimer;
     readonly DriverWatch driverWatch;
+    DriverBanner driverBanner;
     internal DriverStatus? AutomaticDrivers {get;private set;}
     readonly EventWaitHandle driverClick;
     readonly RegisteredWaitHandle driverWait;
@@ -221,7 +222,7 @@ sealed class Tray : ApplicationContext {
     Icon trayImage;
     bool disposed,iconActive,iconLight;Color iconAccent; public bool Updating;public bool UpdateAvailable;
     public Tray(bool preview):this(preview,true){}
-    public Tray(bool preview,bool connectToShell) {
+    public Tray(bool preview,bool connectToShell,bool handoff=false) {
         Preview=preview; LoadTheme(); dispatch.CreateControl();
         RestorePoints=new RestoreHistory(!preview);
         if(preview) {Jobs["plans"]=new Job{Result=new Dictionary<string,object>{{"plans",new object[]{new Dictionary<string,object>{{"id","balanced"},{"name","Balanced"},{"active",true}}}}}};return;}
@@ -254,7 +255,7 @@ sealed class Tray : ApplicationContext {
         availableWait=ThreadPool.RegisterWaitForSingleObject(available,(s,t)=>CheckUpdates("offer"),null,-1,false);
         if(File.Exists(Path.Combine(Program.Root,"current.txt"))){
             AutomaticDrivers=DriverStatus.Checking;
-            driverWatch=new DriverWatch(status=>Post(()=>DriverChecked(status)));
+            driverWatch=new DriverWatch(status=>Post(()=>DriverChecked(status)),notice=>Post(()=>ShowDriverBanner(notice)),handoff);
             driverClick=Notification("DriverClick",EventResetMode.AutoReset);
             driverWait=ThreadPool.RegisterWaitForSingleObject(driverClick,(s,t)=>ResumeDriverClick(),null,-1,false);
         }
@@ -268,6 +269,34 @@ sealed class Tray : ApplicationContext {
         if(AutomaticDrivers==status)return;
         AutomaticDrivers=status;
         if(Window!=null&&!Window.IsDisposed)Window.RefreshHomeDriver();
+    }
+    async void ShowDriverBanner(DriverNotice notice){
+        try{
+            // Wait for the desktop after login, a presentation or a full-screen game.
+            // Two GPU vendors can have updates at the same time.
+            while(!disposed&&!exiting&&(driverBanner!=null||!DriverBanner.DesktopReady())){
+                await Task.Delay(driverBanner!=null?1000:10000);
+                if(DriverNotice.Load(notice.Amd).Token!=notice.Token)return;
+            }
+            if(disposed||exiting||DriverNotice.Load(notice.Amd).Token!=notice.Token||
+                !DriverWatch.Applicable(notice,DriverFeed.Adapters()))return;
+            using(var banner=new DriverBanner(notice,()=>{
+                Program.Save("DriverClick",DriverToast.Review+notice.Token);
+                DriverClicked();
+            })){
+                driverBanner=banner;
+                try{
+                    banner.Show();
+                    driverWatch.BannerShown(notice);
+                    int remaining=12;
+                    while(!disposed&&!exiting&&!banner.IsDisposed&&remaining>0){
+                        await Task.Delay(1000);
+                        if(disposed||banner.IsDisposed||DriverNotice.Load(notice.Amd).Token!=notice.Token)break;
+                        if(!banner.Bounds.Contains(Cursor.Position))remaining--;
+                    }
+                }finally{driverBanner=null;}
+            }
+        }catch(Exception ex){Program.Save("LastError","Driver banner: "+ex.GetType().Name);}
     }
     internal void ResumeDriverClick(){Post(DriverClicked);}
     internal bool WaitForDriverClick(string uri){
@@ -289,6 +318,10 @@ sealed class Tray : ApplicationContext {
             else{
                 var offer=driverWatch.TakeClick(uri);
                 if(offer==null)return;
+                if(offer.Amd){
+                    Process.Start(new ProcessStartInfo(RadeonFeed.Lookup(offer.Card)){UseShellExecute=true});
+                    return;
+                }
                 if(uri.StartsWith(DriverToast.Download,StringComparison.Ordinal))
                     request=new {name=offer.Card,version=offer.Version};
             }
@@ -485,6 +518,7 @@ sealed class Tray : ApplicationContext {
         if(LastSpeedTest!=null)Jobs["connection"]=LastSpeedTest;
     }
     internal void FinishJob(string action,Job job,Dictionary<string,object> data){
+        if(action=="drivers"&&driverWatch!=null)driverWatch.DescribeRadeon(data);
         job.Failed=data.ContainsKey("error")||data.ContainsKey("__error__");
         if(!job.Failed||job.Result==null)job.Result=data;
         job.Running=false;job.Completed=DateTime.Now;
@@ -501,7 +535,11 @@ sealed class Tray : ApplicationContext {
     }
     static string Describe(string action,Dictionary<string,object> data){
         foreach(string key in new[]{"error","__error__","message"})if(data.ContainsKey(key))return Convert.ToString(data[key]);
-        if(action=="clean")return "Freed "+data["freed"]+". Skipped "+data["skipped"]+" files in use or protected by Windows.";
+        if(action=="clean"){
+            string summary="Freed "+data["freed"]+".";
+            if(data.ContainsKey("notice"))return summary+" "+data["notice"];
+            return Convert.ToInt64(data["skipped"])>0?summary+" Skipped "+data["skipped"]+" files in use or protected by Windows.":summary;
+        }
         if(action=="connection")return "Download  "+Get(data,"download_mbps")+" Mbps\nUpload  "+Get(data,"upload_mbps")+" Mbps\nLatency  "+Get(data,"idle_ms")+" ms\nGrade  "+Get(data,"grade");
         if(action=="drivers"){
             var result=new StringBuilder();foreach(var item in (System.Collections.IEnumerable)data["gpus"]){var gpu=(Dictionary<string,object>)item;result.AppendLine(Get(gpu,"name")+"\nInstalled: "+Get(gpu,"installed")+" · "+Get(gpu,"status"));}return result.Length>0?result.ToString():"No supported GPU detected.";
@@ -557,6 +595,7 @@ sealed class Tray : ApplicationContext {
         if(disposing){
             if(updateTimer!=null)updateTimer.Dispose();
             if(driverWatch!=null)driverWatch.Dispose();
+            if(driverBanner!=null)driverBanner.Dispose();
             foreach(var wait in new[]{quitWait,applyWait,reopenWait,availableWait,driverWait})if(wait!=null)wait.Unregister(null);
             if(exitWindows!=null)exitWindows.Reset();
             foreach(var handle in new[]{quit,exitWindows,apply,reopen,applyFailed,available,driverClick})if(handle!=null)handle.Dispose();
