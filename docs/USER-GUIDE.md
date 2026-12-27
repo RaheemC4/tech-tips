@@ -13,7 +13,7 @@ Resize the window to suit your screen. Long lists split into pages so you can re
 - **Undo changes** lists tweaks with a previous setting available. Choose **Undo** beside one to review and confirm. The app checks the setting again before it changes anything. **Undo session** restores supported tweaks together and expires when you close the dashboard. The same page links to compression and ignored drivers. Files removed by disk cleanup cannot be restored here.
 - **Activity** keeps the last 60 dashboard actions on this PC. The time and result describe that attempt. Open **PC status** for current issues or **Drivers** for current versions.
 - **Tweaks** shows every switch. Choose a category to narrow the list or use the pin beside a switch to put it on Overview. You can pin up to six.
-- **Presets** lets you review changes before applying them. **More tools** contains specialist features including BIOS Info and NVIDIA Profile.
+- **Presets** lets you review changes before applying them. **More tools** contains specialist features including BIOS Info and NVIDIA Control Centre.
 - **Ctrl + K** finds apps, tweaks and tools. Try “free up space”, “OpenMouse”, “RAM” or “restore point”. Choose a result to open the relevant page. App and repair results highlight the card so you can review it first.
 - Pick a category to narrow the results. The back arrow or **Backspace** in an empty search field goes up one level. **Search everywhere** keeps your text when a section has no matches.
 - The bell and **Settings → View updates** open the same panel for app and tool updates. Use **Drivers** to check devices. **Settings** also contains the accent colours and **Reduce motion**.
@@ -325,7 +325,7 @@ also required, as described below.
 |---|---|
 | **Windows 11** | Works out of the box |
 | **Windows 10** | Needs the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (free, from Microsoft) - the app checks on launch and links you to it if it is missing |
-| **NVIDIA GPU** | Only needed for the NVIDIA Profile page; everything else works on any machine |
+| **NVIDIA GPU** | Only needed for the NVIDIA Control Centre; everything else works on any machine |
 | **App Installer / winget** | Optional. Install Apps prefers it, and falls back to direct vendor downloads when a debloated image has removed it |
 
 ---
@@ -383,11 +383,11 @@ The **Presets** tab also contains the other batch actions.
 | Button | What it does |
 |---|---|
 | **Apply Recommended** | Turns on Game Mode and applies the privacy, app removal and customization choices below. Leaves Windows Update, other gaming tweaks, Xbox, Game Bar, NVIDIA settings, Defender and virtualization alone. |
-| **Apply All** | Asks for confirmation, then applies the legacy tweaks (including Windows Updates paused until 2051 and risky ones), NVIDIA profile, Defender off and the curated Debloat & Customization options. |
+| **Apply All** | Asks for confirmation, then applies the legacy tweaks (including Windows Updates paused until 2051 and risky ones), Defender off and the curated Debloat & Customization options. |
 | **Restore Session Changes** | Restores values captured before this session changed a tweak, including original registry types and missing values. Leaves untouched tweaks alone. Does not undo other tools, app removals or Start pins. |
-| **Windows Defaults** | Turns legacy tweaks off, restores NVIDIA settings and enables Defender. Does not undo the new debloat actions. |
+| **Windows Defaults** | Turns legacy tweaks off and enables Defender. Leaves NVIDIA driver profiles unchanged. Does not undo the new debloat actions. |
 
-Apply All checks for an NVIDIA GPU before applying its driver profile. Recommended
+App updates and all general presets preserve NVIDIA driver profiles. Recommended
 uses the same preset from the dashboard and the Debloat & Customization page.
 
 ### Pause Windows Updates
@@ -451,44 +451,25 @@ Registry backups and the last run log are kept under
 `%LOCALAPPDATA%\TechLoungeTweaks\Debloat`. Undo is not offered for removed apps or
 cleared pins; reinstall wanted apps through Microsoft Store and repin them yourself.
 
-### NVIDIA Profile
+### NVIDIA Control Centre
 
-![NVIDIA Profile](nvidia.png)
+![NVIDIA Control Centre](nvidia.png)
 
-Choose **Driver settings** for direct [NVIDIA driver profile controls](https://docs.nvidia.com/nvapi/group__drsapi.html). Choose **Global** or use **Browse** to select a game executable. You can also enter its filename and select **Load**. All copies with that filename can use the same profile. A shared NVIDIA profile affects all its listed executables. A new profile is created on the first save for an unrecognised game.
+Open **More tools → NVIDIA Control Centre → Driver settings**. Reading a profile or updating the app applies nothing. Use **Games** to search NVIDIA driver applications, running processes and Steam or Epic matches. You can also browse or type an executable filename. Matching is by filename. Check the affected applications because several games can share one driver profile. Saving an unknown executable creates a new profile. **Global** affects applications that inherit those settings.
 
-Edit the frame cap (0 for off or 20–1000 FPS), power mode, vertical sync, preferred refresh, texture filtering, FXAA, threaded optimisation, OpenGL triple buffering or DLSS overrides and models. Availability and actual effects depend on the driver, hardware and game. Choose Game choice, Latest or a named preset from A to O. The driver can reject or ignore a preset that the game does not support. A model selection needs its matching override. Select **Review**, check the scope, then save. A stale profile requires a reload. Restart the game after saving.
+**Review preset** shows Balanced, a ten-setting replacement for the old global import. Custom values start unchecked. Choose individual fields, stage them and inspect every linked value in **Review** before saving. Other starting points include Competitive, Smooth G-SYNC, Cinematic, Dynamic generation and Power saving. In Smooth G-SYNC choose the actual game display to calculate a suggested cap three FPS below its refresh rate. The presets are optional suggestions. General Windows presets cannot import or restore NVIDIA profiles.
 
-**Reset** removes an override for a control. **Undo last edit** reverses matching controls in the last saved edit for this target. It keeps later external changes and leaves the game profile itself in place. The separate **Global preset** can overwrite global edits. Its original backup and preset comparison still use Profile Inspector. Display configuration, overlay, capture and other NVIDIA App features are outside the editor.
+- **Frame pacing** links the driver and Control Panel cap fields. Use 0 for off or 20–1000 FPS. Low latency mode links the render queue and Ultra setting. In-game Reflex takes precedence. Display-specific adaptive sync permission and active VRR status are separate from the global G-SYNC preference.
+- **Performance** includes cache size, compiler policy, presentation and game-specific Resizable BAR where available. Hardware and firmware support are still required. To request immediate shader compilation, use NVIDIA app → Graphics → Global Settings → Shader Cache → Compile Now.
+- **DLSS & motion** offers separate quality, scale, model and generation settings. For **Custom**, enter a scale from 33 to 100%. Dynamic generation needs compatible hardware and games. Turn off conventional caps and V-Sync before using it. Confirm actual models in the NVIDIA overlay. Applying an override does not add DLSS to a game.
+- **HDR & colour** is for game settings. Use RTX HDR for SDR games with Windows HDR active. Avoid double processing with in-game HDR or Windows Auto HDR. Enter a calibrated brightness for your own display. **Image quality** includes filtering, LOD bias, sharpening and legacy antialiasing. Compatibility depends on the rendering API.
+- **Display** reads active outputs and monitor-reported peak brightness. Test supported resolution, refresh, scaling, adaptive sync, output colour or Windows HDR changes one at a time. Confirm within 15 seconds. Keep the app running during a preview. For game HDR, load an executable and arm one session for the selected display. Keep the dashboard open through game exit. The app checks for later changes before restoring on exit or normal shutdown. A crash or disconnected display may require a manual reset in Windows. Use NVIDIA app for DSR and DLDSR factor selection, smoothing and vendor-only display settings, then refresh to see available resolutions.
+- **Video** is separate from game HDR. On a single recognised NVIDIA adapter it manages [RTX Video driver preferences](https://github.com/marcmy/RTX-Video-Tuner) for Super Resolution, priority, HDR and indicator, plus output controls where identified. These registry fields are undocumented. Use **Review video** and restart playback. Readback verifies preferences only. Cached settings may need a sign-out. Undo affects still-matching values from the last video change.
+- **Benchmark** shows optional live GPU readings. Load a running game, choose 15, 30 or 60 seconds and switch back within five seconds. The live capture requires the signed NVIDIA FrameView SDK PresentMon utility and trace permissions. Alternatively import a UTF-8 PresentMon CSV up to 32 MB with Application and MsBetweenPresents, FrameTime or CPUFrameTime columns. Only the busiest matching process and swap chain contribute. A run needs 120 frames. The lows use the reciprocal of the 99th and 99.9th percentile frame times, with the latter shown from 1,000 frames. The graph plots peak frame times per interval. These are application presents, which can differ from final displayed FPS. Repeat the same scene and settings before drawing conclusions. Up to 12 summaries per executable stay on this PC.
 
-**NVIDIA Profile Inspector (Revamped) ships inside the zip**, in the
-`resources` folder. Tools & Updates can install newer official Inspector releases.
+**History and recovery.** Save a reference before a driver update. Return to the same target to compare supported fields and review selective restoration. Edits automatically store previous overrides before committing. Undo checks current values so later edits are preserved. Up to 12 edits per target are kept, including undo operations. Reset removes a supported override and leaves the profile in place. Import and export handle one .nip profile at a time. Only supported DWORD settings are transferred, never GPU identifiers or application associations. Select the target yourself before importing. Old backups stay untouched. For a complete driver archive or advanced profile administration use the separately bundled Profile Inspector.
 
-The table lists every setting the profile touches: what your driver holds
-**right now** on the left, what it becomes on the right, with the changed ones
-struck through. Highlights include Power Management on *Prefer maximum
-performance*, Low Latency Mode *Ultra*, Preferred Refresh Rate *Highest
-available*, and G-SYNC on for fullscreen **and** windowed.
-
-**How reverting works.** The first time you open the app on a PC with an
-NVIDIA card, it quietly exports that PC's current NVIDIA settings once and
-keeps the file in `%LOCALAPPDATA%\TechLoungeTweaks`. Turning the profile off
-restores *your* original settings, not a generic default. That backup is taken
-once per machine, is never overwritten, and is never shared.
-
-**It re-checks itself every launch.** The app reads your live driver settings
-in the background at startup rather than trusting its own record, so anything
-you changed in the NVIDIA Control Panel, in Profile Inspector directly, or
-that a driver reinstall reset shows up correctly. If only part of the profile
-is live you get *"Partly applied - 7 of 39 settings match"* rather than a
-toggle that quietly lies. The read is warmed on startup, so the page is
-already filled in by the time you click the tab.
-
-Only NVIDIA driver settings are touched - nothing else on the PC.
-
-**On a machine without an NVIDIA card** the page seals itself and names the GPU
-it actually found, so nobody applies a driver profile that cannot do anything.
-Every other tab keeps working normally.
+The centre uses [NVIDIA DRS](https://docs.nvidia.com/nvapi/group__drsapi.html) and extended driver calls used by [Inspector Revamped](https://github.com/xHybred/NvidiaProfileInspectorRevamped). Unavailable controls are listed under **Driver support**. Driver readback cannot establish a performance gain or game compatibility. The page is unavailable without an NVIDIA GPU.
 
 ![No NVIDIA GPU](nvidia-amd.png)
 
@@ -1089,7 +1070,7 @@ Start with **Overview → Undo changes**. Choose **Undo** beside a setting to re
 - **Several tweaks at once**. Use **Undo session** or **Presets → Restore session changes** before closing the dashboard. **Windows Defaults** switches tweaks off and can differ from your original setup.
 - **An entire category**. Use **Revert category** on the Tweaks page.
 - **Removed apps and Start pins**. Reinstall the apps you want and pin them again manually. For Microsoft Store and Xbox apps, try the restore option in **Apps** if Windows still has the necessary files.
-- **NVIDIA profile**. Switch the profile off to restore your saved settings.
+- **NVIDIA Control Centre**. Choose the same target and review **Undo last edit** or **History**. Video changes have a separate undo.
 - **Drivers**. Expand the installed device under **Drivers** and look for **Roll back**. Windows needs a previous driver to return to.
 - **Compression**. Open **Disk cleanup → Compression**. Undoing compression requires free space.
 - **Boot Optimizer**. Choose **Undo** to use the rollback file.
@@ -1145,7 +1126,7 @@ Built for The Tech Lounge Discord community. Tweaks are drawn from the
 server's tech-tips archive plus documented Windows settings.
 
 Bundles [NVIDIA Profile Inspector Revamped](https://github.com/xHybred/NVIDIAProfileInspectorRevamped)
-by xHybred for the NVIDIA Profile page.
+by xHybred as an optional advanced editor.
 
 The Install Apps page installs vendor software from each vendor's own servers, or
 through the Windows Package Manager. The official DLSS, BCU and NVPI bundles retain

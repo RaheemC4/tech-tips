@@ -159,6 +159,7 @@ const Fit = (() => {
   function modal(card){
     releaseModal?.();
     releaseModal=null;
+    if(card?.classList.contains("ncCentre"))return;
     if(!card)return;
     const body=card.querySelector('#careBody');
     if(body)releaseModal=attach(body,card.querySelector('.care-head'),H('careClose'));

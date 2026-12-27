@@ -4,7 +4,12 @@ Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeT
 
 ## What’s new
 
-- **NVIDIA Profile → Driver settings** edits global or game-specific overrides directly through NVIDIA’s driver. Review shared profiles, reset individual settings and undo matching changes from the last edit.
+- **More tools → NVIDIA Control Centre** brings game discovery, profile comparison, selective .nip exchange, settings search and 12-edit history together. Save a reference to compare after a driver update.
+- **Review before saving.** The old global import has been replaced. General presets and updates preserve NVIDIA driver profiles. Balanced leaves frame caps, sync, DLSS and HDR alone. Linked settings and conflicts appear before saving.
+- **Driver controls** cover frame pacing, latency, cache, per-game Resizable BAR, DLSS scaling and generation, RTX HDR, sharpening, filtering and anti-aliasing where supported.
+- **Display and Video** add timed display previews, optional one-game Windows HDR switching and separately reviewed RTX Video preferences. Availability varies by display and driver.
+- **Benchmark** compares frame times by game using the NVIDIA FrameView SDK or an imported PresentMon CSV. [Read the setup and recovery guide](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md#nvidia-control-centre).
+
 - **Undo changes** keeps up to 12 changes per supported switch after a restart. Restore one step for a single switch or review a group. Later changes made elsewhere are protected.
 - **PC status → Monitor** highlights conflicts, shows the evidence behind tweaks and offers a competitive stability review. Gaming Task Priority has been retired. Existing backups remain accessible.
 - The tray defers scheduled checks during recognised games and runs bundled tool checks less often. Optional background app rules lower priority while your game is in front.

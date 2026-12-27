@@ -40,7 +40,7 @@ const CAT={groups:['File tools','Chat & voice','Runtimes','Browsers','Game clien
  {id:'rockstar',name:'Rockstar Games Launcher',group:'Game clients',desc:"Rockstar's client.",page:'#',route:'direct',installable:true},
  {id:'amazon',name:'Amazon Games',group:'Game clients',desc:"Access your Prime Gaming library.",page:'#',route:'direct',installable:true}]};
 const SPECS={CPU:'Intel Core i9-14900K',Graphics:'NVIDIA GeForce RTX 5090',Memory:'32 GB @ 6000 MT/s',Motherboard:'MSI MPG Z690 EDGE WIFI',Windows:'Windows 11 Pro (build 26200)',Storage:'Samsung SSD 990 PRO 2TB'};
-const NV=[['Power Management Mode','Prefer maximum performance','Prefer maximum performance'],['Low Latency Mode','On','On'],['Vertical Sync','On','Off'],['V-Sync Tear Control','Standard','Standard'],['Preferred Refresh Rate','Highest available','Highest available'],['G-SYNC','On (allowed)','Fixed refresh rate'],['G-SYNC Mode','Fullscreen & windowed','Off'],['Texture Filtering - Quality','High Performance','High Performance'],['Texture Filtering - Aniso Sample Optimization','On','On'],['Max Pre-Rendered Frames','1','1']];
+const NV=[['Preferred refresh rate','Driver default','Highest available'],['Texture filtering','Quality','Quality'],['Threaded optimisation','Auto','Auto'],['Shader disk cache','On','On'],['Vulkan / OpenGL presentation','Driver default','Auto'],['Anisotropic filtering','Application controlled','Application controlled'],['Anti-aliasing mode','Override','Application controlled'],['Anti-aliasing · FXAA','Off','Off'],['Anisotropic sample optimisation','Driver default','Off'],['Trilinear optimisation','Driver default','On']];
 const python=process.env.TLT_PYTHON || require('path').resolve(__dirname,'../.build-venv/Scripts/python.exe');
 const profile=JSON.parse(require('child_process').execFileSync(python,['-B',require('path').join(__dirname,'screenshot_profile.py')],{windowsHide:true,encoding:'utf8'}));
 
@@ -99,7 +99,7 @@ function showDashboard({profile,specs}){
     if(n==='defender_remover_status')return{running:false,phase:'idle',progress:0};
    if(n==='nvprofile_status')return window.__gpu==='amd'
      ?{tool:true,profile:true,nvidia:false,gpu_name:'AMD Radeon RX 7900 XTX',state:'unknown',checked:true}
-     :{tool:true,profile:true,defaults:true,backup:true,applied:false,state:'off',matched:0,total:39,checked:true,nvidia:true,releases_url:'#',tool_names:['x'],profile_name:'p'};
+     :{tool:true,profile:true,defaults:true,backup:true,applied:false,state:'off',matched:5,total:10,checked:true,nvidia:true,releases_url:'#',tool_names:['x'],profile_name:'p'};
    if(n==='nvprofile_settings')return NV.map(r=>({name:r[0],current:r[1],target:r[2]}));
    if(n==='nvprofile_ready')return true;
    if(n==='temp_shortcut')return {available:true,enabled:true};

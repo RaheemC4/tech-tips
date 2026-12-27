@@ -57,6 +57,12 @@ def doc_inputs():
     return {p.relative_to(ROOT).as_posix(): digest(p) for p in paths}
 
 
+def distributable_resource(relative):
+    # Inspector writes personal profile backups beside its executable.
+    path = Path(relative)
+    return path.suffix.lower() != '.nip' or path.as_posix() == 'TechLoungeProfile.nip'
+
+
 def app_revision():
     inputs = {p.relative_to(APP).as_posix(): digest(p) for p in files(APP / 'src')
               if p.name != 'build-info.json'}
@@ -66,12 +72,14 @@ def app_revision():
     resource_archive = RESOURCE_ARCHIVE or ARCHIVE
     if resource_dir:
         inputs.update({'resources/' + p.relative_to(resource_dir).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-                       for p in files(resource_dir, {"tools/bcu/win-arm64"})})
+                       for p in files(resource_dir, {"tools/bcu/win-arm64"})
+                       if distributable_resource(p.relative_to(resource_dir))})
     elif resource_archive.exists():
         with zipfile.ZipFile(resource_archive) as archive:
             prefix = 'TechLoungeTweaks/resources/'
             inputs.update({n.removeprefix('TechLoungeTweaks/'): hashlib.sha256(archive.read(n)).hexdigest()
-                           for n in archive.namelist() if n.startswith(prefix) and not n.endswith('/')})
+                           for n in archive.namelist() if n.startswith(prefix) and not n.endswith('/')
+                           and distributable_resource(n[len(prefix):])})
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
 
 
@@ -131,6 +139,8 @@ def copy_resources(destination):
     if source:
         # Do not hydrate BCU's unused ARM64 files for this x64 distribution.
         for path in files(source, {"tools/bcu/win-arm64"}):
+            if not distributable_resource(path.relative_to(source)):
+                continue
             target = destination / 'resources' / path.relative_to(source)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, target)
@@ -143,6 +153,8 @@ def copy_resources(destination):
                 relative = Path(entry.filename[len(prefix):])
                 if relative.is_absolute() or '..' in relative.parts or ':' in str(relative):
                     raise RuntimeError('Invalid resource path in existing ZIP.')
+                if not distributable_resource(relative):
+                    continue
                 target = destination / 'resources' / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(archive.read(entry))
@@ -313,6 +325,7 @@ def prepare(background_only=False):
     run([node, APP / 'tools/test-compact-pages-ui.js'], env=env)
     run([node, APP / 'tools/test-utility-fit-ui.js'], env=env)
     run([node, APP / 'tools/test-tuning-ui.js'], env=env)
+    run([node, APP / 'tools/test-nv-centre.js'], env=dict(env, NC_PYTHON=sys.executable))
     run([node, APP / 'tools/test-responsive-window-ui.js'], env=env)
     if background_only:
         print('DEFERRED: foreground native window and popup smoke tests (--background-only).', flush=True)
@@ -328,6 +341,13 @@ def prepare(background_only=False):
     built = APP / 'src/dist/TechLoungeTweaks'
     run([sys.executable, APP / 'tools/build_scan.py', built])
     copy_resources(built)
+    # Rebuild the portable preset even when resources came from a legacy archive.
+    sys.path.insert(0, str(APP / 'src'))
+    from nvprofile import export_nip, BALANCED
+    preset = built / 'resources/TechLoungeProfile.nip'
+    preset.write_bytes(export_nip({}, BALANCED))
+    if set(built.rglob('*.nip')) != {preset}:
+        raise RuntimeError('Unexpected NVIDIA profiles in the installer payload.')
     # OpenMouse ships inside the installer. A checkout with an older resource
     # archive must not silently produce a disabled launcher.
     bundle = json.loads((built / '_internal/bundled-tools.json').read_text())['openmouse']

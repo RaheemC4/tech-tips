@@ -26,6 +26,7 @@ const assert=require('assert');
        fxaa:{label:'Anti-aliasing · FXAA',value:0,options:{0:'Off',1:'On'}},
        sr:{label:'DLSS Super Resolution override',value:0,options:{0:'Off',1:'On'}}
      }}),
+     graphics_review:async(exe,rev,edits)=>({changes:{limit:[237,edits.limit]}}),
      graphics_edit:async(...args)=>{calls.push(args);return {ok:true,message:'Saved'};},
      maintenance_summary:async()=>({events:[],changed:[],unknown:[]}),
      tuning_report:async()=>({config:{monitor:true,defer:true,games:['cs2.exe'],apps:[]},apps:['OneDrive','Dropbox'],
@@ -53,7 +54,7 @@ const assert=require('assert');
  await page.click('#graphicsApply');
  await page.click('#confirmActionYes');
  await page.waitForSelector('#drs-limit');
- assert.deepStrictEqual(await page.evaluate(()=>calls[0]),['cs2.exe','live',{limit:240},false]);
+ assert.deepStrictEqual(await page.evaluate(()=>calls[0]),['cs2.exe','live',{limit:240},false,{limit:[237,240]}]);
  await page.click('#careClose');
  await page.evaluate(()=>openMaintenance('monitor'));
  await snap('monitor');

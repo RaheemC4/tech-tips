@@ -86,24 +86,57 @@ class Driver:
         call(0x61cd6fd6, h, p, c.pointer(info))
         return info.name, info.apps
 
+    def applications(self, total, profile=None):
+        if total == 0:
+            return []
+        num = U32(min(total, 512))
+        items = (Application * num.value)()
+        items[0].version = struct(Application).version
+        call(0x7fa2173a, self.handle, profile or self.profile, U32(), c.pointer(num),
+             c.cast(items, c.POINTER(Application)))
+        return [items[i].name for i in range(num.value)]
+
+    def profiles(self):
+        total = U32()
+        call(0x1dae4fbc, self.handle, c.pointer(total))
+        for index in range(total.value):
+            profile = Handle()
+            call(0xbc371ee0, self.handle, U32(index), c.pointer(profile))
+            info = struct(Profile)
+            call(0x61cd6fd6, self.handle, profile, c.pointer(info))
+            if info.apps:
+                yield info.name, self.applications(info.apps, profile)
+
     def read(self, sid):
         row = struct(Setting)
-        if not call(0x73bf8338, self.handle, self.profile, U32(sid), c.pointer(row), missing=-160):
-            # A known setting can have no explicit or inherited DWORD.
-            if call(0xd61cbe6e, U32(sid), Text(), missing=-160):
+        # Inspector's extended DRS entry points also expose settings with no
+        # public name. Fall back to public NVAPI on drivers without these calls.
+        extended = interface()(0xea99498d) and interface()(0x1eb13791)
+        if extended:
+            present = call(0xea99498d, self.handle, self.profile, U32(sid), c.pointer(row),
+                           c.pointer(U32()), missing=-160)
+        else:
+            present = call(0x73bf8338, self.handle, self.profile, U32(sid), c.pointer(row), missing=-160)
+        if not present:
+            if call(0x1eb13791 if extended else 0xd61cbe6e, U32(sid), Text(), missing=-160):
                 return None, False
             return None
         if row.type != 0:
             raise OSError('Unexpected NVIDIA setting type.')
+        self.source = ('Inherited' if row.location else 'NVIDIA predefined' if row.predefined else 'Custom')
         return row.value, not row.location and not row.predefined
 
     def write(self, sid, value):
         if value is None:
-            call(0x53f0381e, self.handle, self.profile, U32(sid))
+            call(0xd20d29df if interface()(0xd20d29df) else 0x53f0381e,
+                 self.handle, self.profile, U32(sid))
         else:
             row = struct(Setting)
             row.id, row.value = sid, value
-            call(0x577dd202, self.handle, self.profile, c.pointer(row))
+            if interface()(0x8a2cf5f5):
+                call(0x8a2cf5f5, self.handle, self.profile, c.pointer(row), U32(), U32())
+            else:
+                call(0x577dd202, self.handle, self.profile, c.pointer(row))
 
     def save(self):
         call(0xfcbc7e14, self.handle)

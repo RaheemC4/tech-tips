@@ -3,35 +3,16 @@ import hashlib
 import json
 import re
 import threading
+import time
 import winreg
 
 import nv_driver
+from nv_controls import CONTROLS, META, BALANCED, ZERO_OK, valid
 
 LOCK = threading.RLock()
 STORE = r'Software\TechLoungeTweaks\GraphicsUndo'
-BINARY = {0: 'Off', 1: 'On'}
-MODEL = {0: 'Game choice', 0xffffff: 'Latest',
-         **{i: 'Preset ' + letter for i, letter in enumerate('ABCDEFGHIJKLMNO', 1)}}
-# IDs and DWORD options from NVIDIA NvApiDriverSettings.h
-CONTROLS = {
-    'limit': (0x10835002, 'Max frame rate', None),
-    'power': (0x1057EB71, 'Power management', {0: 'Adaptive', 1: 'Maximum performance',
-                                            2: 'Driver controlled', 5: 'Optimal power'}),
-    'sync': (0x00A879CF, 'Vertical sync', {0x60925292: 'Application controlled',
-                                        0x08416747: 'Off', 0x47814940: 'On', 0x18888888: 'Fast'}),
-    'refresh': (0x0064B541, 'Preferred refresh rate', {0: 'Application controlled', 1: 'Highest available'}),
-    'quality': (0x00CE2691, 'Texture filtering', {0xfffffff6: 'High quality', 0: 'Quality',
-                                             10: 'Performance', 20: 'High performance'}),
-    'fxaa': (0x1074C972, 'Anti-aliasing · FXAA', BINARY),
-    'thread': (0x20C1221E, 'Threaded optimisation', {0: 'Auto', 1: 'On', 2: 'Off'}),
-    'triple': (0x20FDD1F9, 'OpenGL triple buffering', BINARY),
-    'sr': (0x10E41E01, 'DLSS Super Resolution override', BINARY),
-    'srModel': (0x10E41DF3, 'Super Resolution model', MODEL),
-    'rr': (0x10E41E02, 'DLSS Ray Reconstruction override', BINARY),
-    'rrModel': (0x10E41DF7, 'Ray Reconstruction model', MODEL),
-    'fg': (0x10E41E03, 'DLSS Frame Generation override', BINARY),
-    'fgModel': (0x10E41DF1, 'Frame Generation model', MODEL),
-}
+
+HISTORY = 12
 
 
 def executable(value):
@@ -42,14 +23,24 @@ def executable(value):
 
 def _read(driver, exe):
     name, count = driver.select(exe)
-    rows = {}
+    rows, unavailable = {}, []
+    apps = driver.applications(count) if count and hasattr(driver, 'applications') else []
     for key, (sid, label, options) in CONTROLS.items():
+        meta = META[key]
+        if meta['scope'] == ('global' if exe else 'game'):
+            continue
         state = driver.read(sid)
         if state is not None:
             value, custom = state
-            rows[key] = dict(label=label, options=options, value=value, custom=bool(name and custom))
-    revision = hashlib.sha256(json.dumps([exe, name, count, rows]).encode()).hexdigest()
-    return dict(exe=exe, name=name, count=count, rows=rows, revision=revision)
+            source = getattr(driver, 'source', 'Inherited') if value is not None else 'Driver default'
+            if not name and value is not None:
+                source = 'Inherited'
+            rows[key] = dict(label=label, options=options, value=value, custom=bool(name and custom),
+                             source=source, zero=key in ZERO_OK, **meta)
+        else:
+            unavailable.append(label)
+    revision = hashlib.sha256(json.dumps([exe, name, count, apps, rows]).encode()).hexdigest()
+    return dict(exe=exe, name=name, count=count, rows=rows, revision=revision, apps=apps, unavailable=unavailable)
 
 
 def _receipt(exe, data=None):
@@ -62,7 +53,7 @@ def _receipt(exe, data=None):
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, STORE, 0, flags | winreg.KEY_READ) as h:
             raw, kind = winreg.QueryValueEx(h, key)
-        if kind == winreg.REG_SZ and len(raw) < 8192:
+        if kind == winreg.REG_SZ and len(raw) < 512000:
             item = json.loads(raw)
             if isinstance(item, dict):
                 return item
@@ -75,13 +66,18 @@ def _matches(row, value):
     return (not row['custom'] if value is None else row['custom'] and row['value'] == value)
 
 
-def _previous(profile):
-    receipt = _receipt(profile['exe'])
-    changes = receipt.get('changes')
-    if not isinstance(changes, dict) or receipt.get('profile') != profile['name']:
-        return {}
+def _entries(profile):
+    saved = _receipt(profile['exe'])
+    if saved.get('profile') != profile['name']:
+        return []
+    items = saved.get('history', [saved])
+    return [entry for entry in items[:HISTORY] if isinstance(entry, dict)
+            and isinstance(entry.get('changes'), dict)] if isinstance(items, list) else []
+
+
+def _previous(profile, entry):
     result = {}
-    for key, pair in changes.items():
+    for key, pair in entry['changes'].items():
         if (key in profile['rows'] and isinstance(pair, list) and len(pair) == 2
                 and all(v is None or type(v) is int and 0 <= v <= 0xffffffff for v in pair)
                 and _matches(profile['rows'][key], pair[1])):
@@ -92,42 +88,112 @@ def _previous(profile):
 def inspect(exe):
     with LOCK, nv_driver.session() as driver:
         profile = _read(driver, executable(exe) if exe != '' else '')
-        profile['undo'] = list(_previous(profile))
+        entries = _entries(profile)
+        profile['history'] = [dict(time=e.get('time'), changes=e['changes'], restore=_previous(profile, e))
+                              for e in entries]
+        profile['undo'] = list(_previous(profile, entries[0])) if entries else []
+        profile['balanced'] = BALANCED
+        profile['warnings'] = conflicts(profile['rows'], {})
         return profile
 
 
-def apply(exe, revision, edits, undo=False):
+def expand(rows, edits):
+    """Coupled values must be visible in the review before committing."""
+    changes = dict(edits)
+    def link(key, value):
+        if key in rows:
+            if key in changes and changes[key] != value:
+                raise ValueError('Conflicting values for ' + rows[key]['label'] + '.')
+            changes[key] = value
+    if 'limit' in edits:
+        link('panelLimit', edits['limit'])
+    elif 'panelLimit' in edits:
+        link('limit', edits['panelLimit'])
+    if 'latency' in edits:
+        mode = edits['latency']
+        link('queue', None if mode is None else int(mode > 0))
+        link('ull', None if mode is None else int(mode == 2))
+    if 'gsync' in edits:
+        link('request', edits['gsync'])
+    return changes
+
+
+def conflicts(rows, edits):
+    def at(k):
+        return edits.get(k, rows.get(k, {}).get('value'))
+    warnings = []
+    if at('limit') is not None and at('panelLimit') is not None and at('panelLimit') != at('limit'):
+        warnings.append('Driver and Control Panel limits disagree. Edit Max frame rate to align them.')
+    if at('fgMode') == 4 and (at('limit') or at('panelLimit') or at('sync') not in (None, 0x08416747)):
+        warnings.append('Dynamic Frame Generation needs V-Sync and conventional frame caps off. Check the game too.')
+    if at('motion') and at('fgMode') in (2, 4):
+        warnings.append('Use either Smooth Motion or Frame Generation for this game.')
+    if at('gsync') and at('monitor') in (1,4):
+        warnings.append('The monitor override prevents variable refresh.')
+    if at('tear') == 0x99941284 and (at('gsync') or at('sync') not in (0x47814940,0x32610244)):
+        warnings.append('Adaptive V-Sync needs fixed refresh and V-Sync on or half refresh.')
+    if at('cache') == 0 and (at('compile') == 0x64318112 or at('precompile')):
+        warnings.append('Shader caching is disabled while pre-compilation is selected.')
+    if at('hdr') or at('deband'):
+        warnings.append('RTX HDR needs Windows HDR. Disable Auto HDR and in-game HDR for this SDR game.')
+    for key in ('sr','rr'):
+        if key+'Mode' in rows and at(key+'Mode') == 6 and not at(key+'Scale'):
+            warnings.append(rows[key+'Mode']['label'] + ' needs a custom render scale.')
+    for key in ('sr','rr','fg'):
+        if any(k.startswith(key) and k != key and edits[k] for k in edits) and not at(key):
+            warnings.append('Enable the matching ' + key.upper() + ' override for this choice to take effect.')
+    return warnings
+
+
+def _prepare(profile, edits, undo):
+    rows = profile['rows']
+    if undo:
+        entries = _entries(profile)
+        edits = _previous(profile, entries[0]) if entries else {}
+    else:
+        for key, value in edits.items():
+            if key not in rows or (value is not None and not valid(key, value)):
+                raise ValueError('Choose a supported setting and a listed value within its range.')
+        edits = expand(rows, edits)
+    if not edits or not edits.keys() <= rows.keys():
+        raise ValueError('No matching controls to restore or change.')
+    changes = {key: [rows[key]['value'] if rows[key]['custom'] else None, value]
+               for key,value in edits.items() if not _matches(rows[key], value)}
+    if not changes:
+        raise ValueError('The selected settings are already in use.')
+    return changes
+
+
+def review(exe, revision, edits, undo=False):
+    if type(undo) is not bool or not isinstance(edits, dict):
+        raise ValueError('Invalid graphics change.')
+    profile = inspect(exe)
+    if revision != profile['revision']:
+        raise ValueError('This profile changed. Reload before editing.')
+    changes = _prepare(profile, edits, undo)
+    return dict(changes=changes, warnings=conflicts(profile['rows'], {k:v[1] for k,v in changes.items()}))
+
+
+def apply(exe, revision, edits, undo=False, approved=None):
     exe = executable(exe) if exe != '' else ''
     if type(undo) is not bool or not isinstance(edits, dict):
         raise ValueError('Invalid graphics change.')
-    for key, value in edits.items():
-        if key not in CONTROLS:
-            raise ValueError('Unknown graphics control.')
-        choices = CONTROLS[key][2]
-        if value is not None and (type(value) is not int or
-                not (value in choices if choices else value == 0 or 20 <= value <= 1000)):
-            raise ValueError('Choose a listed value or a frame cap of 0 or 20–1000 FPS.')
     with LOCK, nv_driver.session() as driver:
         profile = _read(driver, exe)
         if revision != profile['revision']:
             raise ValueError('This profile changed. Reload it before editing.')
-        if undo:
-            edits = _previous(profile)
-        rows = profile['rows']
-        if not edits or not edits.keys() <= rows.keys():
-            raise ValueError('No matching controls to restore or change.')
-        changes = {key: [rows[key]['value'] if rows[key]['custom'] else None, value]
-                   for key, value in edits.items() if not _matches(rows[key], value)}
-        if not changes:
-            raise ValueError('The selected settings are already in use.')
+        changes = _prepare(profile, edits, undo)
+        if approved is not None and changes != approved:
+            raise ValueError('The reviewed changes have expired. Review again.')
         name = profile['name']
         if name is None:
             name, _ = driver.select(exe, create=True)
         for key, (_, value) in changes.items():
             driver.write(CONTROLS[key][0], value)
-        # Save the pre-edit state before the commit and retain the prior undo on rejection.
         previous = _receipt(exe)
-        _receipt(exe, dict(profile=name, changes=changes))
+        entry = dict(time=int(time.time()), changes=changes)
+        history = [entry] + _entries(profile)[:HISTORY-1]
+        _receipt(exe, dict(profile=name, history=history))
         try:
             driver.save()
         except OSError:

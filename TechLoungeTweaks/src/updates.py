@@ -43,7 +43,7 @@ TOOLS = {
                 description='Bulk uninstall apps and review leftovers in the full BCU interface. Includes its runtime.'),
     'nvpi': dict(name='NVIDIA Profile Inspector Revamped', repo='xHybred/NVIDIAProfileInspectorRevamped',
                  pattern=r'NVPI-R\.zip', exe='NVPI-R.exe', baseline='7.2.0.0',
-                 description='Updates the Inspector used by the NVIDIA Profile page. Your profile and original-settings backup stay separate.'),
+                 description='Optional advanced driver editor. The NVIDIA Control Centre works independently.'),
 }
 REVIEWED = {
     'win11debloat': ('Win11Debloat', 'Raphire/Win11Debloat', '2026.08.24'),
@@ -478,7 +478,7 @@ class UpdateManager:
                             old and not row['launch'] and version(tag) == version(row['installed'])):
                         offers[key] = dict(asset_for(tool, data), version=tag)
                         row['action'] = 'Update' if row['installed'] else 'Repair'
-                    row['message'] = ('Official stable release used by the NVIDIA Profile page.' if key == 'nvpi'
+                    row['message'] = ('Optional advanced NVIDIA profile editor.' if key == 'nvpi'
                                       else 'Official stable release. Opens in a floating window.')
                 except Exception as exc:
                     row['message'] = 'Check unavailable: ' + str(exc)

@@ -41,6 +41,35 @@ class ReleaseTests(unittest.TestCase):
                     release.copy_resources(root / 'rejected')
                 self.assertFalse((root / 'escape.txt').exists())
 
+    def test_profile_backups_are_never_shipped(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            app = root / 'app'
+            (app / 'src').mkdir(parents=True)
+            (app / 'requirements-build.txt').write_text('requirements')
+            resources = app / 'resources'
+            backup = resources / 'tools/nvpi/CustomProfiles_date.NIP'
+            backup.parent.mkdir(parents=True)
+            preset = resources / 'TechLoungeProfile.nip'
+            preset.write_bytes(b'preset')
+            archive = root / 'legacy.zip'
+            with patch.object(release, 'APP', app), patch.object(release, 'ROOT', root):
+                revision = release.app_revision()
+                backup.write_bytes(b'private')
+                self.assertEqual(release.app_revision(), revision)
+                release.copy_resources(root / 'local')
+                with zipfile.ZipFile(archive, 'w') as out:
+                    for path in (backup,preset):
+                        out.write(path, 'TechLoungeTweaks/resources/'+path.relative_to(resources).as_posix())
+                with patch.object(release, 'RESOURCE_ARCHIVE', archive):
+                    self.assertEqual(release.app_revision(), revision)
+                    release.copy_resources(root / 'legacy')
+                for name in ('local','legacy'):
+                    output = root / name / 'resources'
+                    self.assertFalse((output / backup.relative_to(resources)).exists())
+                    self.assertEqual((output / preset.name).read_bytes(), b'preset')
+                self.assertEqual(backup.read_bytes(), b'private')
+
     def test_distribution_has_only_launcher_and_hidden_support_folders(self):
         import zipfile
         with tempfile.TemporaryDirectory() as temp:

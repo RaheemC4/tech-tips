@@ -492,7 +492,7 @@ let BULK_BUSY = false;
 async function runBulk(mode, picks = null) {
   if (BULK_BUSY) return;
   if (mode === 'recommended' && !picks) return Lunar.confirm();
-  if (mode === 'all' && !await confirmAction('Apply every tweak?', 'This includes the legacy gaming tweaks, NVIDIA profile, Defender changes, a Windows Update pause until 31 December 2051 and all curated Debloat & Customization options. Apps will be removed and Start pins cleared once. Use Recommended for the preset that preserves gaming and core Windows features.', 'Apply All')) return;
+  if (mode === 'all' && !await confirmAction('Apply every tweak?', 'This includes the legacy gaming tweaks, Defender changes, a Windows Update pause until 31 December 2051 and all curated Debloat & Customization options. Apps will be removed and Start pins cleared once. Use Recommended for the preset that preserves gaming and core Windows features.', 'Apply All')) return;
   BULK_BUSY = true;
   try {
   const btns = document.querySelectorAll('[data-bulk]');
@@ -540,32 +540,7 @@ async function runBulk(mode, picks = null) {
   }
   const wantDefenderOff = (mode === 'all');
   const wantDefenderOn  = (mode === 'defaults');
-  const wantNvidiaOn    = (mode === 'all');
-  const wantNvidiaOff   = (mode === 'defaults');
-
-  // Only touch NVIDIA when this PC actually has an NVIDIA GPU + the tool.
-  let nv = null;
-  try { nv = await api('nvprofile_status'); } catch (e) {}
-  const nvUsable = nv && nv.nvidia && nv.tool && nv.profile;
-  if ((wantNvidiaOn || wantNvidiaOff) && (!nv || (nv.nvidia && !nvUsable))) {
-    complete = false; extras.push('NVIDIA profile availability could not be confirmed.');
-  }
-
-  if (wantNvidiaOn && nvUsable) {
-    setStatus(LABEL + ' — applying NVIDIA profile...', true);
-    const nr = await api('nvprofile_set', true);
-    complete = complete && nr?.ok === true;
-    extras.push(nr?.ok === true ? 'NVIDIA profile applied'
-                                      : 'NVIDIA profile could not apply');
-  } else if (wantNvidiaOn && nv && !nv.nvidia) {
-    extras.push('No NVIDIA GPU — profile skipped');
-  } else if (wantNvidiaOff && nvUsable) {
-    setStatus(LABEL + ' — restoring NVIDIA settings...', true);
-    const nr = await api('nvprofile_set', false);
-    complete = complete && nr?.ok === true;
-    extras.push(nr?.ok === true ? 'NVIDIA settings restored' : 'NVIDIA settings could not be restored');
-  }
-
+  // Driver profiles are changed only in the separately reviewed Control Centre.
   if (wantDefenderOff || wantDefenderOn) {
     setStatus(LABEL + ' — ' + (wantDefenderOff ? 'turning Defender off' : 'turning Defender on') + '...', true);
     const dr = await api('defender_set', wantDefenderOn);
@@ -1854,25 +1829,30 @@ const NV_LOGO = '<svg viewBox="0 0 48 48" width="34" height="34" fill="#fff">' +
   '<path d="M18 15c-6 .6-10 4.6-11.4 9 2.8 5.4 8.4 8.4 15 8 8-.5 14-5.2 17.4-11.6C34.4 13.7 27 10 18 15zm4.6 4.3c4.7 0 8.4 3.2 8.4 7.2s-3.7 7.3-8.4 7.3c-1.2 0-2.3-.2-3.3-.6 2.6-.3 4.5-2.1 4.5-4.4 0-2.5-2.3-4.5-5.1-4.5-.8 0-1.5.1-2.1.4 1.5-3 4.4-5.4 8-4.8z"/></svg>';
 
 async function pageNvProfile() {
-  pageShell('NVIDIA Profile', {crumb: 'System › NVIDIA Profile',
+  pageShell('NVIDIA Control Centre', {crumb: 'More tools › Graphics',
     text:''},
     `<div id="nvWrap" style="position:relative">
      <div class="card" id="nvCard">
        <div class="row" style="align-items:center;gap:16px">
          <div class="nvlogo">${NV_LOGO}</div>
          <div style="flex:1">
-           <b style="font-size:17px">Global preset</b>
+           <b style="font-size:17px">Driver profiles</b>
            <p id="nvState" style="color:var(--muted);font-size:var(--copy-size);margin-top:5px">Checking...</p>
          </div>
          <button type="button" class="btn" id="nvEditor" onclick="openGraphics()">Driver settings</button>
-         <button type="button" class="sw" id="nvTgl" role="switch" aria-label="NVIDIA Profile" aria-checked="false" disabled></button>
+         <button type="button" class="btn ghost" id="nvTgl" disabled>Review preset</button>
        </div>
-       <div id="nvSetup" style="margin-top:14px"></div>
-       <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.6;margin-top:16px">
-         Edit global or per-game overrides in Driver settings. The preset switch applies a separate global profile and saves the first backup.</p>
+       <div class="ncGate">
+         <button class="btn ghost" onclick="openGraphics('', 'Games')">Games</button>
+         <button class="btn ghost" onclick="openGraphics('', 'DLSS & motion')">DLSS &amp; motion</button>
+         <button class="btn ghost" onclick="openGraphics('', 'HDR & colour')">HDR &amp; colour</button>
+         <button class="btn ghost" onclick="openGraphics('', 'Display')">Display</button>
+         <button class="btn ghost" onclick="openGraphics('', 'Video')">RTX Video</button>
+         <button class="btn ghost" onclick="openGraphics('', 'Benchmark')">Benchmark</button>
+       </div>
      </div>
      <div class="card nvsettings" id="nvSettings" style="margin-top:15px">
-       <h3>Profile changes</h3>
+       <h3>Balanced preset · preview</h3>
        <div id="nvSettingsList" style="color:var(--muted);font-size:var(--copy-size)">Loading...</div>
      </div>
      <div id="nvBlock" hidden></div>
@@ -1896,7 +1876,7 @@ async function refreshNvProfile() {
            <div class="nvlogo" style="opacity:.9;margin-bottom:14px">${NV_LOGO}</div>
            <h2 style="margin:0 0 8px;font-size:19px">This profile is for NVIDIA GPUs</h2>
            <p style="color:var(--muted);font-size:13px;line-height:1.65;max-width:430px">
-             This PC's graphics are ${st.gpu_name ? '<b>' + st.gpu_name + '</b>'
+             This PC's graphics are ${st.gpu_name ? '<b>' + textEscape(st.gpu_name) + '</b>'
                : 'an AMD / integrated GPU'}, not an NVIDIA card, so there is no NVIDIA
              driver profile to apply here. Everything else in the app works as normal —
              just pick another tab on the left.</p>
@@ -1906,72 +1886,18 @@ async function refreshNvProfile() {
     block.hidden = true;
   }
   const tgl = H('nvTgl');
-  const ready = st.tool && st.profile;
-  if (tgl) {
-    tgl.classList.toggle('on', !!st.applied);
-    tgl.classList.toggle('warn', st.state === 'partial');
-    tgl.classList.toggle('dis', !ready);
-    tgl.disabled = !ready; tgl.setAttribute('aria-checked',String(!!st.applied));
-  }
-  const state = H('nvState');
-  if (state) {
-    if (!st.nvidia) { state.textContent = 'No NVIDIA GPU detected on this PC.'; state.style.color = 'var(--muted)'; }
-    else if (!ready) { state.textContent = 'Preset needs setup. Driver settings work separately.'; state.style.color = 'var(--warn)'; }
-    else if (st.state === 'partial') {
-      // Something changed these settings outside this app.
-      state.textContent = `Partly applied — ${st.matched} of ${st.total} settings match. `
-                        + `Toggle on to reapply the full profile.`;
-      state.style.color = 'var(--warn)';
-    }
-    else if (st.state === 'unknown' && !st.checked) {
-      state.textContent = 'Checking your current NVIDIA settings...';
-      state.style.color = 'var(--muted)';
-    }
-    else { state.textContent = st.applied ? 'Profile is applied.' : 'Preset is off.';
-           state.style.color = st.applied ? 'var(--good)' : 'var(--muted)'; }
-  }
-  const setup = H('nvSetup');
-  if (setup) {
-    const miss = [];
-    if (!st.tool) miss.push('NVIDIA Profile Inspector (<b>' + (st.tool_names ? st.tool_names[0] : 'nvidiaProfileInspector.exe') + '</b>)');
-    if (!st.profile) miss.push('the profile file (<b>' + (st.profile_name || 'TechLoungeProfile.nip') + '</b>)');
-    setup.innerHTML = (st.nvidia && miss.length) ?
-      `<div style="padding:11px 13px;border-radius:10px;background:rgba(255,190,61,.1);
-         border:1px solid rgba(255,190,61,.28);font-size:var(--copy-size);line-height:1.6;color:var(--text)">
-         Drop ${miss.join(' and ')} into this app's folder, then reopen.
-         <div style="margin-top:8px">
-           <button class="btn ghost" onclick="api('open_url','${st.releases_url}')">Get Profile Inspector</button>
-         </div></div>` : '';
-  }
-  if (tgl) tgl.onclick = () => { if (ready) confirmNvProfile(!st.applied); };
-}
-
-function confirmNvProfile(want) {
-  showModal(`<div class="modal-card">
-      <h2 style="margin:0 0 8px;font-size:18px">${want ? 'Apply NVIDIA Profile?' : 'Restore NVIDIA defaults?'}</h2>
-      <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.6;margin:0 0 14px">
-        ${want ? 'Applies the tuned global 3D settings to your NVIDIA driver.'
-               : ((window.__nv && window.__nv.backup)
-                  ? 'Restores the NVIDIA settings this PC had before the profile was first applied.'
-                  : 'Resets the NVIDIA global 3D settings back to defaults.')}</p>
-      <div class="row" style="gap:10px">
-        <button class="btn" id="nvYes">${want ? 'Apply' : 'Restore'}</button>
-        <button class="btn ghost" id="nvNo">Cancel</button>
-      </div></div>`);
-  H('nvYes').onclick = async () => {
-    closeModal();
-    if (H('nvState')) { H('nvState').textContent = 'Applying...'; H('nvState').style.color = 'var(--muted)'; }
-    const r = await api('nvprofile_set', want);
-    if (r && !r.ok && H('nvState')) {
-      H('nvState').textContent = r.message || 'Could not apply.';
-      H('nvState').style.color = 'var(--warn)';
-    }
-    await refreshNvProfile();
-    loadNvSettings();
+  if (!tgl) return;
+  tgl.disabled = !st.nvidia;
+  H('nvState').textContent = 'Global and per-game settings · Custom overrides are kept by default';
+  tgl.onclick = () => {
+    showModal(`<div class="modal-card"><h2>Review the balanced preset?</h2>
+      <p class="ncCopy">Choose the individual settings to stage. Your custom overrides are excluded. Nothing changes until you save.</p>
+      <div class="row"><button class="btn" id="nvYes">Review settings</button>
+      <button class="btn ghost" id="nvNo">Cancel</button></div></div>`);
+    H('nvNo').onclick = closeModal;
+    H('nvYes').onclick = () => openGraphics('', 'Presets', 'Balanced');
   };
-  H('nvNo').onclick = closeModal;
 }
-
 
 async function loadNvSettings() {
   const el = H('nvSettingsList');
@@ -1988,16 +1914,16 @@ async function loadNvSettings() {
   el.innerHTML =
     (hasCurrent ? `<div class="nvhead"><span class="nvname"></span>
        <span class="nvcur">Current</span><span class="nvarrow"></span>
-       <span class="nvval">After applying</span></div>` : '') +
+       <span class="nvval">Suggested</span></div>` : '') +
     rows.map(r => {
       const changed = r.current != null && r.current !== r.target;
       return `<div class="nvrow">
-         <span class="nvname">${r.name}</span>
+         <span class="nvname">${textEscape(r.name)}</span>
          ${r.current != null
-            ? `<span class="nvcur ${changed ? 'chg' : ''}">${r.current}</span>
+            ? `<span class="nvcur ${changed ? 'chg' : ''}">${textEscape(r.current)}</span>
                <span class="nvarrow">${svg('arrow')}</span>`
             : `<span class="nvcur"></span><span class="nvarrow">sets to</span>`}
-         <span class="nvval">${r.target}</span>
+         <span class="nvval">${textEscape(r.target)}</span>
        </div>`;
     }).join('');
 }

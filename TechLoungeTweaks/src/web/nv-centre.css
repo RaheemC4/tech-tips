@@ -1,0 +1,74 @@
+.ncGate{display:flex;gap:7px;flex-wrap:wrap;margin-top:13px}
+.ncGate .btn{padding:6px 12px;font-size:13px}
+#nvWrap .nvrow .nvcur.chg{text-decoration:none;color:var(--muted);opacity:1}
+.ncCopy{color:var(--muted);line-height:1.55;margin:12px 0 18px}
+.modal-card.maintenance.ncCentre{width:min(1050px,96vw);height:min(850px,95vh);max-height:96vh;padding:20px 24px;background:linear-gradient(145deg,#19273b,#101725 55%,#121c2b);border:1px solid #94c9ff38}
+.ncCentre .care-head{padding:0 0 6px}
+.ncCentre .care-head h2{display:flex;align-items:center;gap:10px;font-size:22px}
+.ncCentre h2::before{content:"";width:10px;height:10px;border-radius:100%;background:var(--accent);box-shadow:0 0 15px var(--accent)}
+.ncCentre .ncLayout{display:grid;min-height:0;flex:1;grid-template-columns:190px minmax(0,1fr);gap:18px;padding-top:10px;border-top:1px solid var(--stroke);grid-template-rows:minmax(0,1fr)}
+#modal .ncCentre #careBody{overflow:auto;scrollbar-color:#567397 #101827;scrollbar-width:thin;min-width:0;scrollbar-gutter:stable;padding:0 9px 12px 0;overscroll-behavior:contain;mask:none;scroll-padding:12px}
+.ncNav{display:flex;flex-direction:column;gap:3px;overflow-y:auto;min-height:0;border-right:1px solid var(--stroke);padding-right:12px}
+.ncNav button{display:flex;align-items:center;gap:11px;color:var(--muted);font:inherit;font-weight:550;padding:11px 12px;background:none;text-align:left;cursor:pointer;border:1px solid transparent;border-radius:11px}
+.ncNav button:nth-child(6),.ncNav button:nth-child(9){margin-top:10px}
+.ncNav button svg{height:17px;width:17px;flex:none}
+.ncNav button:hover,.ncPick:hover{background:#ffffff09;color:white}
+.ncNav button[aria-current=true]{color:var(--text);background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:color-mix(in srgb,var(--accent) 23%,transparent)}
+.ncNav button[aria-current=true] svg,.ncStar{color:var(--accent)}
+.ncCentre .profileScope{background:linear-gradient(105deg,color-mix(in srgb,var(--accent) 13%,transparent),#ffffff02);padding:12px 15px}
+.ncCentre p,.ncCentre small{overflow-wrap:anywhere}
+.ncCentre .tune-actions{justify-content:flex-start}
+.ncCentre #driverTarget{margin:6px 0 14px}
+.ncCentre .driverFooter{margin:10px 0 0;padding-top:12px}
+.ncCentre .driverFooter span{flex:1 1 100px}
+.ncCentre .btn{font-size:13px;line-height:1.3;padding:9px 14px}
+.ncCentre select,.ncCentre input:not([type=checkbox]){background:#0d1625;color:var(--text);color-scheme:dark;font:inherit;max-width:100%;min-width:0;border:1px solid #9dc4ff42;border-radius:10px;padding:9px 11px}
+.ncCentre input:invalid{outline:2px solid var(--warn)}
+.ncCentre input[type=checkbox]{accent-color:var(--accent);width:17px;height:17px;vertical-align:middle}
+.ncCentre button:focus-visible,.ncCentre select:focus-visible,.ncCentre input:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.ncCentre .driverLine[hidden],.ncCentre [hidden],.ncCentre #ncMobile{display:none}
+.ncCentre .driverLine{min-height:58px}
+.ncCentre .driverLine label{min-width:0}
+.ncCentre .driverLine.edited{border-left:3px solid var(--accent);padding-left:8px}
+.ncCentre .driverLine .btn{min-width:66px}
+.ncCentre .ncAdvice:empty{display:none}
+@media(min-width:960px){.ncCentre .driverLine :is(input,select){width:264px}}
+.ncCentre #ncContent>p+.btn{margin-top:12px}
+.ncCentre .ncWarn{border-left:3px solid var(--warn);background:#ffb05710;color:#ffe0af;margin-block:9px;padding:8px 11px;border-radius:6px}
+.ncSupport{margin-block:14px;color:var(--muted)}
+.ncSupport summary{cursor:pointer}
+.ncPick{cursor:pointer}
+.ncPick span,.ncGame>div{flex:1}
+.ncGame{gap:8px}
+.ncStar{background:none;border:none;font-size:22px;cursor:pointer}
+.ncMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:8px;margin:10px 0}
+.ncMetrics>div{padding:12px;color:var(--muted);background:#80aff510;border:1px solid var(--stroke);border-radius:12px;font-size:13px}
+.ncMetrics strong{display:block;color:var(--text);font-size:16px;margin-top:4px;font-variant-numeric:tabular-nums}
+.ncColour label{font-size:13px;color:var(--muted);display:grid;gap:4px}
+.ncColour{align-items:end}
+.ncPlot{width:100%;height:110px;background:repeating-linear-gradient(0deg,#ffffff0a 0 1px,transparent 1px 25%);margin-block:10px}
+.ncCentre .ncAdvice{padding:12px;margin:10px 0;color:var(--text);border-radius:10px;background:#55caff10}
+@media(max-width:850px){
+ .ncCentre .ncLayout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:9px}
+ .ncNav{display:none}
+ .ncCentre #ncMobile{display:block;width:100%}
+ .modal-card.maintenance.ncCentre{padding:13px}
+ .ncCentre #driverTarget,.ncCentre .driverFooter{gap:6px}
+ .ncCentre .care-head h2{font-size:18px}
+ .ncCentre .btn{padding:8px 10px}
+ .ncCentre .driverLine{flex-wrap:wrap}
+}
+@media(max-width:550px){
+ .ncCentre .driverFooter span{flex-basis:100%}
+ #modal .ncCentre #careBody{padding-right:4px}
+ .ncCentre .care-line{flex-wrap:wrap;gap:8px}
+ .ncCentre .driverLine label,.ncCentre .driverLine>span{flex:1 0 100%}
+ .ncCentre .ncGame>div{flex-basis:74%}
+ .ncCentre .tune-actions input{flex-basis:100%}
+ .ncCentre .driverLine :is(select,input){min-width:0;flex:1 1 120px}
+ .ncCentre .ncPick strong{width:100%}
+ .ncCentre .care-head{gap:3px}
+ .ncCentre .care-head h2{font-size:16px}
+ #nvCard>.row{flex-wrap:wrap}
+ #nvCard>.row>div:nth-child(2){min-width:65%}
+}

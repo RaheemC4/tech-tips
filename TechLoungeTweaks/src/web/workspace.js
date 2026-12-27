@@ -42,7 +42,7 @@ const tools = [
   ['Debloat & Customization','Debloat & Customization','sliders-horizontal','Choose Windows features and apps to remove'],
   ['Boot Optimizer','Boot Optimizer','zap','Preview startup and shutdown changes'],
   ['BIOS Info','BIOS Info','cpu','Check firmware, Secure Boot and TPM'],
-  ['NVIDIA Profile','NVIDIA Profile','gpu','Review graphics settings for your driver'],
+  ['NVIDIA Profile','NVIDIA Control Centre','gpu','Game profiles, G-SYNC, DLSS, HDR and benchmarks'],
   ['Defender','Windows Defender','shield','Check protection and security settings'],
   ['Resources','Windows setup & repair','wrench','Windows edition, activation, file repair and disk checks'],
   ['Virtual Machines','Virtual Machines','monitor','Choose how Windows uses virtualisation']

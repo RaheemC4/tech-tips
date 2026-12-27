@@ -37,10 +37,21 @@ The layout adapts to your window. When a list needs more space, use the arrows b
 | Check memory or temperatures | Open **PC status**. Some PCs expose more sensors than others. MSI Afterburner is optional. |
 | See why games lag during downloads | Run **Speed test**. Compare your idle delay with the delay during downloads and uploads. |
 | Set up a new PC | Browse **Apps** for browsers, runtimes and game clients. Check the app’s installation notes first. |
-| Repair Windows or tune graphics | Open **More tools** for Windows repair tools, BIOS information and the NVIDIA profile on supported PCs. |
+| Repair Windows or tune graphics | Open **More tools** for Windows repair tools, BIOS information and the NVIDIA Control Centre on supported PCs. |
 | Review changes after restarting | Choose **Overview → Undo changes**. Step back through up to 12 changes per supported switch, or review the latest saved changes together. |
 | See which tweaks have changed | Open **PC status → Monitor** for conflicts, evidence, competitive stability and game settings. |
-| Set a frame cap for one game | Choose **More tools → NVIDIA Profile → Driver settings** and browse for its executable. Check the profile name and number of applications before saving. |
+| Set a frame cap for one game | Choose **More tools → NVIDIA Control Centre → Driver settings** and browse for its executable. Check the profile name and number of applications before saving. |
+
+## NVIDIA Control Centre
+
+Open **More tools → NVIDIA Control Centre**. Search the driver library or load an executable, compare profiles and review linked changes before saving. **Balanced** leaves frame caps, G-SYNC, V-Sync, HDR and DLSS alone. Installing an update, Apply All and Windows Defaults leave your NVIDIA driver profiles alone.
+
+- **Frame pacing**, **Performance**, **DLSS & motion**, **HDR & colour** and **Image quality** show supported driver controls. Game and hardware support vary.
+- **History** keeps up to 12 edits per target. Save a reference before updating a driver or export compatible overrides as a single-profile .nip.
+- **Display** previews one change at a time with a 15-second confirmation window. **Video** separately reviews RTX Video driver preferences.
+- **Benchmark** compares per-game frame times from NVIDIA FrameView's PresentMon or an imported PresentMon CSV. Live readings run only on request.
+
+See the [Control Centre guide](docs/USER-GUIDE.md#nvidia-control-centre) for compatibility, recovery and settings that still need NVIDIA app.
 
 ## Update drivers together
 

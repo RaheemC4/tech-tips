@@ -65,6 +65,10 @@ import apps
 import bootparse
 import nvprofile
 import graphics_profiles
+import nv_display
+import nv_video
+import nv_bench
+import subprocess
 import tuning
 import cleanup
 import drivers
@@ -128,7 +132,7 @@ def traced(fn):
         t0 = time.time()
         private = ('install_device_driver', 'uninstall_device_driver', 'backup_device_driver',
                    'rollback_device_driver', 'restore_saved_tweak', 'folder_compression', 'save_play_settings',
-                   'graphics_edit', 'graphics_read', 'restore_group')
+                   'graphics_edit', 'graphics_read', 'graphics_review', 'graphics_tools', 'restore_group')
         logged_args = () if fn.__name__ in private else args
         log(f"-> {fn.__name__}{logged_args!r}")
         activity = getattr(self, '_activity_lock', None)
@@ -328,6 +332,8 @@ class Api:
 
     @traced
     def close(self):
+        if nv_bench.LOCK.locked():
+            return {'ok': False, 'message': 'Wait for the NVIDIA capture to finish.'}
         if getattr(getattr(self, '_compression', None), 'changing_system', False):
             return {'ok': False, 'message': 'Windows is still working. You can minimise the app until it finishes.'}
         if defender_remover.is_running():
@@ -340,7 +346,12 @@ class Api:
                 return {'ok': True}
             if controller and controller.action in ('install', 'uninstall', 'backup', 'rollback'):
                 return {'ok': False, 'message': 'Wait for Windows to finish the driver operation.'}
-            self._close_in_progress = True
+            with nv_display.LOCK:
+                self._close_in_progress = True
+                try:
+                    nv_display.stop()
+                except (OSError, ValueError) as exc:
+                    log('Check display after shutdown: ' + str(exc))
             if controller:
                 controller.cancel.set()
                 controller.cancel_refresh()
@@ -489,22 +500,121 @@ class Api:
     @traced
     def graphics_read(self, exe):
         try:
-            return graphics_profiles.inspect(exe)
+            profile = graphics_profiles.inspect(exe)
+            profile['baseline'] = nvprofile.baseline(profile)
+            return profile
         except (OSError, ValueError) as exc:
             return {'message': str(exc)}
 
     @traced
-    def graphics_edit(self, exe, revision, edits, undo=False):
+    def graphics_review(self, exe, revision, edits, undo=False):
+        try:
+            return graphics_profiles.review(exe, revision, edits, undo)
+        except (ValueError, OSError) as exc:
+            return {'message': str(exc)}
+
+    @traced
+    def graphics_edit(self, exe, revision, edits, undo=False, approved=None):
+        if not isinstance(approved, dict) or not approved:
+            return {'ok': False, 'message': 'Review changes before saving.'}
         if not is_admin():
             return {'ok': False, 'message': 'Open Tech Lounge as administrator.'}
         try:
-            count = graphics_profiles.apply(exe, revision, edits, undo)
+            count = graphics_profiles.apply(exe, revision, edits, undo, approved)
         except (OSError, ValueError) as exc:
             return {'ok': False, 'message': str(exc)}
         finally:
             self._nv_drop_cache()
         self._record('NVIDIA · ' + (exe or 'Global') + f' · {count} verified')
         return {'ok': True, 'message': f'Verified {count} changes. Restart the game to use them.'}
+
+    @traced
+    def graphics_tools(self, action, data):
+        if not isinstance(data, dict) or getattr(self, '_close_in_progress', False):
+            return {'ok': False, 'message': 'Open the Control Centre and try again.'}
+        try:
+            return {'ok': True, 'result': self._graphics_tool(action, data)}
+        except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            return {'ok': False, 'message': str(exc)}
+
+    def _graphics_tool(self, action, data):
+        from pathlib import Path
+        exe = data.get('exe', '')
+        if action == 'library':
+            return nvprofile.library()
+        if action == 'hardware':
+            return nv_bench.hardware()
+        if action == 'runs':
+            return nv_bench.history(exe)
+        if action == 'capture':
+            return nv_bench.capture(exe, data['seconds'])
+        if action == 'video':
+            return nv_video.status()
+        if action == 'videoSave':
+            if not is_admin():
+                raise ValueError('Open as administrator to save video settings.')
+            return nv_video.apply(data['revision'], data['edits'], data['undo'])
+        if action == 'displays':
+            return nv_display.status()
+        if action in ('preview','finish','arm','stop'):
+            with nv_display.LOCK:
+                if self._close_in_progress:
+                    raise ValueError('The dashboard is closing.')
+                if action == 'preview':
+                    return nv_display.preview(data['id'], data['field'], data['before'], data['value'])
+                if action == 'finish':
+                    return nv_display.finish(data['token'], data['keep'] is True)
+                if action == 'arm':
+                    nv_display.arm(data['id'], exe, data['enable'])
+                else:
+                    nv_display.stop()
+                return nv_display.status()
+        if action == 'app':
+            if not nv_bench.APP.is_file():
+                raise ValueError('NVIDIA app is not installed.')
+            with drivers._verified(nv_bench.APP, 'NVIDIA'):
+                os.startfile(str(nv_bench.APP))
+            return 'Opened NVIDIA app.'
+        if action == 'windows':
+            os.startfile('ms-settings:display')
+            return 'Opened Windows Display settings.'
+        if action == 'csv':
+            exe = graphics_profiles.executable(exe)
+            paths = self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
+                                                   file_types=('PresentMon CSV (*.csv)',))
+            if not paths:
+                return None
+            with open(paths[0], 'rb') as stream:
+                raw = stream.read(32*1024*1024+1)
+            if len(raw)>32*1024*1024:
+                raise ValueError('Choose a capture under 32 MB.')
+            with nv_bench.LOCK:
+                return nv_bench.record(exe, raw.decode('utf-8-sig','replace'), None, None, 'CSV')
+        if action in ('import','export','baseline'):
+            profile = graphics_profiles.inspect(exe)
+            if profile['revision'] != data['revision']:
+                raise ValueError('This profile has changed. Reload before continuing.')
+            if action == 'baseline':
+                return nvprofile.baseline(profile, True)
+            if action == 'import':
+                paths = self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
+                                                       file_types=('NVIDIA profile (*.nip)',))
+                if paths:
+                    with open(paths[0], 'rb') as stream:
+                        return nvprofile.import_nip(stream.read(4*1024*1024+1),profile)
+                return None
+            xml = nvprofile.export_nip(profile)
+            paths = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename='TechLounge.nip',
+                                                   file_types=('NVIDIA profile (*.nip)',))
+            if paths:
+                path = Path(paths[0] if isinstance(paths, (tuple,list)) else paths)
+                if path.suffix.lower() != '.nip':
+                    raise ValueError('Choose a new .nip file.')
+                with path.open('xb') as stream:
+                    stream.write(xml)
+                return 'Exported supported custom overrides.'
+            return None
+        raise ValueError('Unknown Control Centre action.')
 
     @traced
     def restore_group(self, tokens, competitive):
@@ -819,14 +929,6 @@ class Api:
             log("startup hardware read failed\n" + traceback.format_exc())
 
     def _nv_startup(self):
-        try:
-            has_nv = any(v == "NVIDIA" for _, _, v in drivers.detect_gpus())
-            with graphics_profiles.LOCK:
-                res = nvprofile.ensure_backup(has_nv)
-            log(f"nv backup: {res}")
-            self._emit("nvbackup", res)
-        except Exception:
-            log("nv backup FAILED\n" + traceback.format_exc())
         try:
             self._warm_nvidia()
         except Exception:
@@ -1562,15 +1664,6 @@ reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender Security Center\No
         st = self._cached("nv:status", self._nv_status)
         self._nv_recheck()
         return st
-
-    @traced
-    def nvprofile_set(self, on):
-        with graphics_profiles.LOCK:
-            res = nvprofile.apply_profile(bool(on))
-        # The machine's values just changed - re-read them in the background.
-        self._nv_drop_cache()
-        threading.Thread(target=self._warm_nvidia, daemon=True).start()
-        return res
 
     @traced
     def nvprofile_settings(self):
