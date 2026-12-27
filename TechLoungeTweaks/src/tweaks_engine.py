@@ -67,6 +67,7 @@ def _reg_set_regexe(hive, path, name, value, vtype):
 def reg_set(hive, path, name, value, vtype=winreg.REG_DWORD):
     """Write a registry value, trying progressively more tolerant methods."""
     tweak_undo.record_value(hive, path, name)
+    tweak_undo.stage(hive, path, name, (value, vtype))
     last = None
     for attempt in (_reg_set_direct, _reg_set_stepwise, _reg_set_regexe):
         try:
@@ -84,6 +85,7 @@ def reg_set(hive, path, name, value, vtype=winreg.REG_DWORD):
 
 def reg_del_value(hive, path, name):
     tweak_undo.record_value(hive, path, name)
+    tweak_undo.stage(hive, path, name, None)
     try:
         with winreg.OpenKey(hive, path, 0, winreg.KEY_SET_VALUE) as k:
             winreg.DeleteValue(k, name)
@@ -155,7 +157,10 @@ class Tweak:
             try:
                 from tweak_snapshots import capture_external
                 self.undo.remember(('external', self.key), lambda: capture_external(self.key))
-                operation()
+                try:
+                    operation()
+                finally:
+                    self.undo.refresh(('external', self.key))
             finally:
                 tweak_undo.ACTIVE.reset(token)
 
@@ -686,6 +691,7 @@ def t_memory_integrity():
     def _check():
         return reg_get(HKLM, p, "Enabled") == 0
 
+    _apply.history_fields = ((HKLM, p, "Enabled"),)
     return _apply, _revert, _check
 
 
@@ -951,6 +957,11 @@ def t_pause_windows_updates():
     return apply,revert,check
 
 
+def retired_priority():
+    # Keep old backups accessible without offering an ineffective tweak.
+    return Tweak("games_task", "Gaming Task Priority", "", "Performance", *t_games_priority())
+
+
 def build_tweaks():
     T = []
     undo = tweak_undo.SessionUndo()
@@ -1001,11 +1012,6 @@ def build_tweaks():
         simple_reg(HKLM, r"SYSTEM\CurrentControlSet\Control\PriorityControl",
                    "Win32PrioritySeparation", 38, 2),
         icon="↗")
-
-    add("games_task", "Gaming Task Priority",
-        "Raises the GPU and scheduling priority Windows gives the Games "
-        "multimedia profile.",
-        "Performance", t_games_priority(), icon="⌘")
 
     add("mem_integrity", "Disable Memory Integrity",
         "Turns off a Windows security feature that checks code running at the system level.",
@@ -1336,16 +1342,16 @@ def build_tweaks():
 
     if vendors.get("nvidia"):
         add("nv_write_combine", "Disable Write Combining",
-            "Turns off GPU write-combining. Can reduce micro-stutter on "
-            "some driver versions.",
+            "Requests a driver change to write combining. Driver support "
+            "and performance benefits are unverified.",
             "GPU",
             simple_reg(HKLM, NV_KEY, "DisableWriteCombining", 1, 0,
                        delete_on_revert=True),
             icon="◧", restart=True)
 
         add("nv_preempt", "Disable Preemption",
-            "Lets the GPU finish each frame in one pass instead of pausing "
-            "for background work. Smoother frame pacing.",
+            "Requests a change to GPU scheduling. Driver support and "
+            "frame time benefits are unverified.",
             "GPU",
             (lambda: [reg_set(HKLM, NV_KEY, "DisablePreemption", 1),
                       reg_set(HKLM, NV_KEY, "DisableCudaContextPreemption", 1)],
@@ -1356,10 +1362,12 @@ def build_tweaks():
                       reg_get(HKLM, NV_KEY,
                               "DisableCudaContextPreemption") == 1)),
             icon="↗", restart=True)
+        T[-1].history_fields = tuple((HKLM, NV_KEY, field) for field in
+                                    ('DisablePreemption', 'DisableCudaContextPreemption'))
 
         add("nv_pstate", "Lock GPU to P0 State",
-            "Keeps the GPU in its maximum performance power state instead "
-            "of dropping clocks at idle. Higher idle power draw.",
+            "Requests a higher GPU power state. The clock is not verified "
+            "and idle power draw may rise.",
             "GPU",
             simple_reg(HKLM, NV_KEY, "DisableDynamicPstate", 1, 0,
                        delete_on_revert=True),

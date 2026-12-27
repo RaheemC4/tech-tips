@@ -38,6 +38,9 @@ The layout adapts to your window. When a list needs more space, use the arrows b
 | See why games lag during downloads | Run **Speed test**. Compare your idle delay with the delay during downloads and uploads. |
 | Set up a new PC | Browse **Apps** for browsers, runtimes and game clients. Check the app’s installation notes first. |
 | Repair Windows or tune graphics | Open **More tools** for Windows repair tools, BIOS information and the NVIDIA profile on supported PCs. |
+| Review changes after restarting | Choose **Overview → Undo changes**. Step back through up to 12 changes per supported switch, or review the latest saved changes together. |
+| See which tweaks have changed | Open **PC status → Monitor** for conflicts, evidence, competitive stability and game settings. |
+| Set a frame cap for one game | Choose **More tools → NVIDIA Profile → Driver settings** and browse for its executable. Check the profile name and number of applications before saving. |
 
 ## Update drivers together
 

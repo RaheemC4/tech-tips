@@ -41,6 +41,7 @@ def json_state(query, restore_script):
             ps_checked(script)
         if read() != original:
             raise OSError('The original setting did not read back after restore.')
+    restore.read = read
     return restore
 
 
@@ -57,6 +58,7 @@ def capture_external(key):
             checked(['powercfg', '/setactive', original])
             if read() != original:
                 raise OSError('The original power plan did not become active.')
+        restore.read = read
         return restore
     if key == 'dynamic_tick':
         def read():
@@ -75,6 +77,7 @@ def capture_external(key):
                         else ['bcdedit', '/set', '{current}', 'disabledynamictick', original])
             if read() != original:
                 raise OSError('The original boot timer flag did not read back.')
+        restore.read = read
         return restore
     if key in ('mem_compression', 'page_combining'):
         flag = {'mem_compression':'MemoryCompression', 'page_combining':'PageCombining'}[key]

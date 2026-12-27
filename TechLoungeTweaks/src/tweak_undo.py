@@ -5,31 +5,54 @@ for undo. This is intentionally separate from Windows Defaults and system restor
 """
 import contextvars
 import threading
+import secrets
 import winreg
 
 LOCK = threading.RLock()
+STAGE = contextvars.ContextVar("history_stage", default=None)
 ACTIVE = contextvars.ContextVar('tweak_undo', default=None)
 
 
 class SessionUndo:
     def __init__(self):
         self.records = {}
+        self.session = secrets.token_hex(16)
+        self.expected = {}
         self.created_keys = set()
+
+    def refresh(self, key):
+        restore = self.records.get(key)
+        if hasattr(restore, 'read'):
+            # If readback fails, never replay this snapshot unconditionally.
+            self.expected[key] = object()
+            self.expected[key] = restore.read()
+
+    def check(self, key):
+        restore = self.records.get(key)
+        if key in self.expected and hasattr(restore, 'read') and restore.read() != self.expected[key]:
+            raise OSError('Changed outside Tech Lounge. Kept the newer value.')
 
     def remember(self, key, capture):
         if key not in self.records:
             self.records[key] = capture()
+            self.expected.pop(key, None)
+            if hasattr(self.records[key], 'original'):
+                self.expected[key] = self.records[key].original
+        else:
+            self.check(key)
 
     def restore(self):
         failures = {}
         with LOCK:
             for key, restore in reversed(list(self.records.items())):
                 try:
+                    self.check(key)
                     restore()
                 except Exception as exc:
                     failures[str(key)] = str(exc)
                 else:
                     del self.records[key]
+                    self.expected.pop(key, None)
             if not self.records:
                 self.created_keys.clear()
         return failures
@@ -85,6 +108,8 @@ def capture_value(hive, path, name):
                 winreg.DeleteKeyEx(hive, key_path, winreg.KEY_WOW64_64KEY)
             except FileNotFoundError:
                 pass
+    restore.original = previous
+    restore.read = lambda: read_value(hive, path, name)
     return restore
 
 
@@ -93,6 +118,15 @@ def record_value(hive, path, name):
     if session is not None:
         session.remember(('registry', hive, path.lower(), name.lower()),
                          lambda: capture_value(hive, path, name))
+
+
+def stage(hive, path, name, target):
+    callback = STAGE.get()
+    if callback:
+        callback(hive, path, name, target)
+    session = ACTIVE.get()
+    if session is not None:
+        session.expected[('registry', hive, path.lower(), name.lower())] = target
 
 
 def record_tree(hive, path):
@@ -115,6 +149,7 @@ def record_tree(hive, path):
             session.remember(('key', hive, current.lower()), lambda: restore_key)
         for name in values:
             record_value(hive, current, name)
+            stage(hive, current, name, None)
         for child in children:
             visit(current + '\\' + child)
     visit(path)

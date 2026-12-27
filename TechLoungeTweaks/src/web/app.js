@@ -1861,15 +1861,15 @@ async function pageNvProfile() {
        <div class="row" style="align-items:center;gap:16px">
          <div class="nvlogo">${NV_LOGO}</div>
          <div style="flex:1">
-           <b style="font-size:17px">Global graphics settings</b>
+           <b style="font-size:17px">Global preset</b>
            <p id="nvState" style="color:var(--muted);font-size:var(--copy-size);margin-top:5px">Checking...</p>
          </div>
+         <button type="button" class="btn" id="nvEditor" onclick="openGraphics()">Driver settings</button>
          <button type="button" class="sw" id="nvTgl" role="switch" aria-label="NVIDIA Profile" aria-checked="false" disabled></button>
        </div>
        <div id="nvSetup" style="margin-top:14px"></div>
        <p style="color:var(--muted);font-size:var(--copy-size);line-height:1.6;margin-top:16px">
-         The first time you apply this profile, Tech Lounge saves your current NVIDIA settings.
-         Turn the profile off to restore them.</p>
+         Edit global or per-game overrides in Driver settings. The preset switch applies a separate global profile and saves the first backup.</p>
      </div>
      <div class="card nvsettings" id="nvSettings" style="margin-top:15px">
        <h3>Profile changes</h3>
@@ -1916,7 +1916,7 @@ async function refreshNvProfile() {
   const state = H('nvState');
   if (state) {
     if (!st.nvidia) { state.textContent = 'No NVIDIA GPU detected on this PC.'; state.style.color = 'var(--muted)'; }
-    else if (!ready) { state.textContent = 'Needs one-time setup (below).'; state.style.color = 'var(--warn)'; }
+    else if (!ready) { state.textContent = 'Preset needs setup. Driver settings work separately.'; state.style.color = 'var(--warn)'; }
     else if (st.state === 'partial') {
       // Something changed these settings outside this app.
       state.textContent = `Partly applied — ${st.matched} of ${st.total} settings match. `
@@ -1927,7 +1927,7 @@ async function refreshNvProfile() {
       state.textContent = 'Checking your current NVIDIA settings...';
       state.style.color = 'var(--muted)';
     }
-    else { state.textContent = st.applied ? 'Profile is applied.' : 'Using NVIDIA defaults.';
+    else { state.textContent = st.applied ? 'Profile is applied.' : 'Preset is off.';
            state.style.color = st.applied ? 'var(--good)' : 'var(--muted)'; }
   }
   const setup = H('nvSetup');

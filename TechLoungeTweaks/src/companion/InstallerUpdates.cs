@@ -71,7 +71,7 @@ static class InstallerUpdates {
     internal static string Check(Tray tray,string trigger,out bool retry){
         string stage="preflight";
         try {
-            string result=Run(tray,ref stage,out retry);
+            string result=Run(tray,trigger,ref stage,out retry);
             Record(trigger,stage+" "+result,retry);
             return result;
         }catch(Exception ex){
@@ -84,7 +84,7 @@ static class InstallerUpdates {
             return "Update check unavailable. Will retry later.";
         }
     }
-    static string Run(Tray tray,ref string stage,out bool retry){
+    static string Run(Tray tray,string trigger,ref string stage,out bool retry){
         retry=false;
         using(var identity=WindowsIdentity.GetCurrent()){
             if(new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
@@ -137,6 +137,10 @@ static class InstallerUpdates {
             // Never start a second installation if another updater advanced the pointer.
             if(!String.Equals(current,Path.GetFileName(Program.Current),StringComparison.Ordinal)){retry=true;return "Installed version changed. Checking again shortly.";}
             stage="install "+latest;
+            if(trigger!="desktop" && trigger!="manual" && PlayWatch.Defer()){
+                retry=true;
+                return "Waiting for the game to finish.";
+            }
             tray.ReportUpdate("Installing the update…");
             using(var install=Process.Start(new ProcessStartInfo(setup,"/S /UPDATE /D="+Program.Root){UseShellExecute=false,CreateNoWindow=true})){
                 if(!install.WaitForExit(10*60*1000))return "Installer is still finishing. Check again later.";

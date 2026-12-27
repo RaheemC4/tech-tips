@@ -54,7 +54,8 @@ sealed partial class Popup:Form {
     int BodyWidth {get{return LayoutWidth-40;}}
     int PopupHeight {
         get {
-            int needed=page=="home"?230:page=="servers"?276:200;
+            // Share Home’s footprint so normal tab changes do not resize and repaint the window.
+            int needed=page=="servers"?276:230;
             Job job;
             if(page=="scan"&&!review&&tray.Jobs.TryGetValue(page,out job)&&Has(job,"items"))
                 needed=Math.Max(needed,CleanupHeight(job));

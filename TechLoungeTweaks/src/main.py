@@ -15,6 +15,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--companion-worker"]:
 
 import ctypes
 import threading
+from contextlib import nullcontext
 
 
 def is_admin():
@@ -63,6 +64,8 @@ import webview
 import apps
 import bootparse
 import nvprofile
+import graphics_profiles
+import tuning
 import cleanup
 import drivers
 import driver_updates
@@ -124,7 +127,8 @@ def traced(fn):
     def wrapper(self, *args, **kwargs):
         t0 = time.time()
         private = ('install_device_driver', 'uninstall_device_driver', 'backup_device_driver',
-                   'rollback_device_driver', 'restore_saved_tweak', 'folder_compression')
+                   'rollback_device_driver', 'restore_saved_tweak', 'folder_compression', 'save_play_settings',
+                   'graphics_edit', 'graphics_read', 'restore_group')
         logged_args = () if fn.__name__ in private else args
         log(f"-> {fn.__name__}{logged_args!r}")
         activity = getattr(self, '_activity_lock', None)
@@ -448,24 +452,96 @@ class Api:
             self._maintenance.device_errors = len(problems)
         return {'problems': problems, 'missing': missing}
 
+    def _tracked(self):
+        from tweaks_engine import retired_priority
+        retired = retired_priority()
+        return {**self._tweaks(), retired.key: retired}
+
+    @traced
+    def tuning_report(self):
+        with tweak_undo.LOCK:
+            report = tuning.report(self._tracked().values())
+            try:
+                report['tray'] = companion_signals.available('Play')
+            except ImportError:
+                report['tray'] = False
+            return report
+
+    @traced
+    def save_play_settings(self, data):
+        try:
+            config = tuning.validate(data)
+            tuning.save('PlaySettings', json.dumps(config))
+            try:
+                companion_signals.signal('Play')
+            except (OSError, ImportError):
+                pass
+            return {'ok': True, 'config': config}
+        except (ValueError, OSError) as exc:
+            return {'ok': False, 'message': str(exc)}
+
+    @traced
+    def select_game(self):
+        paths = self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=False,
+                                               file_types=('Game executable (*.exe)',))
+        return os.path.basename(paths[0]) if paths else None
+
+    @traced
+    def graphics_read(self, exe):
+        try:
+            return graphics_profiles.inspect(exe)
+        except (OSError, ValueError) as exc:
+            return {'message': str(exc)}
+
+    @traced
+    def graphics_edit(self, exe, revision, edits, undo=False):
+        if not is_admin():
+            return {'ok': False, 'message': 'Open Tech Lounge as administrator.'}
+        try:
+            count = graphics_profiles.apply(exe, revision, edits, undo)
+        except (OSError, ValueError) as exc:
+            return {'ok': False, 'message': str(exc)}
+        finally:
+            self._nv_drop_cache()
+        self._record('NVIDIA · ' + (exe or 'Global') + f' · {count} verified')
+        return {'ok': True, 'message': f'Verified {count} changes. Restart the game to use them.'}
+
+    @traced
+    def restore_group(self, tokens, competitive):
+        if type(competitive) is not bool or not isinstance(tokens, dict) or not tokens or len(tokens) > 100:
+            return {'ok': False, 'message': 'Choose saved changes to restore.'}
+        with tweak_undo.LOCK:
+            if competitive:
+                valid = {r['key']: r['restore'] for r in self.tuning_report()['rows'] if r['restore']}
+            else:
+                valid = {r['key']: r['id'] for r in self.saved_tweaks()}
+            skipped = []
+            for key, token in tokens.items():
+                if (key not in valid or token != valid[key]
+                        or not self.restore_saved_tweak(key, token).get('ok')):
+                    skipped.append(key)
+            return {'ok': not skipped, 'skipped': skipped,
+                    'message': f'Restored {len(tokens)-len(skipped)} of {len(tokens)}. '
+                               + ('Review skipped settings in Monitor.' if skipped else 'Check PC status for restart advice.')}
+
     @traced
     def saved_tweaks(self):
         with tweak_undo.LOCK:
-            return self._history.available(self._tweaks().values()) if self._history else []
+            return self._history.available(self._tracked().values()) if self._history else []
 
     @traced
     def restore_saved_tweak(self, key, token):
         if not self._history or not is_admin():
             return {'ok': False, 'message': 'Open Tech Lounge as administrator to undo this change.'}
         with tweak_undo.LOCK:
-            t = self._tweaks().get(key) if isinstance(key, str) else None
+            t = self._tracked().get(key) if isinstance(key, str) else None
             try:
                 if not t or not self._history.restore(t, token):
                     return {'ok': False, 'message': 'This setting changed. Review it again in Tweaks.'}
             except OSError:
                 return {'ok': False, 'message': 'Windows could not restore this switch. Check it in Tweaks.'}
             verified = self._read_tweak(t)
-            if verified is True:
+            if verified is True and key in self._tweaks():
                 self._applied.add(key)
             else:
                 self._applied.discard(key)
@@ -497,6 +573,11 @@ class Api:
         # The tray reads a verified count on open. It never launches a scan of its own.
         if not getattr(self, '_scan_complete', False):
             return
+        if self._history:
+            try:
+                tuning.publish(self._tracked().values())
+            except OSError as exc:
+                log(f'Tray monitoring unavailable: {exc}')
         # A stale dashboard closing later must not overwrite a newer scan.
         startup_summary.save_tweaks(payload if payload is not None else
                                     [self._payload(t) for t in self._tweaks().values()])
@@ -611,7 +692,7 @@ class Api:
 
     def _restart_automatically(self):
         try:
-            if not self._startup_updates_ready:
+            if not self._startup_updates_ready or tuning.playing():
                 return
             with self._activity_lock:
                 # A silent restart must not discard a live session's Undo.
@@ -740,7 +821,8 @@ class Api:
     def _nv_startup(self):
         try:
             has_nv = any(v == "NVIDIA" for _, _, v in drivers.detect_gpus())
-            res = nvprofile.ensure_backup(has_nv)
+            with graphics_profiles.LOCK:
+                res = nvprofile.ensure_backup(has_nv)
             log(f"nv backup: {res}")
             self._emit("nvbackup", res)
         except Exception:
@@ -770,10 +852,10 @@ class Api:
             return {'ok': False, 'message': 'Unknown tweak.'}
         with tweak_undo.LOCK:
             was_on = key in self._applied
-            before = self._history.snapshot(t) if self._history else None
             error = None
             try:
-                t.apply() if want else t.revert()
+                with self._history.journal(t, want) if self._history else nullcontext():
+                    t.apply() if want else t.revert()
             except Exception as exc:
                 error = str(exc)
             verified = self._read_tweak(t)
@@ -787,8 +869,6 @@ class Api:
                 return {'ok': False, 'applied': verified, 'message': error or
                         ('Could not verify the current setting.' if verified is None else
                          'The requested state did not read back. Windows may require a restart or enforce another policy.')}
-            if self._history:
-                self._history.remember(t, before)
             if single:
                 self._record(t.name + (' · On' if verified else ' · Off'), {key: verified},
                              restart=was_on != verified and getattr(t, 'needs_restart', False), reasons=[t.name])
@@ -983,7 +1063,8 @@ class Api:
                 self._emit("nvready", {})
                 return
             try:
-                res = nvprofile.scan_state()
+                with graphics_profiles.LOCK:
+                    res = nvprofile.scan_state()
                 st = dict(res["status"])
                 st["nvidia"] = True
                 with self._cachelock:
@@ -1484,7 +1565,8 @@ reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender Security Center\No
 
     @traced
     def nvprofile_set(self, on):
-        res = nvprofile.apply_profile(bool(on))
+        with graphics_profiles.LOCK:
+            res = nvprofile.apply_profile(bool(on))
         # The machine's values just changed - re-read them in the background.
         self._nv_drop_cache()
         threading.Thread(target=self._warm_nvidia, daemon=True).start()

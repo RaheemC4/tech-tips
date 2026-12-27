@@ -213,6 +213,8 @@ sealed class Tray : ApplicationContext {
     internal bool Exiting { get {return exiting;} }
     readonly System.Threading.Timer updateTimer;
     readonly DriverWatch driverWatch;
+    readonly PlayWatch playWatch;
+    DateTime nextToolCheck;
     DriverBanner driverBanner;
     internal DriverStatus? AutomaticDrivers {get;private set;}
     readonly EventWaitHandle driverClick;
@@ -234,6 +236,10 @@ sealed class Tray : ApplicationContext {
         UpdateIcon(false);icon.Visible=true;
         SystemEvents.UserPreferenceChanged+=DesktopAppearanceChanged;
         icon.MouseClick+=IconClick;
+        playWatch=new PlayWatch(count=>Post(()=>{
+            if(!exiting&&!disposed)icon.ShowBalloonTip(5000,"Tech Lounge Tweaks",
+                count+(count==1?" saved tweak differs.":" saved tweaks differ.")+" Open PC status > Monitor to review. No changes made.",ToolTipIcon.Info);
+        }));
         menu=CreateMenu();
         menu.Items.Add("Quick actions",null,(s,e)=>ShowPopup()).Tag="quick";
         menu.Items.Add("Open app",null,(s,e)=>OpenApp()).Tag="open";
@@ -561,6 +567,10 @@ sealed class Tray : ApplicationContext {
         // temporary and must not be reported to the desktop as a failed install.
         if(trigger=="desktop")desktopWaiting=true;
         if(Updating)return;
+        if(!desktopWaiting && trigger!="manual" && PlayWatch.Defer()){
+            ScheduleUpdate(TimeSpan.FromMinutes(1));
+            return;
+        }
         if(Busy){
             if(trigger=="manual"){
                 // A queued check must not count as a running job and block itself.
@@ -582,7 +592,11 @@ sealed class Tray : ApplicationContext {
                 RefreshJob("updates");
                 retryCount=retry?Math.Min(5,retryCount+1):0;
                 ScheduleUpdate(NextCheck(retryCount));
-                if(!retry && !InstallerUpdates.FullAppRunning())Run("update-tools",null,false);
+                if(!retry && !InstallerUpdates.FullAppRunning() && !PlayWatch.Defer() &&
+                   (reason=="manual" || DateTime.UtcNow>=nextToolCheck)){
+                    nextToolCheck=DateTime.UtcNow.AddHours(6);
+                    Run("update-tools",null,false);
+                }
             });});
     });}
     internal static TimeSpan NextCheck(int failures){
@@ -594,6 +608,7 @@ sealed class Tray : ApplicationContext {
         disposed=true;
         if(disposing){
             if(updateTimer!=null)updateTimer.Dispose();
+            if(playWatch!=null)playWatch.Dispose();
             if(driverWatch!=null)driverWatch.Dispose();
             if(driverBanner!=null)driverBanner.Dispose();
             foreach(var wait in new[]{quitWait,applyWait,reopenWait,availableWait,driverWait})if(wait!=null)wait.Unregister(null);

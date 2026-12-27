@@ -9,9 +9,42 @@ using System.Security.Cryptography;
 using System.Windows.Forms;
 namespace TechLounge {
 static class CompanionChecks {
+    static void CheckPlayWatch(){
+        var options=Program.Json.Deserialize<PlayWatch.Options>("{\"games\":[\"cs2.exe\"],\"defer\":true}");
+        if(!options.monitor || !PlayWatch.ShouldDefer(options,5,"CS2.exe") || !PlayWatch.ShouldDefer(options,3,null)
+            || PlayWatch.ShouldDefer(options,5,"cs2.exe.bak"))throw new Exception("Game detection mismatch");
+        options.defer=false;
+        if(PlayWatch.ShouldDefer(options,3,"cs2.exe"))throw new Exception("Opt-out ignored");
+        foreach(string app in new[]{"Discord","obs64","Steam","explorer","NVIDIA Share","javaw"})
+            if(PlayWatch.AllowedApp(app))throw new Exception("Protected app selectable");
+        if(!PlayWatch.AllowedApp("OneDrive"))throw new Exception("Expected background app missing");
+        string path=@"Software\TLT-Test-"+Guid.NewGuid().ToString("N");
+        try{
+            using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(path)){
+                key.SetValue("v",-1);
+                var raw=Program.Json.Serialize(new[]{new {key="unsigned",path=path,name="v",expected=4294967295L},
+                    new {key="changed",path=path,name="v",expected=5L}});
+                var result=PlayWatch.Conflicts(raw);
+                if(result.Length!=1||result[0]!="changed"||(int)key.GetValue("v")!=-1)throw new Exception("Conflict check modified or misread a value");
+            }
+        }finally{Microsoft.Win32.Registry.CurrentUser.DeleteSubKey(path,false);}
+        // Only change this disposable test process, never a user's app.
+        using(var p=Process.GetCurrentProcess()){
+            var previous=p.PriorityClass;
+            try{
+                p.PriorityClass=ProcessPriorityClass.Normal;
+                if(!PlayWatch.Lower(p) || p.PriorityClass!=ProcessPriorityClass.BelowNormal)throw new Exception("Priority not lowered");
+                PlayWatch.Restore(p);
+                if(p.PriorityClass!=ProcessPriorityClass.Normal)throw new Exception("Priority not restored");
+                p.PriorityClass=ProcessPriorityClass.Idle;
+                PlayWatch.Restore(p);
+                if(p.PriorityClass!=ProcessPriorityClass.Idle||PlayWatch.Lower(p))throw new Exception("External priority overwritten");
+            }finally{p.PriorityClass=previous;}
+        }
+    }
     [STAThread] static int Main(string[] args){
         PopupDpi.Enable();
-        try {CheckSpeedHistory();CheckRestoreHistory();CheckTempNotice();CheckDashboardLaunch();CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
+        try {CheckPlayWatch();CheckSpeedHistory();CheckRestoreHistory();CheckTempNotice();CheckDashboardLaunch();CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
         Application.EnableVisualStyles();int code=1;var watch=Stopwatch.StartNew();
         using(var tray=new Tray(false,connectToShell:false))using(var timer=new Timer{Interval=100}){
             foreach(string field in new[]{"icon","quit","apply","reopen","exitWindows","updateTimer","driverWatch"})

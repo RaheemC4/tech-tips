@@ -4,6 +4,13 @@ Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeT
 
 ## What’s new
 
+- **NVIDIA Profile → Driver settings** edits global or game-specific overrides directly through NVIDIA’s driver. Review shared profiles, reset individual settings and undo matching changes from the last edit.
+- **Undo changes** keeps up to 12 changes per supported switch after a restart. Restore one step for a single switch or review a group. Later changes made elsewhere are protected.
+- **PC status → Monitor** highlights conflicts, shows the evidence behind tweaks and offers a competitive stability review. Gaming Task Priority has been retired. Existing backups remain accessible.
+- The tray defers scheduled checks during recognised games and runs bundled tool checks less often. Optional background app rules lower priority while your game is in front.
+
+## Previous improvements
+
 - **Choose a Speedtest.net server** from the dashboard or tray. Search nearby servers by provider or town, or enter an ID directly. Your choice is saved across restarts and updates. Select **Auto** to let Ookla pick a server on every test.
 - If a chosen server is unavailable, the test stops and you can pick another. In **Auto**, the built-in test can still take over if Speedtest.net can’t connect before the transfer begins.
 - **GPU updates** show a desktop banner when the tray starts and a supported NVIDIA GeForce or AMD Radeon RX driver is behind. Dismiss it for the session or review the update. No driver downloads automatically.

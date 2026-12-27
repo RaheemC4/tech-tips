@@ -149,6 +149,10 @@ sealed class DriverWatch:IDisposable {
         }
     }
     void Check(object state){
+        if(PlayWatch.Defer()){
+            lock(gate)if(!disposed)poll.Change(60000,Timeout.Infinite);
+            return;
+        }
         var latest=new Dictionary<string,int>();
         var status=DriverStatus.Unavailable;
         bool failed=false;

@@ -223,7 +223,7 @@ sealed partial class Popup {
 
     TrayActivityIndicator Activity(int y,Color colour){
         var band=new TrayActivityIndicator(colour);
-        band.SetBounds(Pixels(4),Pixels(y),Pixels(BodyWidth-8),Pixels(5));body.Controls.Add(band);return band;
+        band.SetBounds(Pixels(4),Pixels(y),Pixels(BodyWidth-8),Pixels(y+5)-Pixels(y));body.Controls.Add(band);return band;
     }
     void UpdateLoading(Job job){
         var message=job.Message;

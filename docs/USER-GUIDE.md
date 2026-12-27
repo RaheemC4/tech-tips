@@ -176,6 +176,20 @@ Reduced motion skips the close fade. Screenshots show transparency
 enabled; actual appearance follows Windows accessibility preferences. The frost
 uses the app's theme backdrop, not a live blur of the desktop behind the window.
 
+### Monitor and saved changes
+
+Choose **Overview → PC status → Monitor**. Expand a conflict to compare the current and saved values. **Audit tweaks** shows each setting’s coverage, saved changes and evidence. A matching registry value cannot establish an FPS gain. The retired Gaming Task Priority switch remains available for recovery because [Microsoft documents](https://learn.microsoft.com/en-us/windows/win32/procthread/multimedia-class-scheduler-service) that the two priority fields are unused and the High category treats the task priority as 2.
+
+**Undo changes** keeps up to 12 steps per supported registry switch across app and Windows restarts. Undo the latest matching change to reveal the preceding step. **Undo latest changes** restores one step per listed switch. The app records original values before writing and keeps machine backups separate from user backups. A later external change, incompatible backup or unreadable field blocks that switch. Review the conflict before changing it again. Without a saved value the app cannot reconstruct an earlier setup.
+
+**Competitive stability mode** is a one-time review. It offers to restore matching changes made here to foreground priority, network throttling, timer coalescing, power throttling, fullscreen optimisations and the retired Games task setting. It leaves security, untracked settings and NVIDIA profiles alone. Check PC status for restart advice.
+
+**Monitor saved tweaks** checks the saved values every five minutes while the updated tray companion runs. It reports changes without reapplying anything. **Pause maintenance during play** defers scheduled app, tool, driver and tweak checks while Windows reports a full-screen Direct3D game or a listed game is in front. It does not stop running downloads or manual checks. Both options start on.
+
+Open **Games & background apps**, browse for a game or enter up to 40 executable filenames, choose optional background apps and select **Save settings**. Only filenames are saved. With apps selected, the tray checks focus roughly every three seconds. It lowers selected normal-priority processes to Below normal during play and restores them when you switch away, deselect them or exit the tray normally. It leaves changed priorities alone. If the tray is forcibly terminated, restart the affected app to reset its priority. Voice, capture and launcher processes are outside the selection.
+
+### Session undo
+
 Session undo is held in memory and ends when the app closes. It covers tweak
 registry values and the original active power plan, boot timer flag, memory
 features, service state, firewall/offload settings, USB power settings and NVIDIA
@@ -441,8 +455,11 @@ cleared pins; reinstall wanted apps through Microsoft Store and repin them yours
 
 ![NVIDIA Profile](nvidia.png)
 
-One toggle applies a tuned set of global NVIDIA driver settings - the same
-profile for everyone, so there is no "what did you set yours to" in chat.
+Choose **Driver settings** for direct [NVIDIA driver profile controls](https://docs.nvidia.com/nvapi/group__drsapi.html). Choose **Global** or use **Browse** to select a game executable. You can also enter its filename and select **Load**. All copies with that filename can use the same profile. A shared NVIDIA profile affects all its listed executables. A new profile is created on the first save for an unrecognised game.
+
+Edit the frame cap (0 for off or 20–1000 FPS), power mode, vertical sync, preferred refresh, texture filtering, FXAA, threaded optimisation, OpenGL triple buffering or DLSS overrides and models. Availability and actual effects depend on the driver, hardware and game. Choose Game choice, Latest or a named preset from A to O. The driver can reject or ignore a preset that the game does not support. A model selection needs its matching override. Select **Review**, check the scope, then save. A stale profile requires a reload. Restart the game after saving.
+
+**Reset** removes an override for a control. **Undo last edit** reverses matching controls in the last saved edit for this target. It keeps later external changes and leaves the game profile itself in place. The separate **Global preset** can overwrite global edits. Its original backup and preset comparison still use Profile Inspector. Display configuration, overlay, capture and other NVIDIA App features are outside the editor.
 
 **NVIDIA Profile Inspector (Revamped) ships inside the zip**, in the
 `resources` folder. Tools & Updates can install newer official Inspector releases.
@@ -824,7 +841,7 @@ are available under the [AGPL v3 licence](https://github.com/OpenMouse-Project/D
 The bundle includes the licence and source link in `resources/tools/openmouse`.
 
 Tech Lounge checks [official stable releases](https://github.com/OpenMouse-Project/Desktop/releases)
-on startup and normally every 15 minutes while the app or tray is running.
+on startup and normally every 15 minutes while the dashboard is open. The tray alone checks bundled tools at most once every six hours automatically during a session. Manual checks are still available.
 It verifies the GitHub download checksum, extracts the desktop app directly and
 checks its identity, version and licence before switching copies. It never runs
 the setup wizard or opens the tool during an update. Close an active session with

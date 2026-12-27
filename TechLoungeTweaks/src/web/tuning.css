@@ -1,0 +1,37 @@
+.maintenance .care-pages {flex-wrap:wrap}
+.maintenance .care-pages .btn {padding-inline:9px}
+.modal-card.maintenance.graphics {width:min(760px,95vw);height:min(790px,94vh)}
+.monitor,.graphics {font-size:14px;line-height:1.45}
+.tune-strip,.tune-actions {display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:space-between;margin-block:10px}
+.tune-strip,.profileScope {padding:14px 16px;background:color-mix(in srgb,var(--accent) 9%,transparent);border:1px solid color-mix(in srgb,var(--accent) 22%,transparent);border-radius:14px;margin-bottom:12px;overflow-wrap:anywhere}
+.tune-strip strong,.profileScope strong {font-size:17px}
+.tune-actions input,.graphics .driverLine :is(select,input) {color-scheme:dark;background:#111a2b;color:var(--text);font:inherit;padding:8px 10px;border:1px solid var(--stroke);border-radius:9px;min-width:0}
+.tune-actions input {flex:1 1 140px}
+.tune-actions [role=status],.tune-note,.driverLine small {color:var(--muted);display:block;font-size:13px}
+.tune-actions [role=status] {flex:1 1 150px}
+.monitor input[type=checkbox] {accent-color:var(--accent);width:19px;height:19px;flex-shrink:0;cursor:pointer}
+.monitor summary {padding:12px 0;cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+.monitor summary span {float:right;color:var(--accent);font-size:13px}
+.monitor details {border-block:1px solid var(--stroke)}
+.monitor details + details {border-top:0}
+.monitor details p {margin-bottom:8px;overflow-wrap:anywhere}
+.monitor details[open] {padding-bottom:8px}
+.backgroundApps {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;padding-block:10px}
+.backgroundApps label {display:flex;align-items:center;gap:5px}
+.driverLine label {flex:1 1 180px;font-weight:600}
+.driverLine small {font-weight:400;margin-top:3px}
+.driverLine.edited label {color:var(--accent)}
+.graphics .driverLine :is(input,select) {width:min(236px,38vw)}
+.graphics .driverLine {padding:9px 0;gap:9px}
+.graphics #careBody {padding-right:5px}
+.graphics #careBody>p {margin-bottom:12px}
+.graphics .driverFooter {border-top:1px solid var(--stroke);padding-top:9px;margin-bottom:0}
+.graphics .btn:disabled,.monitor .btn:disabled {opacity:.5;cursor:default}
+@media(max-width:550px){
+  .maintenance .care-pages button.btn {flex-basis:43%}
+  .graphics .driverLine label {flex-basis:100%}
+  .graphics .driverLine :is(input,select) {flex:1}
+  .graphics .care-head h2 {font-size:17px}
+  .graphics .driverFooter [role=status] {flex-basis:100%}
+  .graphics #gameExe {order:-1;flex-basis:100%}
+}

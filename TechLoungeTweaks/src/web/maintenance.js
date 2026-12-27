@@ -3,7 +3,8 @@
 const carePages=[
   ['health','Health','shield','PC status'],
   ['history','History','history','Undo changes'],
-  ['activity','Activity','clock','Activity']
+  ['activity','Activity','clock','Activity'],
+  ['monitor','Monitor','shield','Monitor']
 ];
 let healthRequest=0;
 async function refreshHealth() {
@@ -105,7 +106,7 @@ async function undoSaved(item) {
 }
 async function undoSession(){
   if (!await confirmAction('Undo changes from this session?',
-    'Restore all supported tweaks you changed since opening the app. Drivers, apps and files stay as they are.','Undo session'))
+    'Restore supported changes from this session. Settings changed elsewhere will be skipped. Drivers, apps and files stay as they are.','Undo session'))
     return openMaintenance('history');
   await runBulk('revert');
   refreshHealth();
@@ -123,12 +124,17 @@ function openMaintenance(tab='health') {
   const active=id=>id===revision && body.isConnected && !H('modal').inert;
   async function render(page) {
     const id=++revision;
+    H('playFooter')?.remove();
     body.dataset.page=page;
     controls.forEach(b=>b.setAttribute('aria-pressed',b.dataset.page===page));
     body.scrollTop=0;
     body.innerHTML='<p role="status">Loading…</p>';
     const health=page==='health';
     syncReadings(health);
+    if (page==='monitor') {
+      await showMonitor(body,()=>active(id),()=>render(page));
+      return;
+    }
     const devices=health?api('health_devices'):null;
     const [data,saved]=await Promise.all([refreshHealth(),page==='history'?api('saved_tweaks'):null]);
     if (!active(id)) return;
@@ -150,10 +156,11 @@ function openMaintenance(tab='health') {
         '<p class="care-empty">No activity recorded yet.</p>';
     } else if (page==='history') {
       if (!Array.isArray(saved)) html+='<p>Couldn’t load saved changes. Try opening Undo changes again.</p>';
-      else if (!saved.length && !data.undo) html+='<h3>No tweaks to undo</h3><p>When you change a tweak that can be restored, it will appear here.</p>';
+      else if (!saved.length && !data.undo) html+='<h3>No tweaks to undo</h3><p>Check Monitor for newer changes. Supported backups appear here when their saved values still match.</p>';
       else if (saved.length) {
         html+='<h3>Undo one tweak</h3><p>Restore a tweak to its previous setting. These changes stay available after you close the app.</p>';
-        for (const item of saved) html+=row(item.name,activityDate.format(item.time*1000),'Undo',()=>undoSaved(item));
+        if (saved.length>1) html+=row('Undo latest changes','Go back one step for each of the '+saved.length+' switches below.','Review',()=>restoreBatch(saved,false));
+        for (const item of saved) html+=row(item.name,activityDate.format(item.time*1000)+(item.depth>1?' · '+item.depth+' steps saved':''),'Undo',()=>undoSaved(item));
       }
       if (data.undo) html+=row('Undo this session','Restore all supported tweaks changed since you opened the app. This option ends when you close it.','Undo session',undoSession);
       html+='<h3>Other changes</h3>';
@@ -218,6 +225,7 @@ function openMaintenance(tab='health') {
 }
 for (const [key,id,icon] of carePages) {
   const button=H('pc'+id);
+  if (!button) continue;
   button.insertAdjacentHTML('afterbegin',svg(icon));
   button.onclick=()=>openMaintenance(key);
 }

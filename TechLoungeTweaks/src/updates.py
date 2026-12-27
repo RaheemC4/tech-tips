@@ -376,8 +376,11 @@ class UpdateManager:
     def _automatic_tick(self):
         if not self.automatic:
             return
-        self.start(manual=True, automatic=True)
-        self.auto_timer = threading.Timer(15 * 60, self._automatic_tick)
+        from tuning import playing
+        paused = playing()
+        if not paused:
+            self.start(manual=True, automatic=True)
+        self.auto_timer = threading.Timer(60 if paused else 15 * 60, self._automatic_tick)
         self.auto_timer.daemon = True
         self.auto_timer.start()
 
@@ -557,7 +560,9 @@ class UpdateManager:
         finally:
             self._set(checking=False)
         if automatic and self.automatic:
-            self.apply_all()
+            from tuning import playing
+            if not playing():
+                self.apply_all()
 
     def apply_all(self, background=True):
         with self.lock:

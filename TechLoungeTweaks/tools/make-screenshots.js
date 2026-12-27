@@ -80,7 +80,7 @@ function showDashboard({profile,specs}){
     if(n==='check_drivers')return {gpus:[{name:'NVIDIA GeForce RTX 5090',installed:'576.02',status:'current'}]};
     if(n==='maintenance_summary')return {events:[{label:'Disk cleanup · Freed 1.7 GB',time:1780248600}],
       checked:true,lowSpace:false,freeGB:140,devices:0,changed:[],unknown:[],compared:52,bootKnown:true};
-    if(n==='saved_tweaks')return [{name:'Enable Game Mode',key:'game_mode',time:1796555940,id:'demo'}];
+    if(n==='saved_tweaks')return [{name:'Enable Game Mode',key:'game_mode',time:1796555940,id:'demo',depth:3}];
     if(n==='health_readings')return {cpu:8,gpu:14,ram:55,available:14.5,total:32,
       temperatures:[{name:'Processor',degrees:41},{name:'Graphics card',degrees:36}]};
     if(n==='health_devices')return {problems:[],missing:[]};

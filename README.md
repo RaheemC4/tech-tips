@@ -8,6 +8,9 @@ https://github.com/user-attachments/assets/dccfef6c-92e5-499a-952a-760e83c340f6
 
 *32-second tour with sample data. Search at 0:06, customise a preset at 0:09, follow driver updates at 0:13 and try Undo at 0:26. Progress is condensed.*
 
+> [!CAUTION]
+> Tech Lounge Tweaks is unsigned. The bundled Driver Booster and TreeSize executables have been modified and their publisher signatures are invalid. Their safety and licences have not been verified. Read the [bundle notes](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) and investigate any security warnings before installing.
+
 ## Set up your PC
 
 1. **Install.** Extract the ZIP and run `TechLoungeTweaks-Setup.exe`. Keep the suggested location, use **Browse** to choose a drive or type the exact folder. Setup checks the space available before you install. Updates use the same location. The dashboard uses Microsoft Edge WebView2 and requests administrator access for system changes.
@@ -35,6 +38,9 @@ The layout adapts to your window. When a list needs more space, use the arrows b
 | See why games lag during downloads | Run **Speed test**. Compare your idle delay with the delay during downloads and uploads. |
 | Set up a new PC | Browse **Apps** for browsers, runtimes and game clients. Check the app’s installation notes first. |
 | Repair Windows or tune graphics | Open **More tools** for Windows repair tools, BIOS information and the NVIDIA profile on supported PCs. |
+| Review changes after restarting | Choose **Overview → Undo changes**. Step back through up to 12 changes per supported switch, or review the latest saved changes together. |
+| See which tweaks have changed | Open **PC status → Monitor** for conflicts, evidence, competitive stability and game settings. |
+| Set a frame cap for one game | Choose **More tools → NVIDIA Profile → Driver settings** and browse for its executable. Check the profile name and number of applications before saving. |
 
 ## Update drivers together
 
