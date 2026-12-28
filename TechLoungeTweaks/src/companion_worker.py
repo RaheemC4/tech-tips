@@ -87,6 +87,9 @@ def select_plan(value):
 
 
 def execute(action, payload, emit):
+    if action == 'hardware-scan' and payload is None:
+        from hardware_reports import background
+        return background()
     if action == 'speed-servers':
         if payload is not None:
             raise ValueError('Server discovery does not accept custom addresses.')

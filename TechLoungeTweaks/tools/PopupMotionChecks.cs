@@ -105,12 +105,13 @@ static class PopupMotionChecks {
             }
         }
     }
-    static void Appearance(){
+    static void Appearance(bool menuOnly=false){
         using(var tray=new Tray(true))using(var menu=tray.CreateMenu()){
             bool invoked=false;
-            menu.Items.Add("Quick actions",null,(s,e)=>invoked=true).Tag="quick";
-            menu.Items.Add("Open app").Tag="open";menu.Items.Add(new ToolStripSeparator());menu.Items.Add("Exit companion").Tag="exit";
+            var inspect=tray.AddTrayItems(menu,()=>invoked=true);
             menu.Show(new Point(40,40));Pump(40);
+            Require(inspect.Text=="Hardware inspector"&&menu.Items.Count==8&&menu.Items[4].Text=="Recent connections"&&
+                menu.Items["InspectorOptions"].Text=="Inspector settings · MCP off","Hardware menu entries or MCP status missing");
             Require(menu.Region!=null&&!menu.Region.IsVisible(0,0),"Menu corners remained square");
             foreach(ToolStripItem item in menu.Items)if(!(item is ToolStripSeparator)){
                 Require(item.Bounds.Left==menu.ClientSize.Width-item.Bounds.Right,"Menu row has uneven horizontal gutters");
@@ -118,6 +119,7 @@ static class PopupMotionChecks {
                 Require(item.Width>=TextRenderer.MeasureText(item.Text,menu.Font).Width+reserve,"Menu clipped its icon/text padding");
             }
             menu.Items[0].Select();MenuAlignment(menu);CaptureMenu(menu,"tray-menu.png");Require(menu.Items[0].Selected,"Menu selection failed");menu.Items[0].PerformClick();Require(invoked,"Menu action failed");menu.Close();
+            if(menuOnly)return;
             var entries=new List<object>();for(int i=0;i<12;i++)entries.Add(new Dictionary<string,object>{{"id","fixture"+i},{"name","Temporary files "+i},{"human","225 MB"},{"bytes",225L*1024*1024},{"default",true}});
             tray.Jobs["scan"]=new Job{Result=new Dictionary<string,object>{{"items",entries.ToArray()}}};
             using(var popup=new Popup(tray)){
@@ -655,6 +657,11 @@ static class PopupMotionChecks {
     }
     [STAThread] static int Main(string[] args){
         try{PopupDpi.Enable();Application.EnableVisualStyles();
+            if(args.Length==2&&args[1]=="--menu-only"){
+                Appearance(true);
+                File.WriteAllText(args[0],"PASS: tray menu routes, MCP status, icon alignment, sizing and selection.");
+                return 0;
+            }
             navigationOnly=args.Length>1&&args[1]=="--navigation-only";
             HomeContinuity();
             if(navigationOnly){

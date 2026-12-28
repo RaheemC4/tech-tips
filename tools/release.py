@@ -326,6 +326,7 @@ def prepare(background_only=False):
     run([node, APP / 'tools/test-utility-fit-ui.js'], env=env)
     run([node, APP / 'tools/test-tuning-ui.js'], env=env)
     run([node, APP / 'tools/test-nv-centre.js'], env=dict(env, NC_PYTHON=sys.executable))
+    run([node, APP / 'tools/test-hardware-ui.js'], env=env)
     run([node, APP / 'tools/test-responsive-window-ui.js'], env=env)
     if background_only:
         print('DEFERRED: foreground native window and popup smoke tests (--background-only).', flush=True)

@@ -34,7 +34,7 @@ const assert=require('assert');
  assert.deepStrictEqual(names,['Home','Tweaks','Presets','System Info','Disk Cleanup','Drivers','Networking','Install Apps','System Restore','More tools','Settings']);
  await page.click('[data-nav="More tools"]');
  assert.deepStrictEqual(await page.locator('[data-tool-page]').evaluateAll(es=>es.map(e=>e.dataset.toolPage)),
-   ['Extra Tools','Debloat & Customization','Boot Optimizer','BIOS Info','NVIDIA Profile','Defender','Resources','Virtual Machines']);
+   ['Extra Tools','Debloat & Customization','Boot Optimizer','BIOS Info','Hardware Inspector','NVIDIA Profile','Defender','Resources','Virtual Machines']);
  assert(await page.locator('#navlist').evaluate(e=>e.scrollHeight<=e.clientHeight+1));
  await page.locator('[data-nav="Home"]').focus();await page.keyboard.press('Enter');
  assert.strictEqual(await page.locator('#ptitle').innerText(),'Overview');

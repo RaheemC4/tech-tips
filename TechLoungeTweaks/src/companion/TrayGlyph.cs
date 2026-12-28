@@ -7,7 +7,7 @@ namespace TechLounge {
 // Use the slider mark even at notification-area sizes.
 static class TrayGlyph {
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
-    public static Icon Create(Color accent,bool active,bool light) {
+    public static Icon Create(Color accent,bool active,bool light,bool issue=false) {
         using(var bitmap=new Bitmap(32,32)) {
             using(var g=Graphics.FromImage(bitmap)) {
                 g.Clear(Color.Transparent);g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -20,6 +20,10 @@ static class TrayGlyph {
                         g.DrawLine(pen,7,y,25,y);
                         g.FillEllipse(Brushes.White,(i==0?12:i==1?21:10)-3,y-3,6,6);
                     }
+                }
+                if(issue) {
+                    g.FillEllipse(Brushes.MidnightBlue,19,0,13,13);
+                    g.FillEllipse(Brushes.Orange,21,2,9,9);
                 }
             }
             IntPtr handle=bitmap.GetHicon();

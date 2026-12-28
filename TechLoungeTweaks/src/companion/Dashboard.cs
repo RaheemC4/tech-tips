@@ -32,8 +32,9 @@ static class Dashboard {
         return IntPtr.Zero;
     }
 
-    internal static ProcessStartInfo Launch(string exe,bool updates) {
-        return new ProcessStartInfo(exe,updates?"--updates":""){
+    internal static ProcessStartInfo Launch(string exe,bool updates,bool inspect=false,string view="Devices") {
+        string route=view=="History"?"--inspect --history":view=="Settings"?"--inspect --settings":"--inspect";
+        return new ProcessStartInfo(exe,inspect?route:updates?"--updates":""){
             UseShellExecute=true,Verb="runas",WorkingDirectory=Path.GetDirectoryName(exe)
         };
     }
@@ -41,7 +42,8 @@ static class Dashboard {
     static bool requesting;
     static Process pending;
     static readonly Stopwatch elapsed=new Stopwatch();
-    internal static bool Open(string folder,bool updates=false,Action starting=null) {
+    internal static bool Open(string folder,bool updates=false,Action starting=null,bool inspect=false,
+                              string view="Devices",System.Threading.EventWaitHandle signal=null) {
         if(requesting)return false;
         string exe=Path.Combine(folder,"TechLoungeTweaks.exe");
         IntPtr window=updates?IntPtr.Zero:Find(exe);
@@ -55,6 +57,7 @@ static class Dashboard {
             pending=null;
         }
         if(window!=IntPtr.Zero) {
+            if(inspect && signal!=null)signal.Set();
             if(IsIconic(window))ShowWindowAsync(window,9); // SW_RESTORE
             var popup=GetLastActivePopup(window);
             TrayShell.SetForegroundWindow(TrayShell.IsWindowVisible(popup)?popup:window);
@@ -63,7 +66,7 @@ static class Dashboard {
         requesting=true;
         try {
             if(starting!=null)starting();
-            pending=Process.Start(Launch(exe,updates));
+            pending=Process.Start(Launch(exe,updates,inspect,view));
             elapsed.Restart();
             return pending!=null;
         } catch(Win32Exception error) {

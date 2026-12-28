@@ -214,6 +214,9 @@ sealed class Tray : ApplicationContext {
     readonly System.Threading.Timer updateTimer;
     readonly DriverWatch driverWatch;
     readonly PlayWatch playWatch;
+    readonly HardwareWatch hardwareWatch;
+    readonly EventWaitHandle inspectNow,inspectHistory,inspectSettings;
+    bool hardwareIssue,iconIssue;
     DateTime nextToolCheck;
     DriverBanner driverBanner;
     internal DriverStatus? AutomaticDrivers {get;private set;}
@@ -241,10 +244,18 @@ sealed class Tray : ApplicationContext {
                 count+(count==1?" saved tweak differs.":" saved tweaks differ.")+" Open PC status > Monitor to review. No changes made.",ToolTipIcon.Info);
         }));
         menu=CreateMenu();
-        menu.Items.Add("Quick actions",null,(s,e)=>ShowPopup()).Tag="quick";
-        menu.Items.Add("Open app",null,(s,e)=>OpenApp()).Tag="open";
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit companion",null,(s,e)=>ExitAll()).Tag="exit";
+        var inspect=AddTrayItems(menu,()=>ShowPopup());
+        inspectNow=Notification("InspectNow",EventResetMode.AutoReset);
+        inspectHistory=Notification("InspectHistory",EventResetMode.AutoReset);
+        inspectSettings=Notification("InspectSettings",EventResetMode.AutoReset);
+        hardwareWatch=new HardwareWatch((issues,alerts)=>Post(()=>{
+            if(disposed||exiting)return;
+            hardwareIssue=issues>0;
+            UpdateIcon(iconActive);
+            inspect.Text=issues<0?"Hardware inspector · check monitoring":issues==0?"Hardware inspector":"Hardware inspector · "+issues+" to review";
+            if(alerts>0)icon.ShowBalloonTip(5000,"Hardware inspector",
+                "New hardware issues or possible drive dropouts. Open the inspector to review.",ToolTipIcon.Info);
+        }));
         quit=new EventWaitHandle(false,EventResetMode.AutoReset,"Local\\TechLoungeQuit-"+Program.Sid);
         quitWait=ThreadPool.RegisterWaitForSingleObject(quit,(s,t)=>Post(()=>ExitThread()),null,-1,true);
         // Installer maintenance must stop just the tray. Only the user's
@@ -370,6 +381,20 @@ sealed class Tray : ApplicationContext {
         var colors=new Dictionary<string,string>{{"blue","#2f7dff"},{"blurple","#5865f2"},{"purple","#8b5cf6"},{"red","#ff2d6b"},{"green","#16c98a"},{"cyan","#12b6cf"}};
         string name=Program.Setting("Theme","blue"); Accent=ColorTranslator.FromHtml(colors.ContainsKey(name)?colors[name]:colors["blue"]);
     }
+    internal ToolStripItem AddTrayItems(ContextMenuStrip choices,Action quick){
+        choices.Items.Add("Quick actions",null,(s,e)=>quick()).Tag="quick";
+        choices.Items.Add("Open app",null,(s,e)=>OpenApp()).Tag="open";
+        choices.Items.Add(new ToolStripSeparator());
+        var inspect=choices.Items.Add("Hardware inspector",null,(s,e)=>OpenApp(false,true));
+        inspect.Tag="gpu";
+        choices.Items.Add("Recent connections",null,(s,e)=>OpenApp(false,true,"History")).Tag="restore";
+        var settings=choices.Items.Add("Inspector settings",null,(s,e)=>OpenApp(false,true,"Settings"));
+        settings.Name="InspectorOptions";
+        settings.Tag="more";
+        choices.Items.Add(new ToolStripSeparator());
+        choices.Items.Add("Exit companion",null,(s,e)=>ExitAll()).Tag="exit";
+        return inspect;
+    }
     public ContextMenuStrip CreateMenu(){
         var choices=new ThemeMenu{ForeColor=Color.FromArgb(242,244,248),ShowImageMargin=false};
         choices.Opening+=(s,e)=>{
@@ -377,6 +402,8 @@ sealed class Tray : ApplicationContext {
             choices.BackColor=Color.FromArgb(23,30,46);
             choices.Renderer=new ThemeMenuRenderer(Accent,scale);
             choices.SizeGutters(scale);
+            var inspector=choices.Items["InspectorOptions"];
+            if(inspector!=null)inspector.Text="Inspector settings · MCP "+(!Preview&&Program.Setting("Hardwaremcp","0")=="1"?"on":"off");
             int width=(int)Math.Round(194*scale);
             foreach(ToolStripItem item in choices.Items)if(item.Available&&!(item is ToolStripSeparator))width=Math.Max(width,TextRenderer.MeasureText(item.Text,choices.Font).Width+(int)Math.Round((item.Tag is string?64:48)*scale));
             foreach(ToolStripItem item in choices.Items){item.AutoSize=false;item.Margin=Padding.Empty;item.Padding=Padding.Empty;item.Size=new Size(width,(int)Math.Round((item is ToolStripSeparator?9:35)*scale));}
@@ -391,8 +418,9 @@ sealed class Tray : ApplicationContext {
     public void UpdateIcon(bool active){
         if(icon==null||disposed)return;
         bool light=TrayGlyph.LightTaskbar();
-        if(trayImage!=null&&iconActive==active&&iconLight==light&&iconAccent==Accent)return;
-        var next=TrayGlyph.Create(Accent,active,light);
+        if(trayImage!=null&&iconActive==active&&iconLight==light&&iconAccent==Accent&&iconIssue==hardwareIssue)return;
+        var next=TrayGlyph.Create(Accent,active,light,hardwareIssue);
+        iconIssue=hardwareIssue;
         var previous=trayImage;icon.Icon=next;trayImage=next;if(previous!=null)previous.Dispose();
         iconActive=active;iconLight=light;iconAccent=Accent;
     }
@@ -430,13 +458,13 @@ sealed class Tray : ApplicationContext {
         Window=new Popup(this,drivers);
         Window.Show();
     }
-    public async void OpenApp(bool updates=false){
+    public async void OpenApp(bool updates=false,bool inspect=false,string view="Devices"){
         if(exiting || Preview)return;
         var popup=Window;
         try{
             bool started=Dashboard.Open(Program.Here,updates,()=>{
                 if(popup!=null&&!popup.IsDisposed)popup.ShowOpening(true);
-            });
+            },inspect,view,view=="History"?inspectHistory:view=="Settings"?inspectSettings:inspectNow);
             if(popup==null||popup.IsDisposed)return;
             // Losing focus normally dismisses this popup as soon as Windows
             // displays the dashboard. Bound the wait if the launch stalls.
@@ -608,12 +636,13 @@ sealed class Tray : ApplicationContext {
         disposed=true;
         if(disposing){
             if(updateTimer!=null)updateTimer.Dispose();
+            if(hardwareWatch!=null)hardwareWatch.Dispose();
             if(playWatch!=null)playWatch.Dispose();
             if(driverWatch!=null)driverWatch.Dispose();
             if(driverBanner!=null)driverBanner.Dispose();
             foreach(var wait in new[]{quitWait,applyWait,reopenWait,availableWait,driverWait})if(wait!=null)wait.Unregister(null);
             if(exitWindows!=null)exitWindows.Reset();
-            foreach(var handle in new[]{quit,exitWindows,apply,reopen,applyFailed,available,driverClick})if(handle!=null)handle.Dispose();
+            foreach(var handle in new[]{quit,exitWindows,apply,reopen,applyFailed,available,driverClick,inspectNow,inspectHistory,inspectSettings})if(handle!=null)handle.Dispose();
             if(icon!=null){SystemEvents.UserPreferenceChanged-=DesktopAppearanceChanged;icon.Visible=false;icon.Dispose();}
             if(menu!=null)menu.Dispose();
             if(trayImage!=null)trayImage.Dispose();

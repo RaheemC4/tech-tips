@@ -2,6 +2,7 @@
 
 // Lucide icons, see Lucide-LICENSE.txt.
 Object.assign(ICONS, {
+  'circuit':'<rect x="3" y="3" width="18" height="18" rx="3"/><rect x="7" y="7" width="5" height="5" rx="1"/><path d="M16 7v5M7 16h10"/>',
   'clock':'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   'layout-grid':'<rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" /><rect width="7" height="7" x="14" y="14" rx="1" /><rect width="7" height="7" x="3" y="14" rx="1" />',
   'sliders-horizontal':'<path d="M10 5H3" /><path d="M12 19H3" /><path d="M14 3v4" /><path d="M16 17v4" /><path d="M21 12h-9" /><path d="M21 19h-5" /><path d="M21 5h-7" /><path d="M8 10v4" /><path d="M8 12H3" />',
@@ -42,6 +43,7 @@ const tools = [
   ['Debloat & Customization','Debloat & Customization','sliders-horizontal','Choose Windows features and apps to remove'],
   ['Boot Optimizer','Boot Optimizer','zap','Preview startup and shutdown changes'],
   ['BIOS Info','BIOS Info','cpu','Check firmware, Secure Boot and TPM'],
+  ['Hardware Inspector','Hardware inspector','circuit','Inspect USB, PCIe, drives and display links'],
   ['NVIDIA Profile','NVIDIA Control Centre','gpu','Game profiles, G-SYNC, DLSS, HDR and benchmarks'],
   ['Defender','Windows Defender','shield','Check protection and security settings'],
   ['Resources','Windows setup & repair','wrench','Windows edition, activation, file repair and disk checks'],
@@ -330,6 +332,7 @@ const taskWords = {
   Resources:'resources repair windows setup change windows version edition activation activate mas',
   'Extra Tools':'extra tools utilities',
   'Boot Optimizer':'edit startup settings shutdown',
+  'Hardware Inspector':'plugged hardware inspector usb nvme sata motherboard ports pcie lanes slow links ram memory monitor display hz refresh rate network drive health battery bluetooth dropouts device tree fleet',
   'BIOS Info':'firmware boot tpm'
 };
 function searchText(value){

@@ -26,22 +26,42 @@ def signal(name):
         ctypes.windll.kernel32.CloseHandle(handle)
 
 
-def watch_exit(close):
+def watch_exit(close, inspect=None):
     try:
         handle = _open('ExitWindows', 0x100000)  # SYNCHRONIZE
     except OSError:
         return False
 
+    # Share the blocking exit wait. There is no polling or additional worker for navigation.
+    handles = [handle]
+    views = [None]
+    if inspect is not None:
+        for signal_name, view in (('InspectNow', 'Devices'), ('InspectHistory', 'History'),
+                                  ('InspectSettings', 'Settings')):
+            try:
+                handles.append(_open(signal_name, 0x100000))
+                views.append(view)
+            except OSError:
+                continue  # Older companion or a tray that is already shutting down.
+
     def listen():
         kernel = ctypes.windll.kernel32
+        entries = (ctypes.c_void_p * len(handles))(*handles)
         try:
-            while kernel.WaitForSingleObject(handle, -1) == 0:
+            while True:
+                index = kernel.WaitForMultipleObjects(len(handles), entries, False, -1)
+                if index < 0 or index >= len(handles):
+                    break
+                if index:
+                    inspect(views[index])
+                    continue
                 close()
                 # The manual-reset event is shared by all open app windows.
                 while kernel.WaitForSingleObject(handle, 0) == 0:
                     time.sleep(.25)
         finally:
-            kernel.CloseHandle(handle)
+            for event in handles:
+                kernel.CloseHandle(event)
 
     threading.Thread(target=listen, name='Tray exit', daemon=True).start()
     return True

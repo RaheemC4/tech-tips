@@ -324,6 +324,15 @@ function showDashboard({profile,specs}){
    paintUpdates(updateLast);
  });
  await p.screenshot({path:D+'restart.png'});
-  await b.close();
-  console.log('screenshots written to docs/');
+  await p.evaluate(data=>{
+   const read=window.api;
+   window.api=(name,...args)=>name==='hardware'?Promise.resolve(data):read(name,...args);
+   closeUpdates();document.activeElement?.blur();show('Hardware Inspector');
+ },require('./hardware-fixture'));
+ await p.waitForSelector('#hwDetail h3');
+ await p.waitForTimeout(430);await p.screenshot({path:D+'hardware.png'});
+ await p.click('[data-hwtab=History]');
+ await p.waitForTimeout(350);await p.screenshot({path:D+'hardware-history.png'});
+ await b.close();
+ console.log('screenshots written to docs/');
 })();

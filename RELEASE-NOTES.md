@@ -1,8 +1,15 @@
 ## Tech Lounge Tweaks for Windows 11
 
-Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeTweaks-Setup.exe**. Existing installations with the current tray updater can use **… → Updates → Check now**. [Watch the 32-second tour](https://github.com/RaheemC4/tech-tips#readme).
+Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeTweaks-Setup.exe**. Existing installations with the current tray updater can use **… → Updates → Check now**. [Watch the 48-second 4K tour](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4).
 
 ## What’s new
+
+- **Hardware inspector** is available from More tools, System info, Ctrl + K and the tray menu. Compare USB, PCIe, NVMe, SATA, display, memory and network links. Check battery readings, drive health, unused ports and missing drivers where available.
+- **Board and Tree** show how devices connect. **History** records observed connections, link changes and possible drive dropouts. **Leftovers** lists remembered hardware and packages with no direct device match.
+- **Monitoring is optional.** Enable change-driven scans, an issue indicator and notifications in the tray or use manual scans. Right-click the tray icon to see recent connections or check MCP status. Export JSON, CSV or Markdown, compare summaries in a shared folder or enable local read-only MCP. No extra service is installed.
+- The updated **4K tour** shows the inspector from 0:18, including USB speed checks, PCIe connections and drive history.
+
+## Earlier improvements
 
 - **More tools → NVIDIA Control Centre** brings game discovery, profile comparison, selective .nip exchange, settings search and 12-edit history together. Save a reference to compare after a driver update.
 - **Review before saving.** The old global import has been replaced. General presets and updates preserve NVIDIA driver profiles. Balanced leaves frame caps, sync, DLSS and HDR alone. Linked settings and conflicts appear before saving.

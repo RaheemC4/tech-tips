@@ -7,6 +7,10 @@ build used - only the presentation layer changed.
 
 import sys
 
+if __name__ == "__main__" and sys.argv[1:2] == ["--hardware"]:
+    from hardware_access import entry
+    sys.exit(entry(sys.argv[2:]))
+
 # The tray starts the same executable for short, windowless jobs. Let each
 # worker load only the modules it needs, before importing the desktop host.
 if __name__ == "__main__" and sys.argv[1:2] == ["--companion-worker"]:
@@ -175,6 +179,8 @@ class Api:
             winreg.SetValueEx(key, 'ReduceMotion', 0, winreg.REG_SZ, '1' if quiet else '0')
 
     def __init__(self):
+        self._hardware = None
+        self._close_in_progress = False
         self._updates = UpdateManager()
         self._cache_review = None
         self._cache_lock = threading.Lock()
@@ -376,6 +382,8 @@ class Api:
                             time.sleep(delay / 1000)
                     except Exception:
                         pass
+                if getattr(self, '_hardware', None):
+                    self._hardware.close()
                 self._shutdown_complete=True
                 if getattr(self, '_updates', None):
                     self._updates.stop_automatic()
@@ -445,6 +453,23 @@ class Api:
             return health_readings.snapshot()
         except (OSError, ValueError):
             return None
+
+    def hardware(self, action, key='', value=None):
+        from hardware_session import Session
+        with self._cache_lock:
+            if self._close_in_progress:
+                return {'error':'The dashboard is closing.'}
+            if self._hardware is None:
+                self._hardware = Session()
+        try:
+            return self._hardware.run(self, action, key, value)
+        except ValueError as exc:
+            return {'error':str(exc)}
+        except FileExistsError:
+            return {'error':'Choose a new file. Existing files are kept.'}
+        except Exception as exc:
+            log('Inspector read failed: ' + type(exc).__name__)
+            return {'error':'Windows could not finish this request. Check access and scan again.'}
 
     def health_devices(self):
         # Read only the local status. Refreshing the driver's full inventory
@@ -730,6 +755,8 @@ class Api:
             "specs": specs,
             "scanning": True,
             "open_updates": "--updates" in sys.argv,
+            "open_hardware": "--inspect" in sys.argv,
+            "hardware_view": "History" if "--history" in sys.argv else "Settings" if "--settings" in sys.argv else "Devices",
             "theme": self.companion_theme(),
             "preferences": startup_summary.preferences(),
         }
@@ -2584,7 +2611,7 @@ def _show_dashboard(address):
         api._native_frame = NativeFrame(window.native.Handle.ToInt64())
         centre_window(window)
         if api._updates.install_root:
-            companion_signals.watch_exit(api._exit_from_tray)
+            companion_signals.watch_exit(api._exit_from_tray, lambda view: api._emit('hardware_open', view))
     window.events.before_show += prepare_native_window
     window.events.closing += api._on_closing
     log("window created")

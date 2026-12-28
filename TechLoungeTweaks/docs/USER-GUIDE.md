@@ -155,9 +155,11 @@ The tray uses a private copy of Inter, the same typeface as the desktop app. The
 
 ![Tray GPU drivers with preview data](tray-drivers.png)
 ![Checking for a driver update with preview data](tray-drivers-refresh.png)
-![Tray menu](tray-menu.png)
+![Tray menu with Hardware inspector, recent connections and MCP status](tray-menu.png)
 ![Tray cleanup layout with preview data](tray-cleanup.png)
 ![Tray cleanup result with preview data](tray-result.png)
+
+Right-click the tray icon to scan with **Hardware inspector**, review **Recent connections** or open **Inspector settings**. Monitoring and agent access are optional.
 
 The tray opens at the Windows display scale. The tabs slide between tools and the window grows upwards to make room for longer lists. **Reduce motion** turns off the transitions. Choose **… → Updates** to check the installed app version, view the latest result or choose **Check now** without opening the dashboard. An active task can queue the check. The dashboard bell also shows bundled tools. The menu hides **Open app** whenever the same button is already visible below.
 
@@ -205,7 +207,7 @@ server-owned category IDs and skips symbolic links/junctions and protected app f
 
 [![Tech Lounge Tweaks video preview](https://raw.githubusercontent.com/RaheemC4/tech-tips/main/docs/techlounge-feature-tour-poster.png)](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
 
-[Watch the 32-second tour in the README](https://github.com/RaheemC4/tech-tips#readme) or [download the 4K video](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4). See how to find a tweak, keep your Start pins, follow a driver update and undo a setting. The tour uses the dashboard with sample data, condensed progress and an original soundtrack.
+[Watch the 48-second tour in the README](https://github.com/RaheemC4/tech-tips#readme) or [download the 4K video](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4). See how to find a tweak, keep your Start pins, follow a driver update, identify a slow USB link, trace a PCIe connection, check drive history and undo a setting. The tour uses the dashboard with sample data, condensed progress and an original soundtrack.
 
 Rapid floating-tool drags retain movements that arrive while the host is catching up.
 
@@ -568,6 +570,63 @@ You can leave the page and return without interrupting the test.
 The final grade measures the extra delay when your connection is busy.
 Expand **Added latency (ms)** for the thresholds or select a **?** for more
 detail. Check the activity results for calls, streaming and gaming.
+
+### Hardware inspector
+
+Open **More tools → Hardware inspector** or select **Hardware inspector** in **System info**. Right-click the tray icon for **Hardware inspector**, **Recent connections** or **Inspector settings**. The settings entry shows MCP status. When monitoring is on, an amber dot marks issues and the menu gives the count. The shortcuts reuse the open dashboard when available. **Ctrl + K** finds the inspector by name or by terms such as “USB” and “NVMe”. You can also launch the versioned dashboard executable with `--inspect`.
+
+![Hardware connections with a USB link selected](hardware.png)
+
+**Check a connection**
+
+1. Choose **Slower links**, **Missing drivers** or **Other issues**. Select a result for its readings and suggested checks. **Devices** returns to the normal list. Turn on **System nodes** to include lower-level and software entries. Counts refer to reported nodes. One peripheral can create several.
+2. Search by model, class or connection. The connection menu also lets you choose a device type. Try `kind:monitor` or combine filters such as `bus:usb is:slow speed:<5g`. Use `g` for Gbps or `m` for Mbps. The speed filter compares reported signalling rates, including aggregate raw PCIe rates. A missing rate stays unknown. **Cards** changes the layout. Navigate between views with **Alt + Left** and **Alt + Right** or the mouse side buttons. **Ctrl + ,** opens the inspector settings.
+3. Use **Tree** to follow parents and **Board** to choose memory or PCIe parts. The drawing is a logical layout. Windows may not report physical position, CPU versus chipset routing, an empty M.2 or SATA socket, or shared lane rules. Check the motherboard manual before moving hardware. Free USB ports are logical hub entries and may share a socket.
+4. **Scan** or **F5** reads the hardware again. Recent results can be reused for ten seconds when returning to the page. An open inspector listens for Windows device changes. A change to a cable, display mode or network speed may need a manual scan.
+5. **Rename** saves a nickname on this PC. Save an empty name to clear it. **Search online** previews the device name and, where available, a vendor and product code. Choose a search provider or use DeviceHunt for the product code alone. Searches use Brave when it is the default HTTPS browser. Check for personal information before continuing.
+
+**How to read the results**
+
+- USB reports the speed class Windows confirms, including lower bounds such as 10 Gbps+. Requested current is the device’s configuration limit. A cable’s rating and actual power draw may be unknown.
+- PCIe shows generation and negotiated lanes. Link speed can change at idle. Display comparisons use modes available at the current resolution. A higher refresh rate at a lower resolution won’t trigger a warning.
+- Memory uses firmware-reported configured and rated speeds. An XMP or EXPO suggestion does not prove a profile exists. The theoretical bandwidth figure is for a 64-bit channel.
+- Drive health, temperature, hours, wear, SATA rates, Wi-Fi signal, Bluetooth charge and adapter capabilities depend on driver support and permissions. A blank maximum indicates missing evidence. The app does not perform a write benchmark.
+- **Safe eject** appears for mapped USB disks. Close all files first. Confirm the request and wait for Windows to finish. A changed, shared, boot or system drive or a refusal from Windows stops the request. There is no forced dismount.
+- **Leftovers** shows remembered devices, offline Bluetooth pairings where available, and third-party INF packages without a direct PnP match. An unused-looking package may support an extension or recovery. Review hidden devices in Device Manager. No package removal runs from this page.
+
+**History and alerts**
+
+![Connection history showing a change of speed and a possible drive dropout](hardware-history.png)
+
+A storage device seen disconnecting and returning within 60 seconds is a possible dropout. A deliberate unplug can look the same. Rapid changes between scans, sleep and time with the companion closed may leave gaps. **Settings → Watch in the tray** enables scans after Windows device changes. **Notify me** enables alerts for new issues and possible dropouts. The tray groups bursts and defers scans while a recognised game is active when game deferral is on. These options start off.
+
+Local history keeps up to 2,000 events for 30 days, pruned on the next scan. The most recent baseline and up to 500 local names are stored alongside it in `%LOCALAPPDATA%\TechLoungeTweaks\hardware.json`. There is no separate service. Turn off tray monitoring, close the dashboard and exit the companion before removing that file to clear the history and names.
+
+**Reports and Fleet**
+
+**Export** writes a new JSON, CSV or Markdown file with the entire scan, including system nodes and local names. The JSON contains structured device data and scan warnings. Review any detailed report for private model names or custom labels before sending it to anyone.
+
+In **Fleet**, select **Share this scan**, use a distinct label for each PC and choose a trusted folder. This writes the label, timestamp, counts and a partial-results flag. Repeating the label updates its file. On another PC, use **Read folder** and select the same folder. The inspector reads up to 500 compatible summaries, with the highest issue count first. These are snapshots. Refresh them explicitly. Nothing is automatically uploaded.
+
+**Local command and MCP**
+
+For the default installation, run the following in PowerShell as your usual Windows user. Substitute your chosen installation directory if necessary. The windowless executable sends output to a pipe or file.
+
+```powershell
+$root = Join-Path $env:LOCALAPPDATA 'Programs\TechLoungeTweaks'
+$version = (Get-Content -LiteralPath (Join-Path $root 'current.txt') -Raw).Trim()
+$dashboard = Join-Path $root "versions\$version\TechLoungeTweaks.exe"
+& $dashboard --hardware issues json | Out-String
+& $dashboard --hardware list csv | Set-Content -LiteralPath '.\hardware.csv' -Encoding utf8
+```
+
+Use `list` for all nodes or `issues` for flagged devices. Supported formats are `json`, `csv` and `md`. For a source checkout use `python src/main.py --hardware list json` in the app build environment.
+
+For local agent access, enable **Settings → Read-only MCP** inside the inspector. In a trusted client, set the command to the resolved dashboard path and pass `--hardware` and `mcp` as separate arguments. The two tools are `hardware_list` and `hardware_issues`. They return a fresh local report over standard input and output. They cannot change settings, eject drives or import paths. The client decides what it does with the returned data. Disable MCP to reject new calls and close the client to end the process. Refresh the versioned path after an app update.
+
+For shell-based assistants, see the [read-only hardware skill](techlounge-hardware/SKILL.md). It is an optional file. The installer does not change your agent configuration.
+
+The feature was independently implemented using Windows APIs, inspired by [Plugged](https://github.com/TriptoAfsin/plugged). It does not bundle Plugged.
 
 ### System information
 

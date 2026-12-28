@@ -46,7 +46,8 @@ const NET=[
      const a=tile.getBoundingClientRect(), b=tile.querySelector('svg').getBoundingClientRect();
      return Math.max(Math.abs(a.x+a.width/2-b.x-b.width/2),Math.abs(a.y+a.height/2-b.y-b.height/2));
    }));
-   assert.equal(centres.length,8);
+   assert.strictEqual(centres.length,9);
+   assert.strictEqual(await page.locator('.tool-directory [data-tool-page="Hardware Inspector"] .utility-icon svg').count(),1);
    assert(centres.every(offset=>offset<0.6),JSON.stringify(centres));
    await page.evaluate(()=>show('NVIDIA Profile'));await page.waitForSelector('.nvrow');
    assert.strictEqual(await page.locator('.nvrow').count(),10);

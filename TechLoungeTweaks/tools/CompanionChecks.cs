@@ -47,7 +47,7 @@ static class CompanionChecks {
         try {CheckPlayWatch();CheckSpeedHistory();CheckRestoreHistory();CheckTempNotice();CheckDashboardLaunch();CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
         Application.EnableVisualStyles();int code=1;var watch=Stopwatch.StartNew();
         using(var tray=new Tray(false,connectToShell:false))using(var timer=new Timer{Interval=100}){
-            foreach(string field in new[]{"icon","quit","apply","reopen","exitWindows","updateTimer","driverWatch"})
+            foreach(string field in new[]{"icon","quit","apply","reopen","exitWindows","updateTimer","driverWatch","hardwareWatch"})
                 if(typeof(Tray).GetField(field,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(tray)!=null)
                     throw new Exception("Background check attached to "+field);
             tray.Run("plans",null,false);
@@ -168,6 +168,16 @@ static class CompanionChecks {
     static void CheckDashboardLaunch(){
         var file=Path.Combine(Program.Here,"TechLoungeTweaks.exe");
         var launch=Dashboard.Launch(file,false);
+        if(Dashboard.Launch(file,false,true).Arguments!="--inspect")
+            throw new Exception("Hardware inspector launch lost its route");
+        if(Dashboard.Launch(file,false,true,"History").Arguments!="--inspect --history" ||
+           Dashboard.Launch(file,false,true,"Settings").Arguments!="--inspect --settings" ||
+           Dashboard.Launch(file,false,true,"--other").Arguments!="--inspect")throw new Exception("Inspector routes");
+        HardwareWatch.Callback handler=(a,b,c,d,e)=>0;
+        var handle=HardwareWatch.Subscribe(handler);
+        if(handle==IntPtr.Zero)throw new Exception("PnP notification registration failed");
+        HardwareWatch.Unsubscribe(handle);
+        GC.KeepAlive(handler);
         if(launch.FileName!=file || launch.Arguments!="" || launch.WorkingDirectory!=Program.Here ||
            !launch.UseShellExecute || launch.Verb!="runas" || Dashboard.Launch(file,true).Arguments!="--updates")
             throw new Exception("Dashboard launch must request Windows permission directly");
@@ -315,6 +325,9 @@ static class CompanionChecks {
     static void CheckThemeIcons(){
         foreach(string hex in new[]{"#2f7dff","#5865f2","#8b5cf6","#ff2d6b","#16c98a","#12b6cf"}){
             var accent=ColorTranslator.FromHtml(hex);
+            using(var issue=TrayGlyph.Create(accent,true,false,true))using(var bitmap=issue.ToBitmap()){
+                if(bitmap.GetPixel(25,6).ToArgb()!=Color.Orange.ToArgb())throw new Exception("Missing hardware issue marker");
+            }
             using(var icon=TrayGlyph.Create(accent,true,false))using(var bitmap=icon.ToBitmap()){
                 if(bitmap.GetPixel(4,16).ToArgb()!=accent.ToArgb())throw new Exception("Active tray icon did not retain theme colour "+hex);
             }

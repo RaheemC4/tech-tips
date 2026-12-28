@@ -1,12 +1,12 @@
 # Tech Lounge Tweaks
 
-Set up Windows 11, check drivers and free up space from one dashboard. Press **Ctrl + K** to go straight to a setting, or review the **Recommended** preset and leave out the changes you don’t want.
+Set up Windows 11, inspect hardware connections, check drivers and free up space from one dashboard. Press **Ctrl + K** to go straight to a setting, or review the **Recommended** preset and leave out the changes you don’t want.
 
 **[Download for Windows 11 x64](https://github.com/RaheemC4/tech-tips/releases/latest/download/TechLoungeTweaks.zip)** · [User guide](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) · [What’s new](https://github.com/RaheemC4/tech-tips/blob/main/RELEASE-NOTES.md) · [4K video](https://github.com/RaheemC4/tech-tips/raw/refs/heads/main/docs/techlounge-feature-tour.mp4)
 
-https://github.com/user-attachments/assets/dccfef6c-92e5-499a-952a-760e83c340f6
+[![Watch the 48-second Tech Lounge Tweaks tour](docs/techlounge-feature-tour-poster.png)](docs/techlounge-feature-tour.mp4)
 
-*32-second tour with sample data. Search at 0:06, customise a preset at 0:09, follow driver updates at 0:13 and try Undo at 0:26. Progress is condensed.*
+*48-second tour with sample data. Search at 0:06, customise a preset at 0:09, follow driver updates at 0:13 and open Hardware inspector at 0:18. See connection history at 0:30 and Undo at 0:42. Progress is condensed.*
 
 > [!CAUTION]
 > Tech Lounge Tweaks is unsigned. The bundled Driver Booster and TreeSize executables have been modified and their publisher signatures are invalid. Their safety and licences have not been verified. Read the [bundle notes](https://github.com/RaheemC4/tech-tips/blob/main/docs/USER-GUIDE.md) and investigate any security warnings before installing.
@@ -34,6 +34,7 @@ The layout adapts to your window. When a list needs more space, use the arrows b
 | --- | --- |
 | Find a switch or an app | Press **Ctrl + K**, type “game mode”, “Steam” or “free up space”, then use the arrow keys and **Enter**. **Esc** closes search. |
 | Keep favourite settings close | Under **Tweaks**, pin up to six switches to **Overview**. |
+| Find a slow USB drive, display or PCIe link | Open **More tools → Hardware inspector** or press **Ctrl + K** and search for “USB”. |
 | Check memory or temperatures | Open **PC status**. Some PCs expose more sensors than others. MSI Afterburner is optional. |
 | See why games lag during downloads | Run **Speed test**. Compare your idle delay with the delay during downloads and uploads. |
 | Set up a new PC | Browse **Apps** for browsers, runtimes and game clients. Check the app’s installation notes first. |
@@ -41,6 +42,19 @@ The layout adapts to your window. When a list needs more space, use the arrows b
 | Review changes after restarting | Choose **Overview → Undo changes**. Step back through up to 12 changes per supported switch, or review the latest saved changes together. |
 | See which tweaks have changed | Open **PC status → Monitor** for conflicts, evidence, competitive stability and game settings. |
 | Set a frame cap for one game | Choose **More tools → NVIDIA Control Centre → Driver settings** and browse for its executable. Check the profile name and number of applications before saving. |
+
+## Hardware inspector
+
+An external SSD can be connected and still be running at USB 2 speeds. Open **More tools → Hardware inspector**, choose **Slower links** and select the drive. Compare the current link with the capability Windows reports, then try another port or cable and press **F5**. These are connection rates. They won’t predict how fast a file will copy.
+
+![Hardware inspector comparing current and maximum speeds, with a slower USB drive selected](docs/hardware.png)
+
+- **Devices** compares USB, PCIe, storage, memory, display and network readings. Search for a model or try `bus:usb is:slow`. Select **Free ports & slots** to see unused logical ports and firmware-reported slots. One physical socket can have multiple entries.
+- **Tree** and **Board** trace connections. A GPU can reduce its link speed while idle. Scan again under load before changing anything.
+- **History** shows observed changes over 30 days, including possible drive dropouts. **Leftovers** lists remembered devices and driver packages for review. The inspector never removes drivers.
+- **Settings** (Ctrl + ,) lets you opt into tray monitoring, notifications and read-only MCP access. An amber dot on the tray icon marks issues when monitoring is on. **Fleet** shares counts only when you choose a folder and a PC label. **Export** saves a detailed local report. Review it before sharing.
+
+The scan uses Windows directly. No separate inspector installation is required. Some drivers omit readings. See the [Hardware inspector guide](docs/USER-GUIDE.md#hardware-inspector) for limits, safe eject, exports, command-line use and the optional [agent skill](docs/techlounge-hardware/SKILL.md).
 
 ## NVIDIA Control Centre
 

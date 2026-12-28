@@ -60,6 +60,10 @@ def _decode(kind, raw):
     if kind in (18, 0x2012):  # STRING, STRING_LIST
         text = raw.decode('utf-16-le', errors='replace').rstrip('\0')
         return text if kind == 18 else [x.upper() for x in text.split('\0') if x]
+    if kind == 0x1003:  # DEVPROP_TYPE_BINARY
+        return raw
+    if kind in (3, 17) and len(raw) == 1:  # BYTE or BOOLEAN
+        return raw[0] if kind == 3 else bool(raw[0])
     if kind == 7 and len(raw) == 4:
         return int.from_bytes(raw, 'little')
     if kind == 16 and len(raw) == 8:
@@ -69,7 +73,7 @@ def _decode(kind, raw):
     return None
 
 
-def devices(*, include_disconnected=False):
+def devices(*, include_disconnected=False, extra_keys=None):
     """Internal records only. Never export device instance or hardware IDs to the UI."""
     api = _api()
     # A disconnected device can still depend on a package being removed.
@@ -91,14 +95,15 @@ def devices(*, include_disconnected=False):
             if key == 'HTREE\\ROOT\\0':
                 continue
             row = {'instance': key}
-            for field, prop in _KEYS.items():
+            keys = _KEYS if not extra_keys else {**_KEYS, **extra_keys(key)}
+            for field, prop in keys.items():
                 while not api.SetupDiGetDevicePropertyW(handle, byref(data), byref(prop), byref(kind),
                                                        buf, len(buf), byref(size), 0):
                     error = c.get_last_error()
                     if error == 122 and len(buf) < size.value <= 1048576:
                         buf = c.create_string_buffer(size.value)
                         continue
-                    if error not in (1168, 13):  # optional or invalid property
+                    if field in _KEYS and error not in (1168, 13):  # optional or invalid property
                         raise c.WinError(error)
                     break
                 else:
@@ -162,4 +167,3 @@ def grouped(rows):
         group = _GROUP.get(kind, 'Audio' if 'audio' in kind else 'System')
         result.append(dict(item, name=name, group=group, count=count))
     return sorted(result, key=lambda r: (r['group'] != 'Graphics', r['name'].casefold()))
-

@@ -232,7 +232,11 @@ function navigateHistory(direction) {
   if (H('searchDialog').open && direction<0) searchBack();
   else if (!document.querySelector('dialog[open], #modal.show')) history.go(direction);
 }
-window.addEventListener('popstate', e => { if (e.state?.tlPage) show(e.state.tlPage, false); });
+window.addEventListener('popstate', e => {
+  if(!e.state?.tlPage)return;
+  show(e.state.tlPage, false);
+  if(e.state.tlPage==='Hardware Inspector')Hardware.restore(e.state.hwView,e.state.hwFilter);
+});
 document.addEventListener('mouseup', e => {
   if (e.button === 3 || e.button === 4) { e.preventDefault(); navigateHistory(e.button === 3 ? -1 : 1); }
 });
@@ -254,6 +258,10 @@ function show(name, recordHistory = true) {
   // Reselecting an active workspace must not recreate its controls or live readings.
   if (previous === name && H('page-generic').classList.contains('show') &&
       ['Disk Cleanup','Networking','System Restore','System Info','Install Apps','More tools','Drivers','Extra Tools'].includes(name)) return;
+  if (previous==='Hardware Inspector') {
+    if (previous===name) return;
+    Hardware.leave();
+  }
   if (previous==='Drivers') deviceDrivers.hideMenu();
   STATE.page = name;
   if (document.body.classList.contains('launch-ready')) syncReadings();
@@ -267,6 +275,7 @@ function show(name, recordHistory = true) {
   const routes = {
     'More tools': pageTools, 'Extra Tools': pageUpdates,
     'Debloat & Customization': pageDebloat,
+    'Hardware Inspector': Hardware.open,
     'System Info': pageSysInfo, 'Disk Cleanup': pageClean,
     'Drivers': pageDrivers, 'NVIDIA Profile': pageNvProfile, 'Defender': pageDefender, 'Resources': pageRes,
     'Install Apps': pageApps, 'Virtual Machines': pageVirt,
@@ -672,7 +681,7 @@ let boot = async function boot() {
   if (THEMES.some(t => t[0] === sharedTheme)) {
     try { localStorage.setItem('tl-theme', sharedTheme); } catch (e) {}
   }
-  buildNav(); show('Home'); refreshCounts(); wireTips(); wireTheme();
+  buildNav(); show(info?.open_hardware?'Hardware Inspector':'Home'); refreshCounts(); wireTips(); wireTheme();
   buildQuick(); wireBulk();
   document.body.classList.add('launch-ready');
   document.body.classList.remove('booting', 'booting-slow');
@@ -683,7 +692,8 @@ let boot = async function boot() {
   if (STATE.page==='Home') { scanCleanup(); syncReadings(); }
   Lunar.status();
   if (typeof startUpdateMonitor === 'function') startUpdateMonitor();
-  if (info?.open_updates && typeof openUpdates === 'function') openUpdates();
+  if (info?.open_hardware && info.hardware_view) Hardware.restore(info.hardware_view);
+  else if (info?.open_updates && typeof openUpdates === 'function') openUpdates();
   if (info && info.scanning) {
     H('scoreNote').textContent = info.tweaks?.length ? 'Refreshing last checked results...' : 'Checking what is already applied...';
     if (!Object.keys(STATE.specs).length) renderSpecs({ Status: 'Reading hardware...' });
@@ -857,6 +867,7 @@ function specList(rows) {
 }
 function hardwareHeading(label) {
   return `<div class="utility-heading"><h3 id="hardwareSection">${textEscape(label)}</h3>
+    ${STATE.page==='System Info'?'<button class="btn ghost" id="inspectLinks" onclick="show(\'Hardware Inspector\')">Hardware inspector</button>':''}
     <button id="refreshHardware" class="btn ghost" onclick="refreshAll()">${svg('refresh-cw')} Refresh</button></div>`;
 }
 function readingHardware(busy) {
