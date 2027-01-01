@@ -77,11 +77,11 @@ Select the caches you want to clear. Review the names and sizes, then confirm wi
 
 Setup adds both commands to the desktop menu. Right-click an empty part of the desktop and choose **Show more options → Reduce Memory**. It sits directly below **Clear temporary files**. Installing the commands or applying Recommended runs neither action.
 
-Before requesting administrator permission, Tech Lounge shows the program to expect. Desktop Window Manager (DWM) runs under a separate Windows account, so trimming its memory requires permission. Select **Continue** to see the Windows prompt or **Cancel** to stop before any cleanup.
+Reduce Memory runs directly, including the first time after an update. Desktop Window Manager (DWM) runs under a separate Windows account. If Windows asks for administrator permission, choosing **No** cancels cleanup.
 
 - **Windows PowerShell** from **Microsoft** installs or updates the protected helper and sets up any enabled automatic checks. This can happen during installation or the first manual cleanup after a silent update. The Microsoft signature covers PowerShell itself.
 - **DwmCheck.exe** is the Tech Lounge Tweaks memory helper. Windows may show **Unknown publisher** because it is unsigned. Before manual cleanup, Tech Lounge checks its protected location and compares its SHA-256 digest with the bundled copy. A mismatch stops cleanup. Reopen Tech Lounge to restore the bundled version.
-- If you didn’t start the action, the program differs from the explanation or you are unsure, choose **No**. Background updates and scheduled memory checks never ask for approval. During uninstall, Windows may ask to run **DwmCheck.exe** to remove the helper and its task.
+- If you didn’t start the action, the program differs from the ones listed here or you are unsure, choose **No**. Background updates and scheduled memory checks never ask for approval. During uninstall, Windows may ask to run **DwmCheck.exe** to remove the helper and its task.
 
 Eligible apps have a visible or minimised window and belong to your account and session. The shell, Windows components, other users and inaccessible processes are skipped. The blue notice shows just the RAM freed. It shows **0 MB RAM freed** if available memory falls or increases by less than 1 MB. At 1,000 MB it switches to GB. Other activity can affect the measurement. For troubleshooting, the **LastMemoryResult** value under HKCU\Software\TechLoungeTweaks records both readings, the signed change in bytes, the DWM exit code and app counts.
 

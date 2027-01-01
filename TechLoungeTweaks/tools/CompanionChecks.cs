@@ -166,28 +166,22 @@ static class CompanionChecks {
             throw new Exception("A failure cannot claim a successful cleanup");
     }
 
-    static void CheckMemoryApproval(){
-        foreach(bool setup in new[]{true,false}){
-            var action=setup?ReduceMemory.Action.InstallAndTrim:ReduceMemory.Action.Trim;
-            foreach(var area in new[]{new Rectangle(-390,0,390,760),new Rectangle(0,0,1366,728),new Rectangle(0,0,3840,2160)}){
-                foreach(float dpi in new[]{1f,1.25f,1.5f,2f,3f}){
-                    using(var form=new MemoryApproval(action,dpi,area)){
-                        if(!area.Contains(form.Bounds) || form.Visible || form.DialogResult!=DialogResult.None ||
-                           form.AcceptButton.DialogResult!=DialogResult.OK || form.CancelButton.DialogResult!=DialogResult.Cancel)
-                            throw new Exception("Invalid memory confirmation layout or button behaviour");
-                        string text=form.AccessibleDescription;
-                        if(text.Contains("Windows PowerShell")!=setup || text.Contains("DwmCheck.exe")==setup ||
-                           text.Contains("Unknown publisher")==setup || text.Contains("Microsoft")!=setup)
-                            throw new Exception("Wrong elevation target described");
-                        using(var bitmap=new Bitmap(form.Width,form.Height))form.DrawToBitmap(bitmap,form.ClientRectangle);
-                        foreach(Control line in form.Controls){
-                            if(!form.ClientRectangle.Contains(line.Bounds))throw new Exception("Clipped confirmation control");
-                            foreach(Control other in form.Controls)
-                                if(other!=line && other.Bounds.IntersectsWith(line.Bounds))throw new Exception("Overlapping confirmation controls");
-                        }
-                    }
-                }
+    static void CheckMemoryLaunch(){
+        if(Assembly.GetExecutingAssembly().GetType("TechLounge.MemoryApproval")!=null)
+            throw new Exception("Unexpected second approval dialog in the desktop launcher");
+        string target=Path.Combine(MemoryNative.Folder(Program.Sid),"DwmCheck.exe");
+        foreach(bool elevated in new[]{true,false}){
+            foreach(var action in new[]{ReduceMemory.Action.Trim,ReduceMemory.Action.Remove}){
+                var start=ReduceMemory.HelperCommand(target,action,elevated);
+                if(start.FileName!=target || start.WorkingDirectory!=Path.GetDirectoryName(target) ||
+                   start.Arguments!=(action==ReduceMemory.Action.Trim?"--manual":"--remove") ||
+                   start.UseShellExecute==elevated || start.Verb!=(elevated?"":"runas") || !start.CreateNoWindow)
+                    throw new Exception("Unexpected memory helper command or elevation request");
             }
+            var provision=MemorySetup.Command("transfer.bin",new string('0',64),true,elevated);
+            if(provision.UseShellExecute==elevated || provision.Verb!=(elevated?"":"runas") ||
+               !provision.CreateNoWindow || provision.WindowStyle!=ProcessWindowStyle.Hidden)
+                throw new Exception("Unexpected manual provisioning prompt");
         }
         using(var original=Assembly.GetExecutingAssembly().GetManifestResourceStream("DwmHelper")){
             var bytes=new byte[original.Length];
@@ -202,7 +196,7 @@ static class CompanionChecks {
     }
 
     static void CheckMemory(){
-        CheckMemoryApproval();
+        CheckMemoryLaunch();
         foreach(bool silent in new[]{true,false})foreach(bool update in new[]{true,false}){
             if(!MemorySetup.CanProvision(true,silent,update) ||
                MemorySetup.CanProvision(false,silent,update)!=( !silent && !update))

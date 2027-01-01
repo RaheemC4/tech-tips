@@ -21,15 +21,20 @@ static class ReduceMemory {
         return (freed/1000000000.0).ToString("0.#")+" GB RAM freed";
     }
     internal enum Action { InstallAndTrim, Trim, Remove }
+    internal static ProcessStartInfo HelperCommand(string exe,Action action,bool elevated){
+        if(action!=Action.Trim && action!=Action.Remove)throw new ArgumentOutOfRangeException("action");
+        return new ProcessStartInfo(exe,action==Action.Remove?"--remove":"--manual"){
+            UseShellExecute=!elevated,Verb=elevated?"":"runas",WorkingDirectory=Path.GetDirectoryName(exe),
+            CreateNoWindow=true
+        };
+    }
     internal static int AdminAction(Action action){
         try{
             if(action==Action.InstallAndTrim)
                 return MemorySetup.Provision(true,MemorySetup.Elevated());
             if(action!=Action.Trim && action!=Action.Remove)return 87;
             string exe=MemoryNative.ProtectedExe(Program.Sid);
-            var start=new ProcessStartInfo(exe,action==Action.Remove?"--remove":"--manual"){
-                UseShellExecute=true,Verb="runas",WorkingDirectory=Path.GetDirectoryName(exe)
-            };
+            var start=HelperCommand(exe,action,MemorySetup.Elevated());
             // Keep the exact checked file read-only through launch. Uninstall must
             // also work with a previous version and let the helper retire itself.
             using(var file=action==Action.Trim?File.OpenRead(exe):null){
@@ -73,13 +78,9 @@ static class ReduceMemory {
         }
     }
     internal static int Run(){
-        // Choose once. A concurrent update must not change which program the
-        // user is about to be asked to approve. Sample only after they continue.
+        // Both first use and repeat clicks go straight to the fixed action.
+        // Windows handles any required consent. Never add a separate confirmation here.
         var action=MemorySetup.NeedsSetup(Program.Sid)?Action.InstallAndTrim:Action.Trim;
-        if(!MemorySetup.Elevated()){
-            using(var explanation=new MemoryApproval(action,PopupDpi.PointerScale(),Screen.FromPoint(Cursor.Position).WorkingArea))
-                if(explanation.ShowDialog()!=DialogResult.OK)return 1223;
-        }
         var start=MemoryNative.Sample();
         int dwm=AdminAction(action),apps=0,skipped=0;
         if(dwm==13){

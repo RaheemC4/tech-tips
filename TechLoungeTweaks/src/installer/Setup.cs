@@ -39,6 +39,7 @@ sealed class Installation:IDisposable {
     readonly string cache=Path.Combine(Path.GetTempPath(),"TechLoungeSetup-"+Guid.NewGuid().ToString("N"));
     volatile bool cancel;
     public bool Silent;
+    internal bool ExplainApproval {get{return !Silent && !update && !TechLounge.MemorySetup.Elevated();}}
     public volatile int Percent,Stage;
     public string Error,Warning;
     public int ExitCode=1223;

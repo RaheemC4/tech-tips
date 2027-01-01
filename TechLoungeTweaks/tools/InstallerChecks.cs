@@ -84,6 +84,17 @@ class InstallerChecks {
             var provision=assembly.GetType("TechLounge.MemorySetup",true).GetMethod("CanProvision",BindingFlags.NonPublic|BindingFlags.Static);
             if((bool)provision.Invoke(null,new object[]{false,true,true}) || !(bool)provision.Invoke(null,new object[]{true,true,true}))
                 throw new Exception("Silent update mishandled administrator rights");
+            var hint=type.GetProperty("ExplainApproval",BindingFlags.Instance|BindingFlags.NonPublic);
+            bool elevated;
+            using(var identity=System.Security.Principal.WindowsIdentity.GetCurrent())
+                elevated=new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+            foreach(bool update in new[]{true,false})foreach(bool silent in new[]{true,false}){
+                using(var runner=(IDisposable)Activator.CreateInstance(type,new object[]{root,update})){
+                    type.GetField("Silent").SetValue(runner,silent);
+                    if((bool)hint.GetValue(runner,null)!=(!update && !silent && !elevated))
+                        throw new Exception("Memory setup explanation disagrees with the approval requirement");
+                }
+            }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             ButtonPaint(assembly,root);

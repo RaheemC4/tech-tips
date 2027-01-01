@@ -4,7 +4,7 @@ Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeT
 
 ## What’s new
 
-- **Reduce Memory** now explains why Windows asks for administrator permission and which program to expect. Cancel before cleanup if the prompt is unexpected. Setup and uninstall also identify the memory helper or Windows PowerShell. The launcher checks the installed helper against its bundled copy before manual cleanup.
+- **Reduce Memory** runs directly from the desktop menu without an extra Tech Lounge confirmation, including after updates. Windows may still request administrator permission. Interactive setup explains the request when needed. The launcher checks the installed helper against its bundled copy before manual cleanup.
 
 - Setup and silent updates add **Clear temporary files** and **Reduce Memory** to the desktop menu without refreshing the desktop icon cache. Only manual Reduce Memory shows the RAM freed notice. Disk cleanup shows before-and-after readings and any decrease in available RAM.
 - **Automatic DWM cleanup** defaults to on for eligible Windows 11 installations. Background updates never prompt. When administrator approval is needed, setup finishes automatically on your next approved app launch, Reduce Memory or elevated tray action. It checks once a minute and requires at least 512 MiB in DWM, at most 15% RAM available and 60 seconds idle. It skips games, presentations and fullscreen windows and waits 30 minutes between attempts. Standby clearing requires separate confirmation and Microsoft RAMMap.

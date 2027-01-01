@@ -393,11 +393,8 @@ sealed class Tray : ApplicationContext {
     public bool Busy {get {foreach(var j in Jobs.Values)if(j.Running)return true;return Updating;}}
     public void LoadTheme(){
         PopupMotion.ReloadPreference();
-        Accent=ThemeAccent();
-    }
-    internal static Color ThemeAccent(){
         var colors=new Dictionary<string,string>{{"blue","#2f7dff"},{"blurple","#5865f2"},{"purple","#8b5cf6"},{"red","#ff2d6b"},{"green","#16c98a"},{"cyan","#12b6cf"}};
-        string name=Program.Setting("Theme","blue"); return ColorTranslator.FromHtml(colors.ContainsKey(name)?colors[name]:colors["blue"]);
+        string name=Program.Setting("Theme","blue"); Accent=ColorTranslator.FromHtml(colors.ContainsKey(name)?colors[name]:colors["blue"]);
     }
     internal ToolStripItem AddTrayItems(ContextMenuStrip choices,Action quick){
         choices.Items.Add("Quick actions",null,(s,e)=>quick()).Tag="quick";

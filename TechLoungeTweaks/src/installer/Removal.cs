@@ -10,6 +10,7 @@ namespace TechLoungeSetup {
 sealed class Installation : IDisposable {
     public readonly string Root;
     public readonly bool Removing=true;
+    internal bool ExplainApproval {get{return true;}}
     public volatile int Percent,Stage;
     public string Error;
     public string Warning {get{return null;}}

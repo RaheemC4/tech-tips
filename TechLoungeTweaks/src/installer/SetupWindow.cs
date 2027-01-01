@@ -17,6 +17,7 @@ sealed class SetupWindow:Form {
         Surface=Color.FromArgb(21,25,35),Field=Color.FromArgb(34,40,54),Border=Color.FromArgb(63,73,94),
         Good=Color.FromArgb(86,230,162),Tight=Color.FromArgb(255,214,92),Bad=Color.FromArgb(255,144,151);
     readonly Installation run;
+    readonly bool explainApproval;
     readonly MountainArt art=new MountainArt();
     Bitmap banner;
     readonly Timer frames=new Timer(),delay=new Timer{Interval=160};
@@ -43,6 +44,7 @@ sealed class SetupWindow:Form {
 
     public SetupWindow(Installation runner){
         run=runner;
+        explainApproval=runner.ExplainApproval;
         Text=Removing?"Uninstall Tech Lounge Tweaks":"Tech Lounge Tweaks Setup";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle=FormBorderStyle.None;
@@ -256,10 +258,12 @@ sealed class SetupWindow:Form {
         }
     }
     string ApprovalDetail(){
+        if(!explainApproval)return "";
         return Removing?"DwmCheck.exe is unsigned. Windows may show “Unknown publisher”."
                        :"For Windows PowerShell, check that the publisher is Microsoft.";
     }
     string ApprovalHint(){
+        if(!explainApproval)return "Setting up Tech Lounge Tweaks for your account.";
         return Removing?"Windows may ask to run DwmCheck.exe to remove the memory helper."
                        :"Windows may ask to run Windows PowerShell for memory checks.";
     }

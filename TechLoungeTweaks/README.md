@@ -94,7 +94,7 @@ You can change pages during cleanup. Check **Last cleanup** for the amount freed
 | **Advanced** | Optional browser, app and graphics caches start unchecked. Review your selection before clearing them. |
 | **Compression** | Check how much space Windows compression is saving, or choose a folder separately. Files stay in place. Allow free space to undo compression. |
 | **Clear temporary files** | Setup adds this to the desktop right-click menu. It deletes eligible files from your own Temp folder immediately and shows the count. |
-| **Reduce Memory on the desktop menu** | Right-click the desktop and choose **Show more options → Reduce Memory**. Tech Lounge explains why Desktop Window Manager (DWM) needs administrator approval and names the program Windows will ask about. Cancel if the request is unexpected. A blue notice shows the RAM freed after trimming DWM and eligible apps. |
+| **Reduce Memory on the desktop menu** | Right-click the desktop and choose **Show more options → Reduce Memory**. The command runs directly. Windows may request administrator permission to trim Desktop Window Manager (DWM). A blue notice shows the RAM freed after trimming DWM and eligible apps. |
 
 Setup and silent updates add both desktop commands automatically. Under **Disk cleanup → Memory settings and last result**, see physical RAM in use and available before and after the last manual run. Changes are temporary. Apps may pause briefly as they reload pages.
 
