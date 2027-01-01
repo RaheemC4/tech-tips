@@ -20,7 +20,7 @@ Set up Windows 11, inspect hardware connections, check drivers and free up space
 > [!IMPORTANT]
 > Want to keep your apps and Start layout? Switch off **Remove built-in apps for everyone** and **Clear Start pins for everyone** before applying Recommended. By default it removes up to 11 apps for all users and clears pins once per profile. You’ll need to reinstall apps and repin items manually.
 
-**Recommended** turns on **Game Mode** by default. The Overview score reaches 100 when all 11 recommended switches are on. It counts optional tweaks separately. You can leave any switch off.
+**Recommended** turns on **Game Mode** and checks the **Reduce Memory** shortcut. The Overview score reaches 100 when all 11 recommended switches are on. It counts optional tweaks separately. You can leave any switch off.
 
 **Apply category** stays at the bottom of **Tweaks** when a category spans several pages. You can queue another category and cancel it before it starts. **System** and **Recommended** both leave Windows Update alone. **Apply All** can turn off Defender and pause updates until 2051.
 
@@ -93,7 +93,12 @@ You can change pages during cleanup. Check **Last cleanup** for the amount freed
 | **Standard** | Cleaning begins immediately. If you include the Recycle Bin, you’ll first be asked to confirm emptying it on all drives. Deleted files are permanent. |
 | **Advanced** | Optional browser, app and graphics caches start unchecked. Review your selection before clearing them. |
 | **Compression** | Check how much space Windows compression is saving, or choose a folder separately. Files stay in place. Allow free space to undo compression. |
-| **Desktop shortcut for temporary files** | Adds **Clear temporary files** to the desktop right-click menu. It deletes eligible files from your own Temp folder immediately and shows the count. |
+| **Clear temporary files** | Setup adds this to the desktop right-click menu. It deletes eligible files from your own Temp folder immediately and shows the count. |
+| **Reduce Memory on the desktop menu** | Right-click the desktop and choose **Show more options → Reduce Memory**. Windows asks for approval to trim Desktop Window Manager (DWM). A blue notice shows the RAM freed after trimming DWM and eligible apps. |
+
+Setup and silent updates add both desktop commands automatically. Under **Disk cleanup → Memory settings and last result**, see physical RAM in use and available before and after the last manual run. Changes are temporary. Apps may pause briefly as they reload pages.
+
+**Automatic DWM cleanup** defaults to on for eligible Windows 11 installations. A silent one-minute check requires at least 512 MiB in DWM, no more than 15% RAM available and at least 60 seconds idle. It waits 30 minutes between attempts. After a background update, new DWM checks start on the next approved administrator launch or manual Reduce Memory action. Turn them off independently in Memory settings. Neither the desktop command nor the task clears standby memory.
 
 ## See what changed
 

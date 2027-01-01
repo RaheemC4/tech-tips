@@ -1083,6 +1083,18 @@ class Api:
                    if mode != 'recommended' or key in allowed}
         result = self._bulk_targets(targets, mode, operation_id)
         result['skipped'] = sorted(set(tweaks) - set(targets))
+        installed = getattr(getattr(self, '_updates', None), 'install_root', None)
+        if mode == 'recommended' and installed and 'applied' in result:
+            try:
+                import temp_menu
+                result['memory_shortcut'] = temp_menu.shortcut(True, memory=True)['enabled']
+            except Exception as exc:
+                log(f"Reduce Memory registration failed: {exc}")
+                result['memory_shortcut'] = False
+            if not result['memory_shortcut']:
+                result['ok'] = False
+                result['failed'].append('memory_shortcut')
+                result['errors']['memory_shortcut'] = 'Could not add Reduce Memory to the desktop menu.'
         return result
 
     @traced
@@ -1302,9 +1314,14 @@ class Api:
         return cleanup.summary()
 
     @traced
-    def temp_shortcut(self, enabled=None):
+    def memory_management(self, enabled=None):
         import temp_menu
-        return temp_menu.shortcut(enabled)
+        return temp_menu.management(enabled)
+
+    @traced
+    def clear_standby(self, confirmed=False):
+        import temp_menu
+        return temp_menu.clear_standby(confirmed)
 
     @traced
     def folder_compression(self, operation, value=None, option=None):
@@ -2608,6 +2625,13 @@ def _show_dashboard(address):
         # WinForms must finish loading pythonnet on the UI thread before
         # hardware queries use System.Management from a worker thread.
         threading.Thread(target=api._warm_tweaks, daemon=True).start()
+        def provision_memory():
+            try:
+                import temp_menu
+                temp_menu.provision()
+            except Exception as exc:
+                log(f"DWM idle check unavailable: {exc}")
+        threading.Thread(target=provision_memory, daemon=True).start()
         api._native_frame = NativeFrame(window.native.Handle.ToInt64())
         centre_window(window)
         if api._updates.install_root:

@@ -4,6 +4,10 @@ Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeT
 
 ## What’s new
 
+- Setup and silent updates add **Clear temporary files** and **Reduce Memory** to the desktop menu without refreshing the desktop icon cache. Only manual Reduce Memory shows the RAM freed notice. Disk cleanup shows before-and-after readings and any decrease in available RAM.
+- **Automatic DWM cleanup** defaults to on for eligible Windows 11 installations. Background updates never prompt. When administrator approval is needed, setup finishes automatically on your next approved app launch, Reduce Memory or elevated tray action. It checks once a minute and requires at least 512 MiB in DWM, at most 15% RAM available and 60 seconds idle. It skips games, presentations and fullscreen windows and waits 30 minutes between attempts. Standby clearing requires separate confirmation and Microsoft RAMMap.
+- The tray reuses the account identifier for worker permissions and releases stale game priority exclusions.
+
 - **Hardware inspector** is available from More tools, System info, Ctrl + K and the tray menu. Compare USB, PCIe, NVMe, SATA, display, memory and network links. Check battery readings, drive health, unused ports and missing drivers where available.
 - **Board and Tree** show how devices connect. **History** records observed connections, link changes and possible drive dropouts. **Leftovers** lists remembered hardware and packages with no direct device match.
 - **Monitoring is optional.** Enable change-driven scans, an issue indicator and notifications in the tray or use manual scans. Right-click the tray icon to see recent connections or check MCP status. Export JSON, CSV or Markdown, compare summaries in a shared folder or enable local read-only MCP. No extra service is installed.
@@ -42,7 +46,7 @@ Download **TechLoungeTweaks.zip** under Assets, extract it and run **TechLoungeT
 - **Overview** shows your pinned tweaks, live CPU, GPU and memory usage, and temperatures where available. **PC status** shows what needs attention now. **Activity** keeps the results of earlier attempts.
 - **Undo changes** shows which settings you can restore individually. Use **Undo session** before closing the dashboard to restore supported changes together.
 - **Drivers** checks automatically. Select several updates together and follow download and installation progress for each one. The list stays visible during a recheck. Interrupted updates can reuse verified downloads and offer **Resume updates** when the same updates are still available.
-- **Disk cleanup** shows the selected size on the button. Rescanning keeps your choices. Advanced caches start unchecked. The optional desktop shortcut clears eligible temporary files immediately and shows the count.
+- **Disk cleanup** shows the selected size on the button. Rescanning keeps your choices. Advanced caches start unchecked. The desktop shortcut clears eligible temporary files immediately and shows the count.
 - **Compression** explains what Windows compresses, estimates the space saved and reuses recent measurements. You can separately check a folder before compressing it.
 - **Speed test** shows results as they arrive. **More tools** groups Windows setup and repair actions. Floating tools follow the dashboard between displays.
 

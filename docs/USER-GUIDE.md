@@ -73,9 +73,25 @@ Select the caches you want to clear. Review the names and sizes, then confirm wi
 
 ![Advanced cleanup with demonstration data](cleanup-advanced.png)
 
+### Reduce Memory from the desktop
+
+Setup adds both commands to the desktop menu. Right-click an empty part of the desktop and choose **Show more options → Reduce Memory**. It sits directly below **Clear temporary files**. Installing the commands or applying Recommended runs neither action.
+
+Approve the Windows prompt to include Desktop Window Manager (DWM). Cancelling stops the action. Eligible apps have a visible or minimised window and belong to your account and session. The shell, Windows components, other users and inaccessible processes are skipped. The blue notice shows just the RAM freed. It shows **0 MB RAM freed** if available memory falls or increases by less than 1 MB. At 1,000 MB it switches to GB. Other activity can affect the measurement. For troubleshooting, the **LastMemoryResult** value under HKCU\Software\TechLoungeTweaks records both readings, the signed change in bytes, the DWM exit code and app counts.
+
+Open **Disk cleanup → Memory settings and last result** for the last manual before-and-after measurements of RAM in use and available, including any decrease in available RAM and skipped processes. Windows can bring pages back immediately, which may cause a short pause. Trimming does not restart DWM, repair a leak or guarantee better performance.
+
+**Automatic DWM cleanup** defaults to on. Approve the Windows prompt during setup. A silent per-user task checks every minute while signed in. The check exits unless physical RAM available is at most 15%, Desktop Window Manager uses at least 512 MiB, you have been idle for at least 60 seconds and Windows accepts notifications normally. A 30-minute cooldown starts before each trim attempt, even if the trim fails. It never trims other apps or clears the standby list. No new background service runs.
+
+Checks wait for Explorer or the desktop to be in front. Fullscreen windows on any monitor, presentations, recognised games and uncertain process identity block a trim. Windowed game detection also uses the game filenames saved in PC status. If a separate DWM guard is already active, Tech Lounge leaves that task in control. Standard accounts can approve a manual action with administrator credentials. Automatic checks need an administrator signed in to the desktop.
+
+Turn **Automatic DWM cleanup** off in Memory settings to remove the app’s task. Updates respect your choice and tasks disabled in Task Scheduler. Background updates add both desktop commands immediately without asking for permission. An existing DWM task keeps running. When Windows requires administrator approval for a new or updated helper, setup finishes automatically the next time you approve opening the dashboard, Reduce Memory, or a tray action such as creating a restore point. Windows cannot grant these permissions during a standard-user background update. Uninstall removes both desktop commands and the app's task and retires the protected helper at restart.
+
+**Advanced · Standby memory** is separate. Windows already counts standby pages as available. Discarding this cache can increase disk reads, slow loading and cause stutter. For an intentional one-time purge only, install a Microsoft-signed [RAMMap](https://learn.microsoft.com/sysinternals/downloads/rammap) separately under **Program Files\Sysinternals** as **RAMMap64.exe** or **RAMMap64a.exe** on ARM64. Review its licence before use. Choose **Clear standby list** and confirm. Tech Lounge verifies the protected location and publisher before requesting the operation. Normal cleanup needs no extra download.
+
 ### Clear temporary files from the desktop
 
-Turn on **Desktop shortcut for temporary files** in **Disk cleanup**. Right-click an empty part of the desktop, choose **Show more options** if needed, then **Clear temporary files**. This permanently deletes eligible files in your own Temp folder immediately, without asking for confirmation. A small blue notice in the lower right shows how many files were removed and closes on its own.
+Right-click an empty part of the desktop, choose **Show more options** if needed, then **Clear temporary files**. This permanently deletes eligible files in your own Temp folder immediately, without asking for confirmation. A small blue notice in the lower right shows how many files were removed and closes on its own.
 
 Files in use, protected files, Windows temp files and the Recycle Bin stay untouched. The shortcut needs a dedicated Temp or Tmp folder. To review files first or remove the shortcut, go to **Disk cleanup**.
 

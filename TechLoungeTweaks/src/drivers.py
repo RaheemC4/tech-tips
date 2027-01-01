@@ -247,7 +247,7 @@ def _verified(path, vendor):
     try:
         publisher = _publisher(str(path))
         expected = {'NVIDIA': 'NVIDIA Corporation', 'AMD': 'Advanced Micro Devices, Inc.',
-                    'Intel': 'Intel Corporation'}
+                    'Intel': 'Intel Corporation', 'Microsoft': 'Microsoft Corporation'}
         if not publisher or publisher.casefold() != expected.get(vendor, '').casefold():
             raise ValueError('Could not verify the driver publisher. The installer was not opened.')
         yield

@@ -17,7 +17,11 @@ using Microsoft.Win32;
 
 namespace TechLounge {
 static class Program {
-    public static readonly string Sid = WindowsIdentity.GetCurrent().User.Value;
+    static SecurityIdentifier CurrentUser(){
+        using(var identity=WindowsIdentity.GetCurrent())return identity.User;
+    }
+    internal static readonly SecurityIdentifier User=CurrentUser();
+    public static readonly string Sid = User.Value;
     public static readonly string Here = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
     public static JavaScriptSerializer Json {get{return new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };}}
     public static string Root { get { return Directory.Exists(Path.Combine(Here,"versions")) ? Here : Directory.GetParent(Here).Parent.FullName; } }
@@ -52,6 +56,13 @@ static class Program {
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             string mode=args.Length==0?"--open":args[0];
             if(mode=="--review-temp")return 2;
+            if(mode=="--reduce-memory"){
+                if(args.Length!=1)return 2;
+                bool first;
+                using(var once=new Mutex(true,@"Local\TechLoungeMemory-"+Sid,out first)){
+                    return first?ReduceMemory.Run():170;
+                }
+            }
             if(mode=="--clear-temp"){
                 if(args.Length!=1)return 2;
                 // Explorer already started the notice host. Launch only the worker.
@@ -67,6 +78,10 @@ static class Program {
             if(mode=="--prepare-install") {if(InstallerUpdates.FullAppRunning())return 1;Stop();return 0;}
             if(mode=="--uninstall") {
                 if(InstallerUpdates.FullAppRunning())throw new IOException("Close Tech Lounge Tweaks and finish quick actions before uninstalling.");
+                if(File.Exists(Path.Combine(MemoryNative.Folder(Sid),MemoryNative.FileName))){
+                    int result=ReduceMemory.AdminAction(true);
+                    if(result!=0)return result;
+                }
                 Startup(false);Stop();
                 try{DriverToast.Remove();DriverToast.Remove(true);DriverToast.RemovePreview();}catch(Exception){}
                 return 0;
@@ -506,7 +521,7 @@ sealed class Tray : ApplicationContext {
     internal static async Task<Dictionary<string,object>> CallWorker(string action,object payload,bool elevate,
             Action<Dictionary<string,object>> progress=null,CancellationToken stop=default(CancellationToken)){
         var security=new PipeSecurity();
-        security.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User,PipeAccessRights.FullControl,AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(Program.User,PipeAccessRights.FullControl,AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null),PipeAccessRights.ReadWrite,AccessControlType.Allow));
         string name="TLT-"+Guid.NewGuid().ToString("N");
         bool readings=action=="readings";

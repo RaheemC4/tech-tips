@@ -78,6 +78,12 @@ class InstallerChecks {
         string root=Path.Combine(Path.GetTempPath(),"TL-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
         try{
             var assembly=Assembly.LoadFrom(Path.GetFullPath(args[0]));var type=assembly.GetType("TechLoungeSetup.Installation",true);
+            using(var helper=assembly.GetManifestResourceStream("DwmHelper")){
+                if(helper==null || helper.ReadByte()!='M' || helper.ReadByte()!='Z')throw new Exception("Setup helper missing");
+            }
+            var provision=assembly.GetType("TechLounge.MemorySetup",true).GetMethod("CanProvision",BindingFlags.NonPublic|BindingFlags.Static);
+            if((bool)provision.Invoke(null,new object[]{false,true,true}) || !(bool)provision.Invoke(null,new object[]{true,true,true}))
+                throw new Exception("Silent update mishandled administrator rights");
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             ButtonPaint(assembly,root);

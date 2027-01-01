@@ -86,6 +86,7 @@ def build(payload, output):
                   ('Alert.png', (APP / 'src/installer/mark.png').stat().st_size),
                   ('Uninstall.exe', uninstaller.stat().st_size), ('current.txt', len(info['version']))])
     sizes.write_text(f'{engine.stat().st_size}\n' + ''.join(f'{size}\t{path}\n' for path, size in files), encoding='utf-8')
+    helper = APP / 'src/build/memory/DwmCheck.exe'
     metadata = work / 'SetupBuild.cs'
     def sha(name):
         return hashlib.sha256((payload / name).read_bytes()).hexdigest()
@@ -94,6 +95,8 @@ def build(payload, output):
                         '"; public const string TrayHash="' + sha('TechLounge.exe') +
                         '"; public const string EngineHash="' + hashlib.sha256(engine.read_bytes()).hexdigest() + '"; } }', encoding='utf-8')
     subprocess.run([*common, '/out:' + str(Path(output).resolve()), '/resource:' + str(sizes) + ',Files',
+                    '/resource:' + str(helper) + ',DwmHelper',
+                    str(APP / 'src/companion/MemorySetup.cs'), str(APP / 'src/companion/MemoryNative.cs'),
                     *shared, str(metadata),
                     str(APP / 'src/installer/Setup.cs')], check=True)
     # An overlay is streamed through ordinary file I/O. A managed resource would

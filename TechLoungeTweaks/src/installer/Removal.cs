@@ -42,7 +42,8 @@ sealed class Installation : IDisposable {
             using(var process=Process.Start(new ProcessStartInfo(engine,"/S _?="+Root){UseShellExecute=false,CreateNoWindow=true})){
                 Stage=1;
                 process.WaitForExit();
-                if(process.ExitCode!=0)throw new IOException("Close Tech Lounge and finish any quick actions, then run the uninstaller again.");
+                if(process.ExitCode==1223)throw new IOException("Removal cancelled. Approve the Windows prompt to remove the DWM check.");
+                if(process.ExitCode!=0)throw new IOException("Close Tech Lounge, finish quick actions and approve removal of the DWM check.");
             }
             Percent=95;
             if(File.Exists(Path.Combine(Root,"current.txt"))||File.Exists(Path.Combine(Root,"TechLounge.exe")))

@@ -380,8 +380,8 @@ function openSearch(){
           keywords:'graphics shader browser caches clear cache Discord developer DirectX NVIDIA apps Chrome Edge'},
         {title:'Windows and folder compression',route:'Disk Cleanup',context:'Disk cleanup',icon:'folder',cleanup:'cleanCompression',
           keywords:'compact OS Windows compress folders LZX XPRESS4K undo uncompress decompress'},
-        {title:'Desktop temp shortcut',route:'Disk Cleanup',context:'Disk cleanup',icon:'brush-cleaning',cleanup:'tempShortcut',
-          keywords:'desktop right click clear temporary files menu review temp cleanup'}
+        {title:'Reduce Memory and automatic DWM cleanup',route:'Disk Cleanup',context:'Disk cleanup',icon:'cpu',cleanup:'memoryOptions',
+          keywords:'desktop right click idle automatic memory settings RAM working set available standby list result'}
       ]},...['Drivers','Networking','System Restore'].map(page),
       {...page('More tools'),children:tools.map(destination),more:[...included,...repairs]},
       {title:'Driver updates',route:'Drivers',icon:'cpu',view:'driverSearch',keywords:'wifi update drivers'},

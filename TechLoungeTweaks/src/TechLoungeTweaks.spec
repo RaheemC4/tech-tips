@@ -2,6 +2,8 @@
 from PyInstaller.utils.hooks import collect_all
 from pathlib import Path
 import ssl
+import os
+import runpy
 
 datas = [('build/discord-launcher/DiscordLauncher.exe', 'discord-launcher'), ('web', 'web'), ('app.ico', '.'), ('vendor', 'vendor'), ('build-info.json', '.'), ('bundled-tools.json', '.'), ('apply-update.ps1', '.'),
          ('debloat_catalog.json', '.'), ('debloat_bridge.ps1', '.'), ('edition_bridge.ps1', '.'),
@@ -19,9 +21,15 @@ tmp_ret = collect_all('clr_loader')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 
+# Keep the helper in the dashboard PYZ. Never provision an adjacent exe.
+helper = runpy.run_path(str(Path('../tools/build_memory.py').resolve()))['build'](fresh=True)
+memory = helper.parent
+(memory / '_dwm_payload.py').write_text('PAYLOAD = ' + repr(helper.read_bytes()), encoding='ascii')
+
+
 a = Analysis(
     ['main.py'],
-    pathex=[],
+    pathex=[str(memory)],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,

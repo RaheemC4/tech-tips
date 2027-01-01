@@ -108,12 +108,16 @@ sealed class PlayWatch : IDisposable {
             changed.Remove(item.Key);
         }
         if(selected.Length==0){overridden.Clear();return;}
+        // Drop overrides for apps that have exited during a long game. Avoid retaining
+        // dead PIDs or applying stale exclusions to future app launches.
+        var liveOverrides=overridden.Count==0?null:new HashSet<int>();
         using(var current=Process.GetCurrentProcess()){
             foreach(string name in selected.Where(AllowedApp)){
                 foreach(Process p in Process.GetProcessesByName(name)){
                     bool keep=false;
                     try{
-                        if(changed.ContainsKey(p.Id)||overridden.Contains(p.Id)||p.SessionId!=current.SessionId)continue;
+                        if(changed.ContainsKey(p.Id)||p.SessionId!=current.SessionId)continue;
+                        if(overridden.Contains(p.Id)){liveOverrides.Add(p.Id);continue;}
                         // Keep the original process handle so PID reuse cannot redirect restoration.
                         if(!Lower(p))continue;
                         changed.Add(p.Id,p);
@@ -122,6 +126,7 @@ sealed class PlayWatch : IDisposable {
                 }
             }
         }
+        if(liveOverrides!=null)overridden.IntersectWith(liveOverrides);
     }
     internal static string[] Conflicts(string raw){
         if(raw.Length>131072)return new string[0];

@@ -124,15 +124,14 @@ Section "Install"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TechLoungeTweaks" "NoRepair" 1
-  ; Repoint an enabled shortcut only. Never enable it during setup.
-  ReadRegStr $0 HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp\command" ""
-  ${If} $0 == '"$INSTDIR\TechLounge.exe" --review-temp'
-  ${OrIf} $0 == '"$PreviousRoot\TechLounge.exe" --review-temp'
-  ${OrIf} $0 == '"$PreviousRoot\TechLounge.exe" --clear-temp'
-    WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp" "MUIVerb" "Clear temporary files"
-    WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp" "Icon" '"$INSTDIR\TechLounge.exe",0'
-    WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp\command" "" '"$INSTDIR\TechLounge.exe" --clear-temp'
-  ${EndIf}
+  ; Explorer reads static verbs on menu creation. Avoid a system-wide icon cache refresh.
+  ; Both desktop actions belong to this installation. Repoint them together on upgrade.
+  WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp" "MUIVerb" "Clear temporary files"
+  WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp" "Icon" '"$INSTDIR\TechLounge.exe",0'
+  WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp\command" "" '"$INSTDIR\TechLounge.exe" --clear-temp'
+  WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp.Memory" "MUIVerb" "Reduce Memory"
+  WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp.Memory" "Icon" '"$INSTDIR\TechLounge.exe",0'
+  WriteRegStr HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp.Memory\command" "" '"$INSTDIR\TechLounge.exe" --reduce-memory'
   CreateShortcut "$SMPROGRAMS\Tech Lounge Tweaks.lnk" "$INSTDIR\TechLounge.exe"
   File /oname=Alert.png "..\installer\mark.png"
   WriteRegStr HKCU "Software\Classes\AppUserModelId\TechLounge.Tweaks" "DisplayName" "Tech Lounge Tweaks"
@@ -184,17 +183,19 @@ Section "Uninstall"
   SetShellVarContext current
   ExecWait '"$INSTDIR\TechLounge.exe" --uninstall' $0
   ${If} $0 != 0
-    SetErrorLevel 1
-    Abort "Close the app and finish quick actions before uninstalling."
+    SetErrorLevel $0
+    Abort "Close the app and approve removal of the DWM check before uninstalling."
   ${EndIf}
   Sleep 500
   Delete "$SMPROGRAMS\Tech Lounge Tweaks.lnk"
   DeleteRegKey HKCU "Software\Classes\techloungetweaks"
   DeleteRegKey HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp"
+  DeleteRegKey HKCU "Software\Classes\DesktopBackground\Shell\TechLounge.ReviewTemp.Memory"
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\TechLounge.Tweaks"
   DeleteRegValue HKCU "Software\TechLoungeTweaks" "DriverNotice"
   DeleteRegValue HKCU "Software\TechLoungeTweaks" "AmdDriverNotice"
   DeleteRegValue HKCU "Software\TechLoungeTweaks" "DriverClick"
+  DeleteRegValue HKCU "Software\TechLoungeTweaks" "MemorySetupPending"
   Delete "$INSTDIR\Alert.png"
   ; Remove only the known installation payload; user settings and undo data
   ; outside this directory are intentionally retained.

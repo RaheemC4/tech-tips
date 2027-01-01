@@ -102,7 +102,7 @@ function showDashboard({profile,specs}){
      :{tool:true,profile:true,defaults:true,backup:true,applied:false,state:'off',matched:5,total:10,checked:true,nvidia:true,releases_url:'#',tool_names:['x'],profile_name:'p'};
    if(n==='nvprofile_settings')return NV.map(r=>({name:r[0],current:r[1],target:r[2]}));
    if(n==='nvprofile_ready')return true;
-   if(n==='temp_shortcut')return {available:true,enabled:true};
+   if(n==='memory_management')return {available:true,automatic:'on',standby:false};
    if(n==='folder_compression'){
      const history=[{id:'1',path:'D:\\Games\\Alpine',files:1264,saved:'2.4 GB'}];
      if(operation==='status')return {ok:true,system:'On',drive:'C:',ticket:'sample',history};

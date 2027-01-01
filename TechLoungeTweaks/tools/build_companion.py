@@ -27,6 +27,8 @@ def build(destination, checks=False):
     sources = sorted((APP / 'src/companion').glob('*.cs'))
     sources.append(SHARED)
     options = ART.copy()
+    helper = runpy.run_path(str(APP / 'tools/build_memory.py'))['build']()
+    options.append('/resource:' + str(helper) + ',DwmHelper')
     drivers = runpy.run_path(str(APP / 'src/drivers.py'))
     queries = [[pattern, drivers['nvidia_lookup'](series, family)]
                for pattern, series, family in drivers['NV_SERIES']]
@@ -35,7 +37,8 @@ def build(destination, checks=False):
     lookup.write_text(json.dumps(queries), encoding='utf-8')
     options.append('/resource:' + str(lookup) + ',NvidiaLookups')
     if checks:
-        sources.append(APP / 'tools/CompanionChecks.cs')
+        sources.extend([APP / 'tools/CompanionChecks.cs', APP / 'src/memory/DwmCheck.cs', APP / 'src/memory/IdleSafety.cs'])
+        options.append('/reference:System.Runtime.Serialization.dll')
         options.append('/main:TechLounge.CompanionChecks')
     subprocess.run([str(compiler), '/nologo', '/target:winexe', '/platform:x64', '/optimize+', *options,
                     '/out:' + str(target), '/win32icon:' + str(APP / 'src/app.ico'),

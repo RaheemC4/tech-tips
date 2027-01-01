@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Windows.Forms;
+using TechLoungeMemory;
 namespace TechLounge {
 static class CompanionChecks {
     static void CheckPlayWatch(){
@@ -44,7 +45,7 @@ static class CompanionChecks {
     }
     [STAThread] static int Main(string[] args){
         PopupDpi.Enable();
-        try {CheckPlayWatch();CheckSpeedHistory();CheckRestoreHistory();CheckTempNotice();CheckDashboardLaunch();CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
+        try {CheckPlayWatch();CheckSpeedHistory();CheckRestoreHistory();CheckTempNotice();CheckMemory();CheckDashboardLaunch();CheckUpdateBoundaries();CheckDriverLinks();CheckDriverAlerts();CheckPopupScaling();CheckButtonPainting();CheckButtonColours();CheckThemeIcons();}catch(Exception ex){File.WriteAllText(args[0],"FAIL: "+ex);return 1;}
         Application.EnableVisualStyles();int code=1;var watch=Stopwatch.StartNew();
         using(var tray=new Tray(false,connectToShell:false))using(var timer=new Timer{Interval=100}){
             foreach(string field in new[]{"icon","quit","apply","reopen","exitWindows","updateTimer","driverWatch","hardwareWatch"})
@@ -165,6 +166,108 @@ static class CompanionChecks {
             throw new Exception("A failure cannot claim a successful cleanup");
     }
 
+    static void CheckMemory(){
+        foreach(bool silent in new[]{true,false})foreach(bool update in new[]{true,false}){
+            if(!MemorySetup.CanProvision(true,silent,update) ||
+               MemorySetup.CanProvision(false,silent,update)!=( !silent && !update))
+                throw new Exception("Background update would ask for elevation");
+        }
+        using(var resource=Assembly.GetExecutingAssembly().GetManifestResourceStream("DwmHelper")){
+            if(resource==null || resource.ReadByte()!='M' || resource.ReadByte()!='Z')
+                throw new Exception("Desktop launcher lacks its own DWM setup payload");
+        }
+        var blocked=Path.Combine(Path.GetTempPath(),"TLT ' "+Guid.NewGuid().ToString("N")+".bin");
+        try{
+            File.WriteAllText(blocked,"untrusted transfer");
+            string wrong=new string('0',64);
+            var request=MemorySetup.Command(blocked,wrong,true,false);
+            if(!request.UseShellExecute || request.Verb!="runas" ||
+                request.FileName!=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe") ||
+                request.Arguments.Contains(blocked))throw new Exception("Unsafe manual setup command");
+            var check=MemorySetup.Command(blocked,wrong,false,true);
+            if(check.UseShellExecute || check.Verb!="" || !check.CreateNoWindow)
+                throw new Exception("Elevated update prompted again");
+            using(var child=Process.Start(check)){
+                if(!child.WaitForExit(10000) || child.ExitCode!=13)throw new Exception("Modified DWM helper not rejected");
+            }
+        }finally{File.Delete(blocked);}
+        if(!DwmCheck.DefaultOn(null,null) || !DwmCheck.DefaultOn(1,true) ||
+           DwmCheck.DefaultOn(0,null) || DwmCheck.DefaultOn(1,false) || DwmCheck.DefaultOn(null,false) ||
+           DwmCheck.DefaultOn("1",null))throw new Exception("Automatic DWM setup defaults");
+        const long limit=512L*1048576;
+        var cooldown=TimeSpan.FromMinutes(30);
+        var monitor=new IdleSafety.Rect{left=-2560,top=-240,right=0,bottom=1200};
+        for(int i=-1;i<=1;i++){
+            var window=monitor;window.bottom+=i;
+            if(IdleSafety.Covers(window,monitor)!=(i>=0) ||
+               IdleSafety.Ready(limit+i,60000,5,cooldown)!=(i>=0) ||
+               IdleSafety.Ready(limit,(uint)(60000+i),5,cooldown)!=(i>=0) ||
+               IdleSafety.Ready(limit,60000,5,cooldown+TimeSpan.FromTicks(i))!=(i>=0) ||
+               IdleSafety.Pressure(1000000,(ulong)(150000+i))!=(i<=0))
+                throw new Exception("Idle threshold mismatch");
+        }
+        for(int i=0;i<=7;i++)
+            if(IdleSafety.Ready(limit,60000,i,cooldown)!=(i==5))
+                throw new Exception("Fullscreen/notification gate mismatch");
+        if(IdleSafety.Pressure(0,0)||IdleSafety.Pressure(100,101)||!IdleSafety.Pressure(100,0)||
+           IdleSafety.Pressure(101,16)||!IdleSafety.Pressure(101,15)||
+           IdleSafety.Ready(limit,uint.MaxValue,5,cooldown))throw new Exception("Unverified idle state");
+        var games=new HashSet<string>(StringComparer.OrdinalIgnoreCase){"Sample.exe"};
+        if(IdleSafety.SafeApp(null,games,false) || IdleSafety.SafeApp(@"D:\Tools\SAMPLE.EXE",games,false) ||
+           IdleSafety.SafeApp(@"D:\SteamApps\common\test.exe",games,false) ||
+           IdleSafety.SafeApp(@"D:\unclassified.exe",games,true) ||
+           !IdleSafety.SafeApp(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),games,true))
+            throw new Exception("Game safeguards");
+        string stamp=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        try{
+            var now=DateTime.UtcNow;
+            if(!DwmCheck.Reserve(stamp,now)||DwmCheck.Reserve(stamp,now.AddDays(-1))||
+                DwmCheck.Reserve(stamp,now+cooldown-TimeSpan.FromTicks(1))||
+                !DwmCheck.Reserve(stamp,now+cooldown)||!DwmCheck.Reserve(stamp,now+cooldown+cooldown+TimeSpan.FromTicks(1))||
+                new FileInfo(stamp).Length!=8)throw new Exception("Attempt cooldown did not persist");
+            File.WriteAllText(stamp,"bad");
+            if(DwmCheck.Reserve(stamp,now))throw new Exception("Corrupt timestamp accepted");
+            using(var locked=File.Open(stamp,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+                try{DwmCheck.Reserve(stamp,now);throw new Exception("Ignored locked cooldown");}
+                catch(IOException){}
+            }
+            try{MemoryNative.RequireProtected(new FileInfo(stamp));throw new Exception("Writable helper allowed");}
+            catch(UnauthorizedAccessException){}
+        }finally{File.Delete(stamp);}
+        var ram=MemoryNative.Sample();
+        if(!ram.Available.HasValue || ram.Available+ram.Used!=(long)ram.total)throw new Exception("Missing physical RAM");
+        foreach(var example in new Dictionary<long,string>{
+            {-1,"0 MB RAM freed"},{0,"0 MB RAM freed"},{1,"0 MB RAM freed"},
+            {999999,"0 MB RAM freed"},{1000000,"1 MB RAM freed"},{1000001,"1 MB RAM freed"},
+            {333000000,"333 MB RAM freed"},{999000000,"999 MB RAM freed"},{999999999,"999 MB RAM freed"},
+            {1000000000,"1 GB RAM freed"},{1000000001,"1 GB RAM freed"},
+            {1001000000,"1 GB RAM freed"},{1500000000,1.5.ToString("0.#")+" GB RAM freed"}
+        }){
+            string result=ReduceMemory.Result(21000000000L,21000000000L+example.Key,5,2);
+            if(result!=example.Value)throw new Exception("Wrong memory receipt: "+result);
+        }
+        if(ReduceMemory.Result(null,null,1223,0)!="Cancelled" ||
+           ReduceMemory.Result(null,500,0,1)!="RAM reading unavailable" ||
+           ReduceMemory.Result(100,5000000,5,0)!="Couldn’t reduce memory")
+            throw new Exception("Missing readings or failed action claimed a saving");
+        if(!MemoryNative.IsDwm(Path.Combine(Environment.SystemDirectory,"dwm.exe")) ||
+            MemoryNative.IsDwm(Path.Combine(Program.Here,"dwm.exe")) ||
+            ReduceMemory.Eligible(@"D:\Apps\dwm.exe","me","me") ||
+            ReduceMemory.Eligible(@"D:\Apps\Test.exe","other","me") ||
+            !ReduceMemory.Eligible(@"D:\Apps\Test.exe","me","me"))throw new Exception("Memory target mismatch");
+        using(var me=Process.GetCurrentProcess())
+        using(var handle=MemoryNative.Open(me.Id)){
+            if(MemoryNative.Image(handle,me.Id,me.SessionId+1)!=null ||
+                MemoryNative.Image(handle,me.Id,me.SessionId)==null ||
+                MemoryNative.Owner(handle)!=Program.Sid || MemoryNative.Trim(handle)!=0)
+                throw new Exception("Failed disposable app trim or session filter");
+        }
+        using(var notice=new TempNotice(ReduceMemory.Result(0,333000000,5,8)))
+        using(var bitmap=new Bitmap(notice.Width,notice.Height)){
+            notice.DrawToBitmap(bitmap,notice.ClientRectangle);
+            if(notice.ShowInTaskbar || notice.Text!="333 MB RAM freed")throw new Exception("Memory receipt layout");
+        }
+    }
     static void CheckDashboardLaunch(){
         var file=Path.Combine(Program.Here,"TechLoungeTweaks.exe");
         var launch=Dashboard.Launch(file,false);

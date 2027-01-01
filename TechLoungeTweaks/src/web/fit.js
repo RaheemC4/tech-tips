@@ -9,7 +9,7 @@ const Fit = (() => {
     '.change-option','.appcard','.extra-tool','.update-row','.nvrow','.modecard',
     '.shortcut','.bulkbtn','.maintenance-bar','.panel-title','.tweak-actions',
     '.review-footer','.review-top','.drv-toolbar','.drv-heading','.drv-hero',
-    '#drvSelection','#cleanSummary','.cleanup-options','.clean-heading','.net-hero',
+    '#drvSelection','#cleanSummary','#memoryPanel','.cleanup-options','.clean-heading','.net-hero',
     '#netMetrics','.utility-heading','.row','article','summary','li','tr','label',
     'h2','h3','h4','p','button','input','select','[role=row]'
   ].join(',');

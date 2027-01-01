@@ -1,4 +1,3 @@
-#cleanup.folder-mode #tempMenu{display:none}
 #cleanup .clean-modes{max-width:100%;flex-wrap:wrap}
 #folderSummary{border-radius:19px;overflow:hidden;border:1px solid var(--stroke)}
 #folderSummary .clean-kicker span,.folder-line strong,#modal .modal-card:has(#confirmActionNo) p{overflow-wrap:anywhere}

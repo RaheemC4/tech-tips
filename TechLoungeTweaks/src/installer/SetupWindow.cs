@@ -261,7 +261,7 @@ sealed class SetupWindow:Form {
             case Page.Complete:return Removing?"You can run setup again if you want to reinstall it.":"Open Tech Lounge Tweaks now or find it in the Start menu.";
             case Page.Cancelled:return "You can start again whenever you’re ready.";
             case Page.Error:return "Review the issue below before you try again.";
-            default:return Removing?"This removes the desktop app, tray and shortcuts.":"Get the desktop app, tray shortcuts and automatic updates.";
+            default:return Removing?"This removes the desktop app, tray and shortcuts.":"Includes desktop shortcuts and automatic DWM checks.";
         }
     }
     string Stage(){

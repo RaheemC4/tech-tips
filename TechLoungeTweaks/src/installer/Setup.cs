@@ -19,6 +19,7 @@ static class Program {
                 if(!owner)return 1618;
                 try {
                     using(var run=new Installation(root,update)){
+                        run.Silent=silent;
                         if(silent)return run.Run();
                         TechLounge.PopupDpi.Enable();
                         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
@@ -37,6 +38,7 @@ sealed class Installation:IDisposable {
     readonly bool update;
     readonly string cache=Path.Combine(Path.GetTempPath(),"TechLoungeSetup-"+Guid.NewGuid().ToString("N"));
     volatile bool cancel;
+    public bool Silent;
     public volatile int Percent,Stage;
     public string Error,Warning;
     public int ExitCode=1223;
@@ -90,6 +92,10 @@ sealed class Installation:IDisposable {
             if(!File.Exists(Path.Combine(Root,"Uninstall.exe")))throw new IOException("Uninstaller is missing.");
             if(File.Exists(status+".warning"))Warning=File.ReadAllText(status+".warning");
             InstallLocation.Finish(Root);
+            try{
+                if(!TechLounge.MemorySetup.AfterInstall(Silent,update))
+                    Warning=Warning??"Approve Reduce Memory or open the app as administrator to finish memory setup.";
+            }catch(Exception){Warning=Warning??"Open Tech Lounge as administrator to finish memory setup.";}
             Percent=100;return ExitCode=0;
         }catch(Exception ex){Error=ex.Message;return ExitCode=1;}
         finally{Dispose();}

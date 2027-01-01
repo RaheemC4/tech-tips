@@ -159,7 +159,7 @@ class AdvancedCleanupTests(unittest.TestCase):
         self.put(fake / "current.txt")
         self.put(fake / "TechLounge.exe")
         key = "Software\\TLTest-" + uuid.uuid4().hex
-        with patch.object(temp_menu, "VERB", key), patch.object(temp_menu.ctypes, "windll"):
+        with patch.object(temp_menu, "VERB", key):
             try:
                 self.assertFalse(temp_menu.configure(fake)["enabled"])
                 for _ in range(2):
@@ -175,3 +175,90 @@ class AdvancedCleanupTests(unittest.TestCase):
             self.assertFalse(temp_menu.configure(fake, False)["enabled"])
             with self.assertRaises(FileNotFoundError):
                 winreg.OpenKey(winreg.HKEY_CURRENT_USER, key)
+
+    def test_memory_is_independent_and_follows_launcher_moves(self):
+        install = self.base / "First install"
+        moved = self.base / "Moved install"
+        for root in install, moved:
+            self.put(root / "TechLounge.exe")
+            self.put(root / "current.txt")
+        key = "Software\\TLTest-" + uuid.uuid4().hex
+        with patch.object(temp_menu, "VERB", key), patch.object(temp_menu, "MEMORY_VERB", key+".Memory"):
+            try:
+                self.assertFalse(temp_menu.configure(install, memory=True)["enabled"])
+                with self.assertRaises(ValueError):
+                    temp_menu.configure(install, 1, memory=True)
+                self.assertTrue(temp_menu.configure(install, True, memory=True)["enabled"])
+                self.assertFalse(temp_menu.configure(install)["enabled"])
+                temp_menu.configure(install, True)
+                for root in install, moved:
+                    temp_menu.configure(root, True, memory=True)
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key+".Memory") as menu:
+                        self.assertEqual(winreg.QueryValueEx(menu, "MUIVerb")[0], "Reduce Memory")
+                        self.assertEqual(winreg.QueryValueEx(menu, "Icon")[0], f'"{root}\\TechLounge.exe",0')
+                        with winreg.OpenKey(menu, "command") as action:
+                            self.assertEqual(winreg.QueryValueEx(action, "")[0], f'"{root}\\TechLounge.exe" --reduce-memory')
+                self.assertFalse(temp_menu.configure(install, memory=True)["enabled"])
+                self.assertFalse(temp_menu.configure(moved, False, memory=True)["enabled"])
+                self.assertTrue(temp_menu.configure(install)["enabled"])
+            finally:
+                temp_menu.configure(install, False, memory=True)
+                temp_menu.configure(install, False)
+
+    def test_previous_dashboard_cannot_install_a_stale_memory_helper(self):
+        install = self.base / "installed"
+        old = install / "versions/2026.12.28.025429/TechLoungeTweaks.exe"
+        self.put(old)
+        self.put(install / "current.txt", b"2027.01.01.025025")
+        with patch.object(sys, "executable", str(old)), patch.object(sys, "frozen", True, create=True), \
+                patch.object(temp_menu, "_helper", side_effect=AssertionError("stale build tried to provision")):
+            self.assertEqual(temp_menu.installed(), install)
+            temp_menu.provision()
+
+    def test_memory_settings_reject_invalid_requests_and_preserve_old_receipts(self):
+        for invalid in (1, "false", [], {}):
+            with self.assertRaises(ValueError):
+                temp_menu.management(invalid)
+        for invalid in (False, None, 1, "true"):
+            self.assertFalse(temp_menu.clear_standby(invalid)["ok"])
+        for raw in ("{}", "[]", "{", " " * 2049, None):
+            self.assertFalse(temp_menu._receipt(raw))
+        self.assertEqual(temp_menu._receipt('{"beforeBytes":900,"afterBytes":700,"dwmExitCode":5,'
+                                           '"appsTrimmed":true,"usedAfterBytes":-1,"data":"unused"}'),
+                         {"beforeBytes":900, "afterBytes":700, "dwmExitCode":5})
+
+    def test_recommended_memory_selection(self):
+        self.api._updates = Mock(install_root=self.base)
+        self.api._tweaks = lambda: {}
+        self.api._bulk_targets = lambda *_: dict(ok=True, applied={}, failed=[], errors={})
+        apply = Api.bulk_tweaks.__wrapped__
+        with patch.object(temp_menu, "shortcut", return_value={"enabled":True}) as menu:
+            self.assertTrue(apply(self.api, "recommended")["memory_shortcut"])
+            menu.assert_called_once_with(True, memory=True)
+            menu.reset_mock()
+            self.assertTrue(apply(self.api, "defaults")["ok"])
+            menu.assert_not_called()
+            self.assertFalse(apply(self.api, "recommended", selected=["memory_shortcut"])["ok"])
+            menu.return_value = {"enabled": False}
+            result = apply(self.api, "recommended", selected=[])
+            menu.assert_called_once_with(True, memory=True)
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["failed"], ["memory_shortcut"])
+
+    def test_setup_installs_both_verbs_without_a_preset_or_previous_install(self):
+        setup = (Path(__file__).resolve().parents[1] / "src/companion/installer.nsi").read_text()
+        install, uninstall = setup.split('Section "Uninstall"')
+        # Desktop verbs are enumerated on demand. Invalidating every shell icon can flash the desktop.
+        self.assertNotIn("SHChangeNotify", setup)
+        commands = []
+        for key, label, arg in ((temp_menu.VERB, temp_menu.LABEL, "--clear-temp"),
+                                (temp_menu.MEMORY_VERB, "Reduce Memory", "--reduce-memory")):
+            for field, expected in (("MUIVerb", label), ("Icon", '"$INSTDIR\\TechLounge.exe",0'),
+                                    ("command", f'"$INSTDIR\\TechLounge.exe" {arg}')):
+                line, = [line for line in install.splitlines() if line.startswith('  WriteRegStr HKCU "')
+                         and line.split('"')[1] == (key + r"\command" if field == "command" else key)
+                         and field in line and expected in line]
+                commands.append(install.index(line))
+            self.assertIn(f'DeleteRegKey HKCU "{key}"', uninstall)
+        self.assertEqual(commands, sorted(commands))
+        self.assertNotIn("{If}", install[commands[0]:commands[-1]])

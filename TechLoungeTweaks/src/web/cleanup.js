@@ -6,7 +6,7 @@ function cleanupView() {
     running:false, message:'', log:[], failed:false, result:null};
 }
 const regularClean=cleanupView(), advancedClean=cleanupView();
-let cleanView=regularClean, cleanupDisk=null, shortcutReady;
+let cleanView=regularClean, cleanupDisk=null, memoryReady;
 const cleanupModes={cleanStandard:regularClean, cleanAdvanced:advancedClean, cleanCompression:folderJob};
 
 function paintSpace() {
@@ -68,8 +68,9 @@ function openCleanup(id='cleanStandard') {
     showCleanupMode();
     H('scroll').scrollTop=0;
   }
-  if (id==='tempShortcut') shortcutReady?.then(()=>{
-    if (STATE.page==='Disk Cleanup' && cleanView===target && !H('tempMenu').hidden) H(id).focus();
+  if (id==='memoryOptions') H('memoryPanel').open=true;
+  if (id==='memoryOptions') memoryReady?.then(()=>{
+    if (STATE.page==='Disk Cleanup' && cleanView===target && H(id)?.getClientRects().length) H(id).focus();
   });
 }
 function showCleanupMode() {
@@ -85,26 +86,72 @@ function showCleanupMode() {
 function lockCleanupModes(busy) {
   for (const id of Object.keys(cleanupModes)) H(id).disabled=busy;
 }
-async function desktopShortcut(input) {
-  input.disabled=true;
-  const state=await api('temp_shortcut');
-  if (!input.isConnected || !state?.available) return;
-  H('tempMenu').hidden=false;
-  const hint=enabled=>enabled ?
-    'Right-click the desktop → Show more options → Clear temporary files. It clears your Temp folder immediately.' :
-    'Add “Clear temporary files” to the desktop menu. One click permanently clears your Temp folder without asking.';
-  H('menuHint').textContent=hint(state.enabled);
-  input.checked=state.enabled;
-  input.disabled=false;
-  input.onchange=async()=>{
-    const wanted=input.checked;
-    input.disabled=true;
-    const result=await api('temp_shortcut',wanted);
-    if (!input.isConnected) return;
-    input.checked=result?.available ? result.enabled : !wanted;
-    input.disabled=false;
-    H('menuHint').textContent=input.checked!==wanted ? 'Couldn’t change the shortcut. Try again.' : hint(wanted);
+function memoryReading(last) {
+  if (!last) return 'Right-click the desktop → Show more options → Reduce Memory to see a result here.';
+  if (last.dwmExitCode===1223) return 'The last request was cancelled.';
+  const size=n=>n.toLocaleString(undefined,{maximumFractionDigits:2});
+  const gb=n=>size(n/1e9)+' GB';
+  const change=last.afterBytes-last.beforeBytes;
+  const rows=[];
+  if (Number.isFinite(last.usedBeforeBytes) && Number.isFinite(last.usedAfterBytes))
+    rows.push('In use '+gb(last.usedBeforeBytes)+' → '+gb(last.usedAfterBytes));
+  if (Number.isFinite(change)) {
+    const delta=Math.abs(change);
+    rows.push('Available '+gb(last.beforeBytes)+' → '+gb(last.afterBytes)+' ('+
+      (change>0?'+':change<0?'−':'')+(delta && delta<10000?delta+' bytes':size(delta/1e6)+' MB')+')');
+  } else rows.push('RAM readings unavailable');
+  if (last.dwmExitCode) rows.push('DWM skipped (code '+last.dwmExitCode+')');
+  if (last.appsSkipped) rows.push('Apps skipped '+last.appsSkipped);
+  return rows.join(' · ');
+}
+async function memoryOptions() {
+  const panel=H('memoryPanel'), toggle=H('idleMemory'), hint=H('idleHint'), clear=H('clearStandby');
+  const messages={
+    off:'Off. Turn on to check every minute while you’re signed in.',
+    on:'Checks every minute while you’re signed in. Runs silently.',
+    external:'A separate DWM task is active. Tech Lounge will leave it in control.',
+    standard:'Automatic checks require an administrator signed in to this desktop.',
+    unavailable:'Couldn’t verify the task. Reopen Tech Lounge to retry.'
   };
+  const render=data=>{
+    if (!panel.isConnected || !data?.available) return;
+    panel.hidden=false;
+    const mode=data.automatic;
+    toggle.checked=mode==='on';
+    toggle.disabled=mode!=='on' && mode!=='off';
+    hint.textContent=messages[mode] || messages.unavailable;
+    H('memoryLast').textContent=memoryReading(data.last);
+    clear.disabled=!data.standby;
+    H('standbyHelp').hidden=!!data.standby;
+  };
+  async function refresh(){
+    const result=await api('memory_management');
+    if (panel.isConnected && !toggle.matches('[aria-busy]')) render(result);
+  }
+  toggle.onchange=async()=>{
+    const wanted=toggle.checked;
+    toggle.disabled=true;
+    toggle.setAttribute('aria-busy','true');
+    const result=await api('memory_management',wanted);
+    toggle.removeAttribute('aria-busy');
+    if (result?.available) render(result);
+    else {
+      toggle.checked=!wanted;
+      await refresh();
+      hint.textContent='Couldn’t change the task. Check administrator access and try again.';
+    }
+  };
+  clear.onclick=async()=>{
+    if (!await confirmAction('Clear the standby list?',
+        'This discards cached data across the PC. Games may stutter and apps may load more slowly. Windows already counts this RAM as available.',
+        'Clear standby list') || !panel.isConnected) return;
+    clear.disabled=true;
+    const result=await api('clear_standby',true);
+    clear.disabled=false;
+    if (panel.isConnected) H('standbyStatus').textContent=result?.ok?'RAMMap finished.':'Couldn’t complete the RAMMap request.';
+  };
+  panel.ontoggle=()=>{if(panel.open)refresh();};
+  await refresh();
 }
 function pageClean() {
   pageShell('Disk Cleanup', {crumb:'System › Disk Cleanup'}, `
@@ -132,14 +179,28 @@ function pageClean() {
           <button id="cleanAdvanced">Advanced</button>
           <button id="cleanCompression">Compression</button>
         </div>
-        <label id="tempMenu" hidden>
-          <span>Desktop shortcut for temporary files</span>
-          <input type="checkbox" role="switch" aria-label="Desktop shortcut for temporary files" aria-describedby="menuHint" id="tempShortcut">
-        </label>
       </div>
       <div id="folderPanel" hidden></div>
       <div id="cleanBody">
-      <p id="menuHint" role="status"></p>
+      <details id="memoryPanel" class="clean-details" hidden>
+        <summary id="memoryOptions">${svg('chevron-right')}Memory settings and last result</summary>
+        <section class="memory-settings">
+          <div class="desktop-options">
+            <label><span>Automatic DWM cleanup<small id="idleHint" role="status"></small></span>
+              <input id="idleMemory" type="checkbox" role="switch" aria-label="Automatic DWM cleanup" aria-describedby="idleHint idleRules" disabled>
+            </label>
+          </div>
+          <p id="idleRules">Checks require 60 seconds idle, at least 512 MiB in DWM and at most 15% RAM available. Waits 30 minutes between attempts. Skips games, fullscreen apps and presentations.</p>
+          <h3>Last desktop cleanup</h3>
+          <p id="memoryLast" role="status"></p>
+          <p>Changes are temporary. Other activity can affect both readings.</p>
+          <h3>Advanced · Standby memory</h3>
+          <p>Windows can reuse this cache. Clearing it can slow loading and cause stutter.</p>
+          <p id="standbyHelp">Requires Microsoft RAMMap in Program Files\\Sysinternals (RAMMap64.exe or RAMMap64a.exe on ARM64).</p>
+          <button class="btn ghost" id="clearStandby" disabled>Clear standby list…</button>
+          <span id="standbyStatus" role="status"></span>
+        </section>
+      </details>
       <details id="cleanDetails" class="clean-details" hidden>
         <summary>${svg('chevron-right')}Cleanup details</summary><div id="cleanLog"></div>
       </details>
@@ -159,7 +220,7 @@ function pageClean() {
     cleanView.failed=false;
     paintCleanJob();
   };
-  shortcutReady=desktopShortcut(H('tempShortcut'));
+  memoryReady=memoryOptions();
   showCleanupMode();
 }
 function chosenForCleanup(item) {

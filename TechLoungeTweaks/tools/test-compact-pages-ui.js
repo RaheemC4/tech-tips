@@ -11,7 +11,10 @@ const assert=require('assert');
    window.cleanCalls=0;
    window.pywebview={api:{init:async()=>{if(document.readyState!=='complete')await new Promise(resolve=>window.addEventListener('load',resolve,{once:true}));return {tweaks:[],categories:['Performance','Graphics','GPU','Networking','Power','Advanced','System','Privacy','Explorer & UI'],admin:true,specs:{CPU:'Intel Core i9-14900K',Graphics:'NVIDIA GeForce RTX 5090',Memory:'32 GB @ 4000 MT/s',Motherboard:'Micro-Star International Co., Ltd. MPG Z690 EDGE WIFI DDR4 (MS-7D31)',Windows:'Microsoft Windows 11 Pro (build 26300)',Storage:'CT2000MX500SSD1'},scanning:true};},
     clean_scan:async()=>({disk:{used:100,total:200,usedH:'100 GB',totalH:'200 GB',freeH:'100 GB'},items:Array.from({length:9},(_,i)=>({id:'test'+i,name:'Cleanup category '+i,desc:'Files used by Windows and apps. Locked files are skipped.',files:45,bytes:100,human:'100 B',default:true}))}),
-    temp_shortcut:async enabled=>({available:true, enabled:window.desktopOption=enabled??window.desktopOption??false}),
+    memory_management:async enabled=>({available:true,automatic:window.guardOverride||
+      ((window.automaticMemory=enabled??window.automaticMemory??true)?'on':'off'),standby:true,
+      last:{usedBeforeBytes:5000000000,usedAfterBytes:5200000000,beforeBytes:3000000000,afterBytes:2800000000,appsSkipped:2}}),
+    clear_standby:async confirmed=>{window.standbyRequest=confirmed;return {ok:true};},
     scan_caches:async()=>{window.cacheScans=(window.cacheScans||0)+1;return {items:[
      {id:'edge',group:'Browsers',name:'Edge',bytes:120,files:6,blocked:'Close Edge, then rescan.'},
      {id:'discord',group:'Apps',name:'Discord',bytes:40,files:2},
@@ -135,10 +138,28 @@ const assert=require('assert');
   await page.evaluate(()=>finishClean({ok:true,freed:'100 B',skipped:0}));
   await page.waitForFunction(()=>H('cleanStatus').textContent.startsWith('All selected'));
   assert.equal(await page.evaluate(()=>window.cacheScans),undefined);
-  assert.match(await page.locator('#menuHint').innerText(),/permanently.*without asking/);
-  await page.locator('#tempShortcut').press('Space');
-  assert.match(await page.locator('#menuHint').innerText(),/Clear temporary files.*immediately/);
-  assert(await page.evaluate(()=>desktopOption));
+  assert.equal(await page.locator('#tempShortcut,#memoryShortcut').count(),0);
+  await page.click('#memoryOptions');
+  const auto=page.locator('#idleMemory');
+  assert(await auto.isChecked());
+  assert.match(await page.innerText('#memoryLast'),/In use 5 GB → 5.2 GB.*Available 3 GB → 2.8 GB.*−200 MB.*skipped 2/);
+  await auto.uncheck();
+  assert(await page.evaluate(()=>!automaticMemory));
+  await auto.check();
+  assert(await page.evaluate(()=>automaticMemory));
+  await page.click('#clearStandby');
+  await page.click('#confirmActionNo');
+  assert.equal(await page.evaluate(()=>window.standbyRequest),undefined);
+  await page.click('#clearStandby');
+  await page.click('#confirmActionYes');
+  assert(await page.evaluate(()=>standbyRequest===true));
+  await page.click('#memoryOptions');
+  await page.evaluate(()=>window.guardOverride='external');
+  await page.click('#memoryOptions');
+  await page.waitForSelector('#idleMemory:disabled');
+  assert.match(await page.innerText('#idleHint'),/separate DWM task/);
+  await page.evaluate(()=>window.guardOverride=null);
+  await page.click('#memoryOptions');
   await page.click('#cleanAdvanced');
   await page.waitForSelector('[data-cl=directx]');
   assert.equal(await page.locator('#cleanTotal').innerText(),'300 B available');
@@ -263,8 +284,9 @@ const assert=require('assert');
   await page.evaluate(()=>show('Home'));
   await page.click('[data-target="Disk Cleanup"]');
   assert.equal(await page.locator('#cleanStandard').getAttribute('aria-pressed'),'true');
-  await findTask('right click temp');
-  assert.equal(await page.evaluate(()=>document.activeElement.id),'tempShortcut');
+  await findTask('reduce memory');
+  await page.waitForSelector('#memoryOptions:focus');
+  assert(await page.evaluate(()=>H('memoryPanel').open));
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.evaluate(()=>show('NVIDIA Profile'));await page.waitForSelector('.nvrow');
   assert(await page.locator('.nvrow').first().evaluate(e=>e.getBoundingClientRect().height<=40));

@@ -157,6 +157,23 @@ def execute(action, payload, emit):
             'connection': api.nettest, 'drivers': api.check_drivers}[action]()
 
 
+def finish_memory_update(action):
+    """Use an already approved tray operation. Never request elevation for an update."""
+    if action not in ('restore', 'power', 'clean') or not ctypes.windll.shell32.IsUserAnAdmin():
+        return
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\TechLoungeTweaks') as key:
+            if winreg.QueryValueEx(key, 'MemorySetupPending')[0] != 1:
+                return
+        import temp_menu
+        temp_menu.provision()
+    except Exception:
+        # An unsuccessful registration leaves the marker for the next eligible launch.
+        # It must not turn a completed restore point, power change or cleanup into a failure.
+        return
+
+
 def entry(args):
     """Write results only to a randomly named local pipe owned by the tray.
 
@@ -201,6 +218,7 @@ def entry(args):
                 if sid != request['user_sid']:
                     raise ValueError('Cleanup must run as the same Windows account that scanned the files.')
             result = execute(action, payload, emit)
+            finish_memory_update(action)
             emit({'done': True, 'data': result})
         except Exception as exc:
             emit({'done': True, 'data': {'ok': False, 'error': str(exc)}})
