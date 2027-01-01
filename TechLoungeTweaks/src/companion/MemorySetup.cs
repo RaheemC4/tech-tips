@@ -15,14 +15,15 @@ static class MemorySetup {
     internal static bool CanProvision(bool admin,bool silent,bool update){
         return admin || (!silent && !update);
     }
+    internal static bool Elevated(){
+        using(var identity=WindowsIdentity.GetCurrent())
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+    }
     internal static bool AfterInstall(bool silent,bool update){
         using(var key=Registry.CurrentUser.CreateSubKey(@"Software\TechLoungeTweaks"))
             key.SetValue(Pending,1,RegistryValueKind.DWord);
-        using(var identity=WindowsIdentity.GetCurrent()){
-            bool admin=new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
-            if(!CanProvision(admin,silent,update))return false;
-            return Provision(false,admin)==0;
-        }
+        bool admin=Elevated();
+        return CanProvision(admin,silent,update) && Provision(false,admin)==0;
     }
     internal static bool NeedsSetup(string sid){
         using(var key=Registry.CurrentUser.OpenSubKey(@"Software\TechLoungeTweaks")){
@@ -32,6 +33,10 @@ static class MemorySetup {
     }
     static string Digest(Stream input){
         using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","");
+    }
+    internal static bool MatchesBundle(Stream installed){
+        using(var payload=Assembly.GetExecutingAssembly().GetManifestResourceStream("DwmHelper"))
+            return payload!=null && installed.Length==payload.Length && Digest(installed)==Digest(payload);
     }
     internal static ProcessStartInfo Command(string file,string digest,bool manual,bool admin){
         if(digest.Length!=64 || !System.Text.RegularExpressions.Regex.IsMatch(digest,@"\A[A-F0-9]{64}\z"))

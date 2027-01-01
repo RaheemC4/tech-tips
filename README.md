@@ -94,9 +94,11 @@ You can change pages during cleanup. Check **Last cleanup** for the amount freed
 | **Advanced** | Optional browser, app and graphics caches start unchecked. Review your selection before clearing them. |
 | **Compression** | Check how much space Windows compression is saving, or choose a folder separately. Files stay in place. Allow free space to undo compression. |
 | **Clear temporary files** | Setup adds this to the desktop right-click menu. It deletes eligible files from your own Temp folder immediately and shows the count. |
-| **Reduce Memory on the desktop menu** | Right-click the desktop and choose **Show more options → Reduce Memory**. Windows asks for approval to trim Desktop Window Manager (DWM). A blue notice shows the RAM freed after trimming DWM and eligible apps. |
+| **Reduce Memory on the desktop menu** | Right-click the desktop and choose **Show more options → Reduce Memory**. Tech Lounge explains why Desktop Window Manager (DWM) needs administrator approval and names the program Windows will ask about. Cancel if the request is unexpected. A blue notice shows the RAM freed after trimming DWM and eligible apps. |
 
 Setup and silent updates add both desktop commands automatically. Under **Disk cleanup → Memory settings and last result**, see physical RAM in use and available before and after the last manual run. Changes are temporary. Apps may pause briefly as they reload pages.
+
+**Recognising the Windows prompt.** During memory setup, expect **Windows PowerShell** from Microsoft. For an installed helper, expect **DwmCheck.exe**. Windows may show **Unknown publisher** because the helper is unsigned. Tech Lounge compares it with the bundled copy before running it. Only continue after an action you started. [Read the memory guide](docs/USER-GUIDE.md#reduce-memory-from-the-desktop).
 
 **Automatic DWM cleanup** defaults to on for eligible Windows 11 installations. A silent one-minute check requires at least 512 MiB in DWM, no more than 15% RAM available and at least 60 seconds idle. It waits 30 minutes between attempts. After a background update, new DWM checks start on the next approved administrator launch or manual Reduce Memory action. Turn them off independently in Memory settings. Neither the desktop command nor the task clears standby memory.
 

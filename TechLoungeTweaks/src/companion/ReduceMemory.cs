@@ -20,15 +20,22 @@ static class ReduceMemory {
         if(freed<1000000000)return (freed/1000000)+" MB RAM freed";
         return (freed/1000000000.0).ToString("0.#")+" GB RAM freed";
     }
-    internal static int AdminAction(bool remove){
+    internal enum Action { InstallAndTrim, Trim, Remove }
+    internal static int AdminAction(Action action){
         try{
-            if(!remove && MemorySetup.NeedsSetup(Program.Sid))
-                return MemorySetup.Provision(true,false);
+            if(action==Action.InstallAndTrim)
+                return MemorySetup.Provision(true,MemorySetup.Elevated());
+            if(action!=Action.Trim && action!=Action.Remove)return 87;
             string exe=MemoryNative.ProtectedExe(Program.Sid);
-            var start=new ProcessStartInfo(exe,remove?"--remove":"--manual"){
+            var start=new ProcessStartInfo(exe,action==Action.Remove?"--remove":"--manual"){
                 UseShellExecute=true,Verb="runas",WorkingDirectory=Path.GetDirectoryName(exe)
             };
-            using(var child=Process.Start(start))return child.WaitForExit(30000)?child.ExitCode:1460;
+            // Keep the exact checked file read-only through launch. Uninstall must
+            // also work with a previous version and let the helper retire itself.
+            using(var file=action==Action.Trim?File.OpenRead(exe):null){
+                if(file!=null && !MemorySetup.MatchesBundle(file))return 13;
+                using(var child=Process.Start(start))return child.WaitForExit(30000)?child.ExitCode:1460;
+            }
         }catch(Win32Exception e){return e.NativeErrorCode;}
         catch(UnauthorizedAccessException){return 5;}
         catch(IOException){return 2;}
@@ -66,8 +73,19 @@ static class ReduceMemory {
         }
     }
     internal static int Run(){
+        // Choose once. A concurrent update must not change which program the
+        // user is about to be asked to approve. Sample only after they continue.
+        var action=MemorySetup.NeedsSetup(Program.Sid)?Action.InstallAndTrim:Action.Trim;
+        if(!MemorySetup.Elevated()){
+            using(var explanation=new MemoryApproval(action,PopupDpi.PointerScale(),Screen.FromPoint(Cursor.Position).WorkingArea))
+                if(explanation.ShowDialog()!=DialogResult.OK)return 1223;
+        }
         var start=MemoryNative.Sample();
-        int dwm=AdminAction(false),apps=0,skipped=0;
+        int dwm=AdminAction(action),apps=0,skipped=0;
+        if(dwm==13){
+            using(var warning=new TempNotice("Memory helper mismatch. Reopen Tech Lounge to repair it."))Application.Run(warning);
+            return dwm;
+        }
         if(dwm!=1223){
             try{Apps(ref apps,ref skipped);}catch(Exception){skipped++;}
         }

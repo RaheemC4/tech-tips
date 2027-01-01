@@ -166,7 +166,43 @@ static class CompanionChecks {
             throw new Exception("A failure cannot claim a successful cleanup");
     }
 
+    static void CheckMemoryApproval(){
+        foreach(bool setup in new[]{true,false}){
+            var action=setup?ReduceMemory.Action.InstallAndTrim:ReduceMemory.Action.Trim;
+            foreach(var area in new[]{new Rectangle(-390,0,390,760),new Rectangle(0,0,1366,728),new Rectangle(0,0,3840,2160)}){
+                foreach(float dpi in new[]{1f,1.25f,1.5f,2f,3f}){
+                    using(var form=new MemoryApproval(action,dpi,area)){
+                        if(!area.Contains(form.Bounds) || form.Visible || form.DialogResult!=DialogResult.None ||
+                           form.AcceptButton.DialogResult!=DialogResult.OK || form.CancelButton.DialogResult!=DialogResult.Cancel)
+                            throw new Exception("Invalid memory confirmation layout or button behaviour");
+                        string text=form.AccessibleDescription;
+                        if(text.Contains("Windows PowerShell")!=setup || text.Contains("DwmCheck.exe")==setup ||
+                           text.Contains("Unknown publisher")==setup || text.Contains("Microsoft")!=setup)
+                            throw new Exception("Wrong elevation target described");
+                        using(var bitmap=new Bitmap(form.Width,form.Height))form.DrawToBitmap(bitmap,form.ClientRectangle);
+                        foreach(Control line in form.Controls){
+                            if(!form.ClientRectangle.Contains(line.Bounds))throw new Exception("Clipped confirmation control");
+                            foreach(Control other in form.Controls)
+                                if(other!=line && other.Bounds.IntersectsWith(line.Bounds))throw new Exception("Overlapping confirmation controls");
+                        }
+                    }
+                }
+            }
+        }
+        using(var original=Assembly.GetExecutingAssembly().GetManifestResourceStream("DwmHelper")){
+            var bytes=new byte[original.Length];
+            if(original.Read(bytes,0,bytes.Length)!=bytes.Length)throw new Exception("Short memory helper resource");
+            using(var same=new MemoryStream(bytes))
+                if(!MemorySetup.MatchesBundle(same))throw new Exception("Good helper rejected");
+            bytes[bytes.Length-1]^=1;
+            using(var changed=new MemoryStream(bytes))
+                if(MemorySetup.MatchesBundle(changed))throw new Exception("Changed helper accepted");
+        }
+        if(ReduceMemory.AdminAction((ReduceMemory.Action)99)!=87)throw new Exception("Unexpected manual action accepted");
+    }
+
     static void CheckMemory(){
+        CheckMemoryApproval();
         foreach(bool silent in new[]{true,false})foreach(bool update in new[]{true,false}){
             if(!MemorySetup.CanProvision(true,silent,update) ||
                MemorySetup.CanProvision(false,silent,update)!=( !silent && !update))

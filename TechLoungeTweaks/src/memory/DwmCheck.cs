@@ -8,6 +8,10 @@ using System.Globalization;
 using TechLounge;
 using Microsoft.Win32;
 
+[assembly: AssemblyTitle("Tech Lounge Tweaks Memory Helper")]
+[assembly: AssemblyProduct("Tech Lounge Tweaks")]
+[assembly: AssemblyDescription("Checks and trims Desktop Window Manager memory for the signed-in session.")]
+
 namespace TechLoungeMemory {
 // Installed by the dashboard at its existing admin boundary. No caller-supplied file, process or session.
 public static class DwmCheck {

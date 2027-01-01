@@ -162,7 +162,7 @@ sealed class SetupWindow:Form {
         reset.Visible=Choosing&&!InstallLocation.Same(path.Text,InstallLocation.Default);
         AcceptButton=Removing||Busy?secondary:primary;
         CancelButton=secondary;
-        AccessibleDescription=Title()+" "+Subtitle()+" "+path.Text;
+        AccessibleDescription=Title()+" "+Subtitle()+" "+(page==Page.Welcome?ApprovalDetail()+" ":"")+path.Text;
         tip.RemoveAll();
         if(Busy){displayed=0;frames.Start();}
         else if(Choosing&&Visible)CheckPath();
@@ -214,7 +214,7 @@ sealed class SetupWindow:Form {
         tip.SetToolTip(primary,detail);
         tip.SetToolTip(path,path.Text);
         path.AccessibleDescription=detail;
-        AccessibleDescription=Title()+" "+Subtitle()+" "+detail;
+        AccessibleDescription=Title()+" "+Subtitle()+" "+ApprovalDetail()+" "+detail;
         Invalidate();
     }
 
@@ -243,7 +243,7 @@ sealed class SetupWindow:Form {
         if(!allow)secondary.Text=run.CancelRequested?"Stopping…":"Finishing…";
         float remaining=run.Percent-displayed;
         displayed+=motion&&remaining>1?remaining*.28f:remaining;
-        AccessibleDescription=Stage()+" "+run.Percent+"%";
+        AccessibleDescription=Stage()+" "+run.Percent+"%. "+ApprovalHint()+" "+ApprovalDetail();
         if(WindowState==FormWindowState.Normal)Invalidate(Box(25,190,W-50,212));
     }
     string Title(){
@@ -255,13 +255,21 @@ sealed class SetupWindow:Form {
             default:return Removing?"Uninstall the app?":"Choose where to install";
         }
     }
+    string ApprovalDetail(){
+        return Removing?"DwmCheck.exe is unsigned. Windows may show “Unknown publisher”."
+                       :"For Windows PowerShell, check that the publisher is Microsoft.";
+    }
+    string ApprovalHint(){
+        return Removing?"Windows may ask to run DwmCheck.exe to remove the memory helper."
+                       :"Windows may ask to run Windows PowerShell for memory checks.";
+    }
     string Subtitle(){
         switch(page){
-            case Page.Progress:return Removing?"Removing the app and its shortcuts.":"Setting up Tech Lounge Tweaks for your account.";
+            case Page.Progress:return ApprovalHint();
             case Page.Complete:return Removing?"You can run setup again if you want to reinstall it.":"Open Tech Lounge Tweaks now or find it in the Start menu.";
             case Page.Cancelled:return "You can start again whenever you’re ready.";
             case Page.Error:return "Review the issue below before you try again.";
-            default:return Removing?"This removes the desktop app, tray and shortcuts.":"Includes desktop shortcuts and automatic DWM checks.";
+            default:return ApprovalHint();
         }
     }
     string Stage(){
@@ -314,10 +322,14 @@ sealed class SetupWindow:Form {
                 var colour=!space.Fits?Bad:space.Tight?Tight:Good;
                 Line(g,InstallSpace.Format(space.Free)+" free on "+space.Drive,426,326,276,30,12,true,colour,true);
                 if(!space.Fits)Line(g,"Free up "+InstallSpace.Format(space.Required-space.Free)+(space.Temporary?" on "+space.Drive+" for temporary files.":" or choose a different drive."),34,360,668,36,12,true,Bad);
-                else if(Relocating)Line(g,"Shortcuts will use this folder. Your previous copy will stay on disk.",34,360,668,36,11,false,Muted);
+                else{
+                    Line(g,ApprovalDetail(),34,358,668,24,11,false,Ink);
+                    if(Relocating)Line(g,"Shortcuts will use this folder. Your previous copy will stay on disk.",34,382,668,24,11,false,Muted);
+                }
             }
         }else if(Removing){
-            Line(g,"Your Windows changes, saved preferences and undo history will stay on this PC.",34,327,668,63,12,false,Muted,false,true);
+            Line(g,"Your Windows changes, preferences and undo history will stay on this PC.",34,323,668,34,11,false,Muted);
+            Line(g,ApprovalDetail(),34,358,668,36,11,false,Ink);
         }else{
             Line(g,run.Warning??"Use the tray icon near the clock for quick actions and app updates.",34,327,668,63,12,false,run.Warning==null?Muted:Bad,false,true);
         }
@@ -336,6 +348,7 @@ sealed class SetupWindow:Form {
             }
             Folder(g,35,312);
             Line(g,run.Root,71,296,628,68,11,false,Muted,false,true);
+            Line(g,ApprovalDetail(),34,368,668,32,11,false,Ink);
         }else if(page==Page.Error){
             Line(g,"What happened",34,206,668,36,14,true,Bad);
             Line(g,run.Error??"Close the app and try again.",34,248,668,140,12,false,Ink,false,true);
